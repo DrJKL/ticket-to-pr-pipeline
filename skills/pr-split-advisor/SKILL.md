@@ -7,6 +7,14 @@ description: 'Analyzes implementation plans and recommends PR splitting strategy
 
 Analyzes an approved implementation plan and recommends whether to keep work as a single PR or split into multiple PRs using vertical slices or stacked PRs.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## When to Use
 
 - After `plan-generator` produces an approved `plan.md`
@@ -27,7 +35,7 @@ Read `plan.md` from the run directory and extract:
 
 ```bash
 # Find the plan
-cat runs/{ticket-id}/plan.md
+cat "$RUNS_DIR/{ticket-id}/plan.md"
 ```
 
 ### 2. Analyze Scope

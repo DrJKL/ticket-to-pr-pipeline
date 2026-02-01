@@ -7,6 +7,14 @@ description: Checks for merged PRs and updates Notion to Done. Use daily or on-d
 
 Scans open pipeline runs for merged PRs and updates Notion status to Done. Handles the common case where the agent is closed before PR merge.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## When to Use
 
 - Daily maintenance check
@@ -20,7 +28,7 @@ Scans open pipeline runs for merged PRs and updates Notion status to Done. Handl
 Scan for runs in "pr-created" or "in-review" status:
 
 ```bash
-find runs/ -name "status.json" -exec jq -c \
+find "$RUNS_DIR" -name "status.json" -exec jq -c \
   'select(.status | test("pr-created|in-review|ci-passed")) |
    {id: .ticketId, status: .status, prNumber: .prNumber, prUrl: .prUrl}' {} \; \
   2>/dev/null | grep -v '^$'
@@ -49,7 +57,7 @@ For each merged PR:
 
 ```bash
 # Get ticket page ID from status.json
-PAGE_ID=$(jq -r '.notionPageId' "runs/$TICKET_ID/status.json")
+PAGE_ID=$(jq -r '.notionPageId' "$RUNS_DIR/$TICKET_ID/status.json")
 
 # Update via Notion MCP
 # Status: In Review → Done
@@ -76,7 +84,7 @@ Log the write:
 
 ```bash
 jq '.status = "done" | .completedAt = now | .mergedAt = .prMergedAt' \
-  "runs/$TICKET_ID/status.json" > tmp && mv tmp "runs/$TICKET_ID/status.json"
+  "$RUNS_DIR/$TICKET_ID/status.json" > tmp && mv tmp "$RUNS_DIR/$TICKET_ID/status.json"
 ```
 
 ### 5. Handle Closed (Not Merged)
@@ -153,7 +161,7 @@ Add to daily workflow:
 
 ```bash
 # Morning check
-0 9 * * * cd ~/repos/ticket-to-pr-pipeline && amp -c "/skill pr-merge-watcher --batch" >> logs/merge-watcher.log 2>&1
+0 9 * * * cd "${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}" && amp -c "/skill pr-merge-watcher --batch" >> logs/merge-watcher.log 2>&1
 ```
 
 Or integrate with pipeline-tracker:
@@ -219,5 +227,5 @@ If ticket page no longer exists:
 
 | File                 | Location                       | Description                 |
 | -------------------- | ------------------------------ | --------------------------- |
-| status.json          | `runs/{ticket-id}/status.json` | Updated with done/abandoned |
-| merge-watcher-log.md | `runs/merge-watcher-log.md`    | Historical report           |
+| status.json          | `$RUNS_DIR/{ticket-id}/status.json` | Updated with done/abandoned |
+| merge-watcher-log.md | `$RUNS_DIR/merge-watcher-log.md`    | Historical report           |

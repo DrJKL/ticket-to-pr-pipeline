@@ -8,6 +8,13 @@ TARGET_DIR="$HOME/.claude/skills"
 echo "=== Ticket-to-PR Pipeline Setup ==="
 echo
 
+# Check/set PIPELINE_DIR
+if [ -z "${PIPELINE_DIR:-}" ]; then
+    echo "ℹ️  PIPELINE_DIR not set. Add to your shell config:"
+    echo "   export PIPELINE_DIR=\"$SCRIPT_DIR\""
+    echo
+fi
+
 # Check required CLIs
 echo "Checking required CLIs..."
 missing=()

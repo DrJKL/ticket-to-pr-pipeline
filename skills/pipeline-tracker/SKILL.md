@@ -20,22 +20,26 @@ Parse the user's request to determine which command to run:
 ## Configuration
 
 ```bash
-RUNS_DIR="$HOME/repos/ticket-to-pr-pipeline/runs"
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
 NOTION_DATABASE="Comfy Tasks"
 ```
+
+Set `PIPELINE_DIR` in your shell config to customize the location.
 
 ## Command: status (default)
 
 1. **Scan runs directory:**
 
    ```bash
-   ls "$HOME/repos/ticket-to-pr-pipeline/runs/"
+   ls "$RUNS_DIR"
    ```
 
 2. **For each run directory**, read `status.json`:
 
    ```bash
-   cat "$HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/status.json"
+   cat "$RUNS_DIR/{ticket-id}/status.json"
    ```
 
 3. **Present dashboard:**
@@ -135,7 +139,7 @@ Resume a paused or stale pipeline run.
 1. **Load status:**
 
    ```bash
-   cat "$HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/status.json"
+   cat "$RUNS_DIR/{ticket-id}/status.json"
    ```
 
 2. **Determine next skill based on phase:**
@@ -174,7 +178,7 @@ Clean up completed runs.
 1. **Find completed runs** (status = "done"):
 
    ```bash
-   for dir in "$HOME/repos/ticket-to-pr-pipeline/runs"/*/; do
+   for dir in "$RUNS_DIR"/*/; do
      if [ -f "$dir/status.json" ]; then
        status=$(cat "$dir/status.json" | jq -r '.status')
        if [ "$status" = "done" ]; then
@@ -196,8 +200,8 @@ Clean up completed runs.
 3. **Archive (move to archive/):**
 
    ```bash
-   mkdir -p "$HOME/repos/ticket-to-pr-pipeline/runs/archive"
-   mv "$HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}" "$HOME/repos/ticket-to-pr-pipeline/runs/archive/"
+   mkdir -p "$RUNS_DIR/archive"
+   mv "$RUNS_DIR/{ticket-id}" "$RUNS_DIR/archive/"
    ```
 
 4. **Report:**
@@ -252,7 +256,7 @@ Check for merged PRs and update Notion status to Done. This handles the common c
 1. **Find runs in review state:**
 
    ```bash
-   find runs/ -name "status.json" -exec jq -c \
+   find "$RUNS_DIR" -name "status.json" -exec jq -c \
      'select(.status | test("pr-created|in-review|ci-passed")) |
       {id: .ticketId, prNumber: .prNumber}' {} \; 2>/dev/null
    ```

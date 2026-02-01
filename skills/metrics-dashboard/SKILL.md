@@ -7,10 +7,18 @@ description: Tracks pipeline velocity, success rates, and cycle times. Use to vi
 
 Aggregates pipeline run data to track velocity, success rates, and identify improvement areas.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Data Sources
 
-- `runs/*/status.json` - Phase timestamps, success/failure
-- `runs/*/ticket.json` - Ticket metadata
+- `$RUNS_DIR/*/status.json` - Phase timestamps, success/failure
+- `$RUNS_DIR/*/ticket.json` - Ticket metadata
 - Git history - Commit and PR data
 - Notion - Ticket status transitions
 
@@ -19,7 +27,7 @@ Aggregates pipeline run data to track velocity, success rates, and identify impr
 ### 1. Collect Run Data
 
 ```bash
-find runs/ -name "status.json" -type f | while read f; do
+find "$RUNS_DIR" -name "status.json" -type f | while read f; do
   jq -c '{
     id: .ticketId,
     status: .status,
@@ -113,12 +121,12 @@ Implement █████████████ 25 min | Quality ████ 
 ```bash
 echo "$DASHBOARD" > "$RUN_DIR/../metrics-$(date +%Y-%m-%d).md"
 
-cat > runs/metrics-summary.json << EOF
+cat > "$RUNS_DIR/metrics-summary.json" << EOF
 {"generatedAt": "$(date -Iseconds)", "period": "30d", "totalRuns": $TOTAL, "successRate": $SUCCESS_RATE, "avgCycleTimeHours": $AVG_CYCLE}
 EOF
 
 # Append to history
-jq -c '{date: now | strftime("%Y-%m-%d"), metrics: .}' runs/metrics-summary.json >> runs/metrics-history.jsonl
+jq -c '{date: now | strftime("%Y-%m-%d"), metrics: .}' "$RUNS_DIR/metrics-summary.json" >> "$RUNS_DIR/metrics-history.jsonl"
 ```
 
 ## Custom Queries
@@ -142,6 +150,6 @@ Prompt user before syncing metrics to Notion.
 
 | File                  | Location | Description             |
 | --------------------- | -------- | ----------------------- |
-| metrics-{date}.md     | `runs/`  | Point-in-time dashboard |
-| metrics-summary.json  | `runs/`  | Latest metrics JSON     |
-| metrics-history.jsonl | `runs/`  | Historical trends       |
+| metrics-{date}.md     | `$RUNS_DIR/`  | Point-in-time dashboard |
+| metrics-summary.json  | `$RUNS_DIR/`  | Latest metrics JSON     |
+| metrics-history.jsonl | `$RUNS_DIR/`  | Historical trends       |
