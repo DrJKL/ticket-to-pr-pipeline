@@ -1209,11 +1209,117 @@ await client.transitionState(ticket.id, 'RESEARCH', 'intake_complete');
 
 ---
 
-## Open Questions
+## Additional Decisions
 
-- [ ] Alerting strategy for failed syncs (Slack? PagerDuty? Email?)
-- [ ] Multi-repo support (different GitHub tokens per repo)?
-- [ ] Metrics/observability (Cloud Monitoring? Grafana?)
+### Decision 4: Alerting via Slack Webhook
+
+**Choice**: Personal Slack workspace with Incoming Webhooks
+
+**Setup**:
+1. Create free Slack workspace (e.g., `cbyrne-alerts.slack.com`)
+2. Add "Incoming Webhooks" app
+3. Create webhook URL for `#pipeline-alerts` channel
+4. Store webhook URL in Secret Manager
+
+**Alert types**:
+
+| Event | Severity | Action |
+|-------|----------|--------|
+| Sync failed after max retries | 🔴 Critical | Immediate notification |
+| PR merged but Notion update failed | 🟡 Warning | Batch notification (hourly) |
+| Worker unhealthy | 🔴 Critical | Immediate notification |
+| Rate limit approaching | 🟡 Warning | Daily digest |
+
+**Implementation**:
+
+```typescript
+// lib/alerting.ts
+const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
+
+interface Alert {
+  severity: 'critical' | 'warning' | 'info';
+  title: string;
+  message: string;
+  ticket_id?: string;
+  error?: string;
+}
+
+export async function sendAlert(alert: Alert) {
+  const emoji = {
+    critical: '🔴',
+    warning: '🟡',
+    info: 'ℹ️',
+  }[alert.severity];
+
+  await fetch(SLACK_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: `${emoji} *${alert.title}*`,
+      blocks: [
+        {
+          type: 'section',
+          text: {
+            type: 'mrkdwn',
+            text: `${emoji} *${alert.title}*\n${alert.message}`,
+          },
+        },
+        ...(alert.ticket_id ? [{
+          type: 'context',
+          elements: [{ type: 'mrkdwn', text: `Ticket: \`${alert.ticket_id}\`` }],
+        }] : []),
+        ...(alert.error ? [{
+          type: 'section',
+          text: { type: 'mrkdwn', text: `\`\`\`${alert.error}\`\`\`` },
+        }] : []),
+      ],
+    }),
+  });
+}
+```
+
+### Decision 5: Observability with Grafana Cloud
+
+**Choice**: Grafana Cloud free tier
+
+**Components**:
+- **Metrics**: Prometheus-compatible (10k series free)
+- **Logs**: Loki (50GB free)
+- **Traces**: Tempo (optional, for debugging)
+
+**Key metrics to track**:
+
+```typescript
+// Metrics to expose from workers
+const METRICS = {
+  // Counters
+  'pipeline_tickets_created_total': 'Total tickets created',
+  'pipeline_state_transitions_total': 'State transitions by from/to state',
+  'pipeline_notion_syncs_total': 'Notion sync attempts by result',
+  'pipeline_pr_checks_total': 'PR status checks',
+  
+  // Gauges
+  'pipeline_tickets_by_state': 'Current tickets per state',
+  'pipeline_sync_queue_depth': 'Pending sync queue items',
+  
+  // Histograms
+  'pipeline_notion_sync_duration_seconds': 'Notion API call duration',
+  'pipeline_ticket_cycle_time_hours': 'Time from intake to done',
+};
+```
+
+**Grafana dashboard panels**:
+1. Ticket funnel (by state)
+2. Cycle time trends
+3. Sync success/failure rate
+4. Queue depth over time
+5. Alert history
+
+**Setup**:
+1. Create Grafana Cloud account (free)
+2. Get Prometheus remote write URL + API key
+3. Configure Cloud Run workers to push metrics
+4. Import dashboard JSON
 
 ---
 
