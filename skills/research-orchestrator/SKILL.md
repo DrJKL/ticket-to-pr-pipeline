@@ -7,19 +7,22 @@ description: Orchestrates parallel research subagents to gather context for a ti
 
 Dispatches parallel research subagents to gather comprehensive context for implementing a ticket, then compiles findings into a research report.
 
+**Supports both Notion and GitHub source tickets** - loads source-specific strategies for conditional research dispatch.
+
 ## Prerequisites
 
 - `ticket-intake` completed - `runs/{ticket-id}/ticket.json` exists
 - `gh` CLI authenticated for GitHub research
-- Notion MCP connected (for related pages research)
+- Notion MCP connected (for Notion-sourced tickets)
 
 ## Quick Start
 
 1. Load ticket data from run directory
-2. Determine which research areas to dispatch
-3. Prepare and dispatch subagents in parallel
-4. Compile results into research report
-5. Update status and prompt for human review
+2. **Detect source type** from `ticket.json`
+3. **Load source-specific strategy** for conditional dispatch
+4. Dispatch universal + source-specific subagents in parallel
+5. Compile results into research report
+6. Update status and prompt for human review
 
 ## Workflow
 
@@ -31,33 +34,67 @@ Read `ticket.json` from the current run directory:
 $HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/ticket.json
 ```
 
-Extract:
-
+Extract core fields:
+- `source` - **Critical**: "notion" or "github"
 - `title` - Ticket title
 - `description` - Full description
-- `slackLink` - Slack thread URL (if present)
-- `relatedTasks` - Linked Notion pages (if present)
-- `area` - Category/area
+- Source-specific fields (see Step 2)
 
 Generate keywords from title and description for search queries.
 
-### Step 2: Determine Research Scope
+### Step 2: Load Source Strategy
 
-**Always dispatch:**
+Based on `ticket.json.source`, load the appropriate strategy:
 
-- `git-history` - Commits, blame, file history
-- `github-prs-issues` - Related PRs and issues
-- `codebase-analysis` - Patterns and affected files
+| Source | Strategy File                    | Conditional Research              |
+| ------ | -------------------------------- | --------------------------------- |
+| notion | `source-strategies/notion.md`    | Slack threads, Notion related pages |
+| github | `source-strategies/github.md`    | Dosu analysis, issue metadata, referenced issues/PRs |
 
-**Conditional dispatch:**
+**Notion-specific fields to check:**
+- `slackLink` - Slack thread URL
+- `relatedTasks` - Linked Notion pages
 
-- `notion-related` → Only if `relatedTasks` has entries or linked pages exist
-- `slack-thread` → Only if `slackLink` exists
-- `external-research` → Only if new patterns/libraries/technologies involved
+**GitHub-specific fields to check:**
+- `dosuComment` - Dosu bot analysis
+- `referencedIssues` - Issues mentioned in body/comments
+- `referencedPRs` - PRs mentioned in body/comments
+- `labels` - Issue labels for metadata analysis
 
-### Step 3: Handle Slack Content
+### Step 3: Determine Research Scope
 
-If `slackLink` exists in ticket.json, prompt the user:
+**Universal research (always dispatch):**
+
+| Subagent           | Purpose                          | Prompt Template              |
+| ------------------ | -------------------------------- | ---------------------------- |
+| git-history        | Commits, blame, file history     | `prompts/research/git-history.md` |
+| github-prs-issues  | Related PRs and issues           | `prompts/research/github-prs-issues.md` |
+| codebase-analysis  | Patterns and affected files      | `prompts/research/codebase-analysis.md` |
+
+**Notion-conditional research:**
+
+| Subagent       | Condition                  | Prompt Template                    |
+| -------------- | -------------------------- | ---------------------------------- |
+| slack-thread   | `slackLink` exists         | `prompts/research/slack-thread.md` |
+| notion-related | `relatedTasks` has entries | `prompts/research/notion-related.md` |
+
+**GitHub-conditional research:**
+
+| Subagent              | Condition                    | Prompt Template                         |
+| --------------------- | ---------------------------- | --------------------------------------- |
+| dosu-analysis         | `dosuComment` exists         | `prompts/research/dosu-analysis.md`     |
+| github-issue-metadata | Always for GitHub            | `prompts/research/github-issue-metadata.md` |
+| referenced-items      | `referencedIssues/PRs` exist | `prompts/research/github-prs-issues.md` |
+
+**Optional for both:**
+
+| Subagent          | Condition                              |
+| ----------------- | -------------------------------------- |
+| external-research | New patterns/libraries/technologies    |
+
+### Step 4: Handle Source-Specific Context
+
+**For Notion tickets with Slack link:**
 
 ```
 📋 This ticket has a linked Slack thread:
@@ -68,7 +105,11 @@ Please copy and paste the thread content, or type "skip" to continue without it.
 
 Wait for user input before proceeding.
 
-### Step 4: Dispatch Subagents
+**For GitHub tickets:**
+
+No manual input typically required - all data accessible via `gh` CLI.
+
+### Step 5: Dispatch Subagents
 
 Use Task tool to dispatch each research area in parallel.
 
@@ -86,7 +127,8 @@ $HOME/repos/ticket-to-pr-pipeline/prompts/research/
 - `{{TICKET_TITLE}}` - From ticket.json
 - `{{TICKET_DESCRIPTION}}` - From ticket.json
 - `{{KEYWORDS}}` - Extracted from title/description
-- `{{AFFECTED_FILES}}` - Estimated from description or "TBD"
+- `{{AFFECTED_FILES}}` - Estimated from description or Dosu analysis or "TBD"
+- `{{SOURCE}}` - "notion" or "github"
 
 **Subagent task format:**
 
@@ -94,6 +136,7 @@ $HOME/repos/ticket-to-pr-pipeline/prompts/research/
 You are a research subagent for the ticket-to-PR pipeline.
 
 TICKET: {title}
+SOURCE: {source}
 DESCRIPTION: {description}
 KEYWORDS: {keywords}
 AFFECTED FILES: {affected_files}
@@ -107,7 +150,7 @@ OUTPUT FORMAT: {format section from prompt template}
 When complete, return your findings in the specified format. Be thorough but concise.
 ```
 
-### Step 5: Compile Research Report
+### Step 6: Compile Research Report
 
 Wait for all subagents to complete. If a subagent fails, note the failure but continue with others.
 
@@ -117,6 +160,7 @@ Create `research-report.md` in the run directory:
 # Research Report: {Ticket Title}
 
 **Ticket ID:** {id}
+**Source:** {notion | github}
 **Generated:** {timestamp}
 
 ## Summary
@@ -140,15 +184,26 @@ Create `research-report.md` in the run directory:
 
 ## External Research
 
-{external-research subagent output if dispatched, otherwise "Not applicable - no new patterns/libraries involved"}
+{external-research subagent output if dispatched, otherwise "Not applicable"}
 
+---
+
+## Source-Specific Research
+
+{Include sections based on source type - see source-strategies/*.md}
+
+### For Notion:
 ## Slack Context
-
-{slack-thread subagent output if dispatched, otherwise "Not applicable - no Slack thread linked"}
-
 ## Notion Related Pages
 
-{notion-related subagent output if dispatched, otherwise "Not applicable - no related pages linked"}
+### For GitHub:
+## Dosu Bot Analysis
+## Issue Metadata
+## Referenced Issues
+## Referenced PRs
+## Issue Discussion
+
+---
 
 ## Research Failures
 
@@ -163,7 +218,7 @@ Based on this research, recommended approach for planning phase:
 3. {recommendation 3}
 ```
 
-### Step 6: Update Status
+### Step 7: Update Status
 
 Update `status.json` in run directory:
 
@@ -175,7 +230,7 @@ Update `status.json` in run directory:
 }
 ```
 
-### Step 7: Output Summary
+### Step 8: Output Summary
 
 Print summary for human:
 
@@ -183,6 +238,7 @@ Print summary for human:
 ## Research Complete
 
 **Ticket:** {title}
+**Source:** {notion | github}
 **Research Report:** {path to research-report.md}
 
 ### Findings Summary
@@ -211,69 +267,26 @@ Please review the research report before continuing:
 When ready, load the `plan-generator` skill to begin planning.
 ```
 
-## Subagent Dispatch Reference
-
-### git-history Subagent
-
-Searches commits, blame, file history for relevant context.
-
-Key tasks:
-
-- Recent commits (90 days) touching affected files or keywords
-- File history and blame for ownership
-- Patterns from similar changes
-
-### github-prs-issues Subagent
-
-Searches GitHub for related PRs and issues.
-
-Key tasks:
-
-- Open PRs that might conflict
-- Merged PRs with relevant patterns
-- Issues with useful context
-- Review patterns from similar PRs
-
-Uses `gh` CLI commands.
-
-### codebase-analysis Subagent
-
-Analyzes target repository codebase structure.
-
-Key tasks:
-
-- Identify affected files
-- Understand existing patterns
-- Check AGENTS.md guidelines
-- Find related code patterns
-- Map dependencies
-
-### external-research Subagent
-
-Researches external sources for best practices.
-
-Only dispatch when:
-
-- New library/dependency introduced
-- Complex pattern needing research
-- UI/UX best practices needed
-- Performance optimization required
-
-Sources: Relevant framework documentation, library docs, project-specific resources
-
-### notion-related Subagent
-
-Researches linked Notion pages and related tasks.
-
-Requires Notion MCP. Fallback: ask human to copy content.
-
-### slack-thread Subagent
-
-Extracts context from linked Slack thread.
-
-Currently manual: ask human to paste thread content.
-
 ## Error Handling
+
+### Missing Source Field
+
+```
+❌ ticket.json missing 'source' field.
+
+This may be a legacy ticket.json format. Please re-run ticket-intake
+with the latest skill version.
+```
+
+### Unknown Source Type
+
+```
+❌ Unknown source type: "{source}"
+
+Supported sources: notion, github
+
+Check ticket.json for correct source field.
+```
 
 ### Subagent Failure
 
@@ -296,18 +309,10 @@ Expected location: $HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/ticket.jso
 Please run ticket-intake first.
 ```
 
-### No Dispatch Possible
-
-If no subagents can be dispatched:
-
-```
-❌ Unable to dispatch any research subagents.
-Check prerequisites and run directory setup.
-```
-
 ## Notes
 
 - Focus on actionable context, not exhaustive documentation
 - Human checkpoint after research is critical - do not auto-continue to planning
 - Failed subagents should not block the overall process
 - Research report should be comprehensive but scannable
+- Source-specific strategies allow tailored research without code duplication
