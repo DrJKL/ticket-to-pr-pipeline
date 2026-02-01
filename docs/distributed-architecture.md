@@ -882,22 +882,349 @@ resource "google_pubsub_subscription" "pr_check_push" {
 
 ---
 
+## Architecture Decisions
+
+### Decision 1: Redis for Queue Coordination
+
+**Choice**: GCP Memorystore Redis (1GB Basic, ~$35/mo)
+
+**Rationale**:
+- Distributed locks for preventing duplicate PR checks
+- Rate limiting for Notion API (3 req/sec)
+- Fast caching of PR status (avoid GitHub API rate limits)
+- Worker heartbeats for health monitoring
+
+### Decision 2: API Gateway (not Direct DB)
+
+**Choice**: Cloud Run API Gateway in front of database
+
+**Rationale**:
+
+| Factor | Direct DB | API Gateway |
+|--------|-----------|-------------|
+| Connection limits | ❌ Cloud SQL db-f1-micro = 100 max connections | ✅ Gateway pools connections |
+| Security | ❌ DB creds on every VM | ✅ Creds only in gateway |
+| Schema evolution | ❌ Breaking changes affect all VMs | ✅ Gateway absorbs changes |
+| Audit logging | ❌ Scattered across VMs | ✅ Centralized |
+| Rate limiting | ❌ Per-VM implementation | ✅ Central enforcement |
+
+**API Gateway Design**:
+
+```
+┌──────────────┐     ┌──────────────────┐     ┌──────────────┐
+│  Agent VMs   │────▶│  Cloud Run API   │────▶│  Cloud SQL   │
+│              │     │  (pipeline-api)  │     │  (Postgres)  │
+└──────────────┘     └──────────────────┘     └──────────────┘
+                              │
+                              ▼
+                     ┌──────────────┐
+                     │    Redis     │
+                     │  (caching)   │
+                     └──────────────┘
+```
+
+### Decision 3: Full Database Migration
+
+**Choice**: All ticket state in Postgres, no local `runs/` files
+
+**Rationale**:
+- Single source of truth across all VMs
+- No sync issues between local files and DB
+- Enables cross-VM ticket handoff
+- Full audit trail in database
+
+**Migration path**:
+1. New tickets go to DB only
+2. Existing `runs/` data migrated via one-time script
+3. Skills updated to use API client instead of file I/O
+
+---
+
+## API Gateway Specification
+
+### Endpoints
+
+```yaml
+# Pipeline API v1
+openapi: 3.0.0
+info:
+  title: Pipeline API
+  version: 1.0.0
+
+paths:
+  /v1/tickets:
+    post:
+      summary: Create a new ticket
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicket'
+      responses:
+        201:
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+
+    get:
+      summary: List tickets
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [INTAKE, RESEARCH, PLANNING, IMPLEMENTATION, PR_CREATED, DONE]
+        - name: agent_id
+          in: query
+          schema:
+            type: string
+      responses:
+        200:
+          description: List of tickets
+
+  /v1/tickets/{id}:
+    get:
+      summary: Get ticket by ID
+    patch:
+      summary: Update ticket fields
+
+  /v1/tickets/{id}/transition:
+    post:
+      summary: Transition ticket state
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to_state:
+                  type: string
+                trigger:
+                  type: string
+      responses:
+        200:
+          description: State transitioned
+
+  /v1/tickets/{id}/pr:
+    post:
+      summary: Set PR created
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pr_url:
+                  type: string
+
+  /v1/tickets/by-notion/{notion_page_id}:
+    get:
+      summary: Find ticket by Notion page ID
+
+  /v1/sync/queue:
+    post:
+      summary: Queue a Notion sync action
+
+  /v1/health:
+    get:
+      summary: Health check
+
+components:
+  schemas:
+    CreateTicket:
+      type: object
+      required:
+        - notion_page_id
+        - title
+      properties:
+        notion_page_id:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+          enum: [notion, github]
+        metadata:
+          type: object
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        notion_page_id:
+          type: string
+        state:
+          type: string
+        github_pr_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+```
+
+### Authentication
+
+```typescript
+// API uses service account JWT for VM authentication
+// Each VM gets a unique service account
+
+interface AuthConfig {
+  // GCP Workload Identity - VMs get tokens automatically
+  audience: 'https://pipeline-api.run.app';
+  
+  // Or: API key per VM (simpler but less secure)
+  apiKey: process.env.PIPELINE_API_KEY;
+}
+
+// Middleware
+async function authenticate(req: Request): Promise<AgentIdentity> {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  
+  // Verify with GCP
+  const ticket = await verifyIdToken(token, { audience: config.audience });
+  
+  return {
+    agentId: ticket.sub,
+    email: ticket.email,
+  };
+}
+```
+
+### Rate Limiting
+
+```typescript
+// Per-agent rate limits
+const RATE_LIMITS = {
+  'POST /v1/tickets': { window: '1m', max: 60 },
+  'POST /v1/tickets/:id/transition': { window: '1m', max: 120 },
+  'POST /v1/sync/queue': { window: '1m', max: 30 },
+};
+```
+
+---
+
+## Updated Client Library
+
+```typescript
+// lib/pipeline-client.ts
+// Uses API Gateway instead of direct DB access
+
+export class PipelineClient {
+  private baseUrl: string;
+  private agentId: string;
+  private token: string;
+
+  constructor(config: { apiUrl: string; agentId: string }) {
+    this.baseUrl = config.apiUrl;
+    this.agentId = config.agentId;
+  }
+
+  private async getToken(): Promise<string> {
+    // GCP Workload Identity - get token from metadata server
+    const res = await fetch(
+      'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=' + this.baseUrl,
+      { headers: { 'Metadata-Flavor': 'Google' } }
+    );
+    return res.text();
+  }
+
+  private async request<T>(method: string, path: string, body?: any): Promise<T> {
+    const token = await this.getToken();
+    
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'X-Agent-ID': this.agentId,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    if (!res.ok) {
+      const error = await res.json();
+      throw new PipelineAPIError(res.status, error.message);
+    }
+
+    return res.json();
+  }
+
+  // Create a new ticket
+  async createTicket(data: CreateTicketRequest): Promise<Ticket> {
+    return this.request('POST', '/v1/tickets', data);
+  }
+
+  // Get ticket by ID
+  async getTicket(id: string): Promise<Ticket> {
+    return this.request('GET', `/v1/tickets/${id}`);
+  }
+
+  // Find by Notion page ID
+  async findByNotionId(notionPageId: string): Promise<Ticket | null> {
+    try {
+      return await this.request('GET', `/v1/tickets/by-notion/${notionPageId}`);
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  // Transition state
+  async transitionState(id: string, toState: string, trigger: string): Promise<void> {
+    await this.request('POST', `/v1/tickets/${id}/transition`, { to_state: toState, trigger });
+  }
+
+  // Set PR created
+  async setPRCreated(id: string, prUrl: string): Promise<void> {
+    await this.request('POST', `/v1/tickets/${id}/pr`, { pr_url: prUrl });
+  }
+
+  // Queue Notion sync
+  async queueSync(id: string, action: string, payload: any): Promise<void> {
+    await this.request('POST', '/v1/sync/queue', { ticket_id: id, action, payload });
+  }
+}
+
+// Usage in skills:
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL || 'https://pipeline-api.run.app',
+  agentId: process.env.VM_ID || 'local-dev',
+});
+
+// Create ticket
+const ticket = await client.createTicket({
+  notion_page_id: pageId,
+  title: 'Fix bug in auth flow',
+  source: 'notion',
+  metadata: { priority: 'high' },
+});
+
+// Transition to research
+await client.transitionState(ticket.id, 'RESEARCH', 'intake_complete');
+```
+
+---
+
 ## Open Questions
 
-- [ ] Redis vs Postgres-only for queue coordination?
-- [ ] Direct DB access from VMs vs API gateway?
-- [ ] Keep local `runs/` for agent context or full DB migration?
-- [ ] Alerting strategy for failed syncs?
+- [ ] Alerting strategy for failed syncs (Slack? PagerDuty? Email?)
 - [ ] Multi-repo support (different GitHub tokens per repo)?
+- [ ] Metrics/observability (Cloud Monitoring? Grafana?)
 
 ---
 
 ## Next Steps
 
-1. [ ] Finalize architecture decisions (open questions above)
-2. [ ] Create GCP project and enable APIs
-3. [ ] Deploy Cloud SQL and run migrations
-4. [ ] Build and deploy workers to Cloud Run
-5. [ ] Create client library npm package
-6. [ ] Update skills to use DB client
-7. [ ] Set up monitoring and alerting
+1. [ ] Create GCP project and enable APIs
+2. [ ] Deploy Cloud SQL and run migrations
+3. [ ] Deploy Memorystore Redis
+4. [ ] Build and deploy API Gateway to Cloud Run
+5. [ ] Build and deploy workers to Cloud Run
+6. [ ] Create client library npm package
+7. [ ] Update skills to use API client
+8. [ ] Migrate existing `runs/` data
+9. [ ] Set up monitoring and alerting
