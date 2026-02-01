@@ -4,7 +4,9 @@
 [![Skills](https://img.shields.io/badge/skills-17-green.svg)](#skill-loading-order)
 [![Amp](https://img.shields.io/badge/Amp-compatible-purple.svg)](https://ampcode.com)
 
-An AI-powered pipeline that transforms Notion tickets into production-ready pull requests, with human checkpoints at every critical decision point.
+An AI-powered pipeline that transforms tickets into production-ready pull requests, with human checkpoints at every critical decision point.
+
+**Supports both Notion tickets and GitHub Issues** as input sources.
 
 ## Overview
 
@@ -14,7 +16,9 @@ This pipeline automates the journey from a ticket to a merged PR by orchestratin
 
 ### Key Features
 
-- **Parallel research subagents** gather context from Slack, Notion, Git history, and codebase
+- **Multi-source intake** supports Notion tickets and GitHub Issues
+- **Parallel research subagents** gather context from Slack, Notion, Git history, GitHub, and codebase
+- **Source-aware research** dispatches different strategies based on ticket source (Dosu analysis for GitHub, Slack threads for Notion)
 - **Human checkpoints** at every major decision point
 - **TDD assessment** determines optimal testing approach
 - **Multi-reviewer orchestration** via CodeRabbit CLI and agent reviews
@@ -45,17 +49,22 @@ After adding the MCP, authenticate via the `/mcp` command and complete the OAuth
 ```mermaid
 flowchart TB
     subgraph INTAKE["1. TICKET INTAKE"]
-        A[Notion Ticket URL] --> B[ticket-intake]
+        A1[Notion Ticket URL] --> B[ticket-intake]
+        A2[GitHub Issue URL] --> B
         B --> C[🔵 CHECKPOINT: Review ticket summary]
     end
 
     subgraph RESEARCH["2. RESEARCH"]
         C --> D[research-orchestrator]
-        D --> D1[Slack Thread]
-        D --> D2[Git History]
-        D --> D3[Related PRs]
-        D --> D4[Codebase Analysis]
-        D1 & D2 & D3 & D4 --> E[Compile Report]
+        D --> D1[Git History]
+        D --> D2[Related PRs/Issues]
+        D --> D3[Codebase Analysis]
+        D --> D4{Source?}
+        D4 -->|Notion| D5[Slack Thread]
+        D4 -->|Notion| D6[Related Pages]
+        D4 -->|GitHub| D7[Dosu Analysis]
+        D4 -->|GitHub| D8[Issue Metadata]
+        D1 & D2 & D3 & D5 & D6 & D7 & D8 --> E[Compile Report]
         E --> F[🔵 CHECKPOINT: Review research]
     end
 
@@ -101,9 +110,9 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 
 | Step | Skill                   | Purpose                                  | Human Checkpoint       |
 | ---- | ----------------------- | ---------------------------------------- | ---------------------- |
-| 1    | `ticket-intake`         | Parse Notion URL, extract ticket data    | Review ticket summary  |
-| 2    | `slack-context-fetcher` | Fetch Slack thread content for context   | —                      |
-| 3    | `research-orchestrator` | Dispatch parallel research subagents     | Review research report |
+| 1    | `ticket-intake`         | Parse ticket URL (Notion or GitHub)      | Review ticket summary  |
+| 2    | `slack-context-fetcher` | Fetch Slack thread content (Notion only) | —                      |
+| 3    | `research-orchestrator` | Dispatch source-aware research subagents | Review research report |
 | 4    | `plan-generator`        | Create high-level implementation plan    | Approve plan           |
 | 5    | `pr-split-advisor`      | Recommend vertical slices or stacked PRs | Choose split strategy  |
 | 6    | `tdd-assessor`          | Evaluate TDD benefit, setup test-first   | Approve TDD approach   |
@@ -135,9 +144,13 @@ Use `pipeline-tracker` at any point to:
 ### 1. Start a Pipeline Run
 
 ```
-Load the ticket-intake skill and provide a Notion ticket URL:
+Load the ticket-intake skill and provide a ticket URL:
 
+# From Notion:
 > Please process this ticket: https://notion.so/your-workspace/your-ticket-id
+
+# From GitHub:
+> Please process this issue: https://github.com/owner/repo/issues/123
 ```
 
 ### 2. Follow the Checkpoints
@@ -166,9 +179,16 @@ Load pipeline-tracker to check status and resume:
 ```
 ticket-to-pr-pipeline/
 ├── skills/                     # 17 agent skills
-│   ├── ticket-intake/          # Parse Notion tickets
+│   ├── ticket-intake/          # Parse tickets (Notion or GitHub)
+│   │   ├── providers/          # Source-specific intake logic
+│   │   │   ├── notion.md       # Notion ticket handling
+│   │   │   └── github.md       # GitHub issue handling
+│   │   └── schema.md           # Common ticket.json schema
 │   ├── slack-context-fetcher/  # Fetch Slack threads
 │   ├── research-orchestrator/  # Dispatch research subagents
+│   │   └── source-strategies/  # Source-specific research
+│   │       ├── notion.md       # Slack, related pages
+│   │       └── github.md       # Dosu, issue metadata
 │   ├── plan-generator/         # Create implementation plans
 │   ├── pr-split-advisor/       # Recommend PR splitting
 │   ├── tdd-assessor/           # Evaluate TDD fit
