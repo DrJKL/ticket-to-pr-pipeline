@@ -7,6 +7,14 @@ description: 'Checks GitHub CI status and guides fixing failures. Use when asked
 
 Checks GitHub CI status for PRs and guides fixing any failures.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Prerequisites
 
 - PR must exist

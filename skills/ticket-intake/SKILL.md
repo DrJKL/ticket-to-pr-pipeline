@@ -26,6 +26,18 @@ When given a ticket URL:
 6. Update source (Notion status / GitHub comment)
 7. Output summary and next steps
 
+## Configuration
+
+The pipeline uses the `PIPELINE_DIR` environment variable to locate the runs directory:
+
+```bash
+# Default if not set
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
+Set this in your shell config (e.g., `.bashrc` or `.zshrc`) to customize the location.
+
 ## Workflow
 
 ### Step 1: Detect Source Type
@@ -84,7 +96,7 @@ All providers must output normalized `ticket.json` following `schema.md`:
 Create directory structure at:
 
 ```
-$HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/
+$PIPELINE_DIR/runs/{ticket-id}/
 ├── status.json          # Current pipeline status
 ├── ticket.json          # Extracted ticket data (normalized)
 ├── research-report.md   # (created later)
@@ -160,7 +172,7 @@ Print a clear summary:
 
 ### Pipeline Run
 
-- **Directory:** $HOME/repos/ticket-to-pr-pipeline/runs/abc12345/
+- **Directory:** $PIPELINE_DIR/runs/abc12345/
 - **Status:** Research phase initialized
 
 ---

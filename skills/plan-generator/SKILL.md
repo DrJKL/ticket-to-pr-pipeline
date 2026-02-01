@@ -7,10 +7,18 @@ description: Generates high-level implementation plan from research findings. Us
 
 Generates a high-level implementation plan from ticket requirements and research findings. Surfaces decision points, alternatives, risks, and pivot triggers. Iterates with human feedback until approved.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Prerequisites
 
-- `ticket.json` exists at `runs/{ticket-id}/ticket.json`
-- `research-report.md` exists at `runs/{ticket-id}/research-report.md`
+- `ticket.json` exists at `$RUNS_DIR/{ticket-id}/ticket.json`
+- `research-report.md` exists at `$RUNS_DIR/{ticket-id}/research-report.md`
 - Human has reviewed and approved the research
 
 ## Workflow
@@ -21,7 +29,7 @@ Read the inputs from the run directory:
 
 ```bash
 # Find the run directory (passed as argument or use most recent)
-RUN_DIR="runs/{ticket-id}"
+RUN_DIR="$RUNS_DIR/{ticket-id}"
 
 # Read inputs
 cat "$RUN_DIR/ticket.json"
@@ -228,8 +236,8 @@ When revising, append to the plan:
 
 | File        | Location                       | Description                  |
 | ----------- | ------------------------------ | ---------------------------- |
-| plan.md     | `runs/{ticket-id}/plan.md`     | The implementation plan      |
-| status.json | `runs/{ticket-id}/status.json` | Updated with planning status |
+| plan.md     | `$RUNS_DIR/{ticket-id}/plan.md`     | The implementation plan      |
+| status.json | `$RUNS_DIR/{ticket-id}/status.json` | Updated with planning status |
 
 ## Next Step
 

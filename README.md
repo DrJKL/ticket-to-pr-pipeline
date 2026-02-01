@@ -27,6 +27,19 @@ This pipeline automates the journey from a ticket to a merged PR by orchestratin
 
 ---
 
+## Configuration
+
+Set the `PIPELINE_DIR` environment variable in your shell config to customize where pipeline data is stored:
+
+```bash
+# Add to ~/.bashrc or ~/.zshrc
+export PIPELINE_DIR="$HOME/repos/ticket-to-pr-pipeline"
+```
+
+If not set, defaults to `$HOME/repos/ticket-to-pr-pipeline`. All skills use `$PIPELINE_DIR/runs/` to store run artifacts.
+
+---
+
 ## Prerequisites
 
 | Tool               | Purpose                                     | Setup                                                                 |

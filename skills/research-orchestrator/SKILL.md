@@ -9,9 +9,17 @@ Dispatches parallel research subagents to gather comprehensive context for imple
 
 **Supports both Notion and GitHub source tickets** - loads source-specific strategies for conditional research dispatch.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Prerequisites
 
-- `ticket-intake` completed - `runs/{ticket-id}/ticket.json` exists
+- `ticket-intake` completed - `$RUNS_DIR/{ticket-id}/ticket.json` exists
 - `gh` CLI authenticated for GitHub research
 - Notion MCP connected (for Notion-sourced tickets)
 
@@ -31,7 +39,7 @@ Dispatches parallel research subagents to gather comprehensive context for imple
 Read `ticket.json` from the current run directory:
 
 ```
-$HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/ticket.json
+$RUNS_DIR/{ticket-id}/ticket.json
 ```
 
 Extract core fields:
@@ -119,7 +127,7 @@ The repository being worked on. Read from `ticket.json` or the current working d
 **Prompt templates location:**
 
 ```
-$HOME/repos/ticket-to-pr-pipeline/prompts/research/
+$PIPELINE_DIR/prompts/research/
 ```
 
 **Template variables to fill:**
@@ -304,7 +312,7 @@ Note failure in research report but don't block other subagents.
 ```
 ❌ ticket.json not found in run directory.
 
-Expected location: $HOME/repos/ticket-to-pr-pipeline/runs/{ticket-id}/ticket.json
+Expected location: $RUNS_DIR/{ticket-id}/ticket.json
 
 Please run ticket-intake first.
 ```

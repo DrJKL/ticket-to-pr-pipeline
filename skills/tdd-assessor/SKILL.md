@@ -7,9 +7,17 @@ description: Evaluate if TDD is beneficial for current task and set up test-firs
 
 Evaluates Test-Driven Development fit for an implementation plan and sets up the TDD approach if appropriate.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Prerequisites
 
-- `plan.md` exists in `runs/{ticket-id}/`
+- `plan.md` exists in `$RUNS_DIR/{ticket-id}/`
 - Plan approved and PR strategy decided
 
 ## Workflow

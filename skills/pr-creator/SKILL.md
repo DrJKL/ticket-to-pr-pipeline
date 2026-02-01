@@ -7,6 +7,14 @@ description: Generate PR description, create PR with labels, update Notion. Use 
 
 Creates a GitHub PR from committed changes with proper description, labels, and Notion integration.
 
+## Configuration
+
+```bash
+# Uses PIPELINE_DIR env var with fallback
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+RUNS_DIR="$PIPELINE_DIR/runs"
+```
+
 ## Prerequisites
 
 - Branch is not `main`
