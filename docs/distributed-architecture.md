@@ -12,6 +12,13 @@ A scalable, distributed system for tracking ticket-to-PR pipelines across a flee
 - [Agent Integration](#agent-integration)
 - [Deployment](#deployment)
 - [Cost Estimates](#cost-estimates)
+- [Architecture Decisions](#architecture-decisions)
+- [API Gateway Specification](#api-gateway-specification)
+- [Local Development](#local-development)
+- [Testing Strategy](#testing-strategy)
+- [Rollback Plan](#rollback-plan)
+- [Disaster Recovery](#disaster-recovery)
+- [Secret Rotation](#secret-rotation)
 
 ---
 
@@ -88,8 +95,8 @@ const VALID_TRANSITIONS: Record<State, State[]> = {
   PR_CREATED:     ['DONE', 'IMPLEMENTATION', 'ABANDONED', 'FAILED'],
   DONE:           [],  // Terminal
   BLOCKED:        ['INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION', 'ABANDONED'],
-  ABANDONED:      [],  // Terminal
-  FAILED:         ['INTAKE'],  // Can retry from beginning
+  ABANDONED:      ['INTAKE'],  // Can resurrect abandoned tickets
+  FAILED:         ['INTAKE', 'RESEARCH'],  // Can retry from beginning or mid-pipeline
 };
 ```
 
@@ -274,6 +281,26 @@ CREATE TABLE sync_queue (
 );
 
 -- ============================================================================
+-- SYNC_OUTBOX: Transactional outbox for reliable Pub/Sub publishing
+-- ============================================================================
+CREATE TABLE sync_outbox (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    
+    action TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    idempotency_key TEXT UNIQUE,
+    
+    -- Processing state
+    published BOOLEAN DEFAULT FALSE,
+    published_at TIMESTAMPTZ,
+    
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_sync_outbox_pending ON sync_outbox(created_at) WHERE published = FALSE;
+
+-- ============================================================================
 -- SYNC_LOG: Permanent log of all sync attempts
 -- ============================================================================
 CREATE TABLE sync_log (
@@ -310,6 +337,7 @@ CREATE INDEX idx_sync_queue_processing ON sync_queue(status, started_at)
     WHERE status = 'PROCESSING';
 
 CREATE INDEX idx_sync_log_ticket ON sync_log(ticket_id, created_at DESC);
+CREATE UNIQUE INDEX idx_sync_queue_idempotency ON sync_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 -- ============================================================================
 -- FUNCTIONS
@@ -386,6 +414,48 @@ BEGIN
     RETURN v_item_id;
 END;
 $$ LANGUAGE plpgsql;
+
+-- Check idempotency before processing
+CREATE OR REPLACE FUNCTION check_idempotency(p_key TEXT)
+RETURNS BOOLEAN AS $$
+BEGIN
+    -- Returns TRUE if this key hasn't been processed yet
+    RETURN NOT EXISTS (
+        SELECT 1 FROM sync_queue 
+        WHERE idempotency_key = p_key 
+        AND status IN ('COMPLETED', 'PROCESSING')
+    );
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### Schema Migrations
+
+Use [dbmate](https://github.com/amacneil/dbmate) for schema versioning:
+
+```bash
+# Install
+curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/latest/download/dbmate-linux-amd64
+chmod +x /usr/local/bin/dbmate
+
+# Create migration
+dbmate new create_tickets_table
+
+# Apply migrations
+dbmate up
+
+# Rollback last migration
+dbmate down
+```
+
+Migration files stored in `db/migrations/`:
+
+```
+db/migrations/
+├── 20240115120000_create_tickets_table.sql
+├── 20240115120001_create_state_history_table.sql
+├── 20240115120002_create_sync_queue_table.sql
+└── 20240115120003_create_sync_log_table.sql
 ```
 
 ### Redis Usage (Optional)
@@ -415,7 +485,7 @@ const REDIS_KEYS = {
 
 | Topic | Purpose | Publisher | Subscriber |
 |-------|---------|-----------|------------|
-| `pr-check-requests` | Trigger PR status checks | Cloud Scheduler | pr-checker worker |
+| `pr-check-requests` | Trigger PR status checks | Cloud Scheduler, GitHub Webhooks | pr-checker worker |
 | `notion-sync-requests` | Queue Notion updates | Agents, pr-checker | notion-sync worker |
 | `dead-letter-queue` | Failed sync attempts | notion-sync | retry-worker |
 
@@ -459,7 +529,14 @@ interface DeadLetterMessage {
 
 ### Worker: pr-checker
 
-Runs on schedule (every 4 hours) to detect merged PRs.
+Runs on schedule (every 4 hours) as fallback, with GitHub webhooks for immediate merge detection.
+
+**GitHub Token Requirements**:
+- Scope: `repo` (for private repos) or `public_repo` (for public only)
+- Consider using GitHub App with installation tokens for:
+  - Higher rate limits (5000 req/hr vs 5000 req/hr per user)
+  - Per-repo rate limit isolation
+  - No dependency on personal account
 
 ```typescript
 // workers/pr-checker/index.ts
@@ -467,11 +544,35 @@ import { PubSub } from '@google-cloud/pubsub';
 import { Octokit } from '@octokit/rest';
 import { Pool } from 'pg';
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ 
+  connectionString: process.env.DATABASE_URL,
+  max: 15,  // Connection pool size (db-f1-micro has 100 max connections)
+});
 const pubsub = new PubSub();
 const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
 
+// Health check endpoint
+export async function handleHealth(req: Request): Promise<Response> {
+  try {
+    await pool.query('SELECT 1');
+    return new Response('OK', { status: 200 });
+  } catch (error) {
+    return new Response('Unhealthy', { status: 503 });
+  }
+}
+
+// Graceful shutdown handler
+let isShuttingDown = false;
+process.on('SIGTERM', () => {
+  isShuttingDown = true;
+  console.log('Received SIGTERM, finishing in-flight requests...');
+  setTimeout(() => process.exit(0), 8000);  // Cloud Run gives 10s
+});
+
 export async function handlePRCheck(message: PRCheckRequest) {
+  if (isShuttingDown) {
+    throw new Error('Worker is shutting down');
+  }
   // Get all tickets in PR_CREATED state
   const { rows: tickets } = await pool.query(`
     SELECT id, notion_page_id, github_repo, github_pr_number
@@ -491,23 +592,36 @@ export async function handlePRCheck(message: PRCheckRequest) {
       });
 
       if (pr.merged) {
-        // Transition state
-        await pool.query(`SELECT transition_state($1, 'DONE', 'pr_merged', 'worker:pr-checker')`, 
-          [ticket.id]);
+        // Use transactional outbox pattern: write to outbox in same transaction
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          
+          // Transition state
+          await client.query(
+            `SELECT transition_state($1, 'DONE', 'pr_merged', 'worker:pr-checker')`, 
+            [ticket.id]
+          );
 
-        // Queue Notion sync
-        await pubsub.topic('notion-sync-requests').publish(Buffer.from(JSON.stringify({
-          ticket_id: ticket.id,
-          action: 'mark_done',
-          payload: {
-            notion_page_id: ticket.notion_page_id,
-            status: 'Done',
-          },
-          idempotency_key: `done:${ticket.id}:${Date.now()}`,
-          retry_count: 0,
-        })));
+          // Write to outbox table (separate process publishes to Pub/Sub)
+          await client.query(`
+            INSERT INTO sync_outbox (ticket_id, action, payload, idempotency_key)
+            VALUES ($1, $2, $3, $4)
+          `, [
+            ticket.id,
+            'mark_done',
+            JSON.stringify({ notion_page_id: ticket.notion_page_id, status: 'Done' }),
+            `done:${ticket.id}:${Date.now()}`
+          ]);
 
-        console.log(`Ticket ${ticket.id}: PR merged, queued Notion update`);
+          await client.query('COMMIT');
+          console.log(`Ticket ${ticket.id}: PR merged, queued Notion update`);
+        } catch (txError) {
+          await client.query('ROLLBACK');
+          throw txError;
+        } finally {
+          client.release();
+        }
       } else if (pr.state === 'closed') {
         // PR closed without merge
         await pool.query(`SELECT transition_state($1, 'ABANDONED', 'pr_closed', 'worker:pr-checker')`,
@@ -518,11 +632,35 @@ export async function handlePRCheck(message: PRCheckRequest) {
     }
   }
 }
+
+// GitHub Webhook handler for immediate merge detection
+export async function handleGitHubWebhook(req: Request): Promise<Response> {
+  const payload = await req.json();
+  
+  if (payload.action === 'closed' && payload.pull_request?.merged) {
+    const prUrl = payload.pull_request.html_url;
+    const { rows } = await pool.query(
+      `SELECT id FROM tickets WHERE github_pr_url = $1 AND state = 'PR_CREATED'`,
+      [prUrl]
+    );
+    
+    if (rows.length > 0) {
+      await pubsub.topic('pr-check-requests').publish(Buffer.from(JSON.stringify({
+        type: 'single',
+        ticket_id: rows[0].id,
+        triggered_by: 'webhook',
+        timestamp: new Date().toISOString(),
+      })));
+    }
+  }
+  
+  return new Response('OK', { status: 200 });
+}
 ```
 
 ### Worker: notion-sync
 
-Processes Notion API updates with rate limiting.
+Processes Notion API updates with rate limiting and graceful 429 handling.
 
 ```typescript
 // workers/notion-sync/index.ts
@@ -530,16 +668,51 @@ import { Client } from '@notionhq/client';
 import { Pool } from 'pg';
 import { Redis } from 'ioredis';
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ 
+  connectionString: process.env.DATABASE_URL,
+  max: 15,
+});
 const notion = new Client({ auth: process.env.NOTION_API_KEY });
 const redis = new Redis(process.env.REDIS_URL);
 
 const RATE_LIMIT = 3; // requests per second
 
+// Graceful shutdown handler
+let isShuttingDown = false;
+process.on('SIGTERM', () => {
+  isShuttingDown = true;
+  console.log('Received SIGTERM, finishing in-flight requests...');
+  setTimeout(() => process.exit(0), 8000);
+});
+
+// Health check endpoint
+export async function handleHealth(req: Request): Promise<Response> {
+  try {
+    await pool.query('SELECT 1');
+    return new Response('OK', { status: 200 });
+  } catch (error) {
+    return new Response('Unhealthy', { status: 503 });
+  }
+}
+
 export async function handleNotionSync(message: NotionSyncRequest) {
+  if (isShuttingDown) {
+    throw new Error('Worker is shutting down');
+  }
+
   const workerId = process.env.WORKER_ID || 'notion-sync-1';
   
-  // Rate limiting
+  // Check idempotency first
+  const isNew = await pool.query(
+    `SELECT check_idempotency($1)`,
+    [message.idempotency_key]
+  );
+  if (!isNew.rows[0].check_idempotency) {
+    console.log(`Skipping duplicate message: ${message.idempotency_key}`);
+    return;
+  }
+  
+  // Rate limiting (pre-check)
   const rateLimitKey = `ratelimit:notion:${Math.floor(Date.now() / 1000)}`;
   const count = await redis.incr(rateLimitKey);
   await redis.expire(rateLimitKey, 2);
@@ -563,10 +736,24 @@ export async function handleNotionSync(message: NotionSyncRequest) {
       properties['GitHub PR'] = { url: message.payload.pr_url };
     }
 
-    await notion.pages.update({
-      page_id: message.payload.notion_page_id,
-      properties,
-    });
+    try {
+      await notion.pages.update({
+        page_id: message.payload.notion_page_id,
+        properties,
+      });
+    } catch (notionError: any) {
+      // Handle Notion 429 with Retry-After header
+      if (notionError.status === 429) {
+        const retryAfter = parseInt(notionError.headers?.['retry-after'] || '60', 10);
+        console.log(`Notion rate limited, retry after ${retryAfter}s`);
+        
+        // Store backoff hint in Redis for other workers
+        await redis.set('notion:backoff', retryAfter, 'EX', retryAfter);
+        
+        throw new Error(`RATE_LIMITED:${retryAfter}`);
+      }
+      throw notionError;
+    }
 
     // Update ticket sync state
     await pool.query(`
@@ -602,22 +789,83 @@ export async function handleNotionSync(message: NotionSyncRequest) {
 
 ### Worker: retry-worker
 
-Handles failed messages from DLQ with exponential backoff.
+Handles failed messages from DLQ with exponential backoff and idempotency checks.
 
 ```typescript
 // workers/retry-worker/index.ts
 import { PubSub } from '@google-cloud/pubsub';
+import { Pool } from 'pg';
+import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
 
 const pubsub = new PubSub();
+const pool = new Pool({ 
+  connectionString: process.env.DATABASE_URL,
+  max: 10,
+});
+const secretManager = new SecretManagerServiceClient();
 
 const BACKOFF_BASE = 60; // 1 minute
 const MAX_RETRIES = 5;
 
+// Get Slack webhook from Secret Manager
+async function getSlackWebhookUrl(): Promise<string> {
+  const [version] = await secretManager.accessSecretVersion({
+    name: `projects/${process.env.GCP_PROJECT}/secrets/slack-webhook-url/versions/latest`,
+  });
+  return version.payload?.data?.toString() || '';
+}
+
+// Graceful shutdown handler
+let isShuttingDown = false;
+process.on('SIGTERM', () => {
+  isShuttingDown = true;
+  console.log('Received SIGTERM, finishing in-flight requests...');
+  setTimeout(() => process.exit(0), 8000);
+});
+
+// Health check endpoint
+export async function handleHealth(req: Request): Promise<Response> {
+  try {
+    await pool.query('SELECT 1');
+    return new Response('OK', { status: 200 });
+  } catch (error) {
+    return new Response('Unhealthy', { status: 503 });
+  }
+}
+
 export async function handleDeadLetter(message: DeadLetterMessage) {
+  if (isShuttingDown) {
+    throw new Error('Worker is shutting down');
+  }
+
+  // Check idempotency - don't retry if already processed
+  const isNew = await pool.query(
+    `SELECT check_idempotency($1)`,
+    [message.original_message.idempotency_key]
+  );
+  if (!isNew.rows[0].check_idempotency) {
+    console.log(`Skipping already-processed message: ${message.original_message.idempotency_key}`);
+    return;
+  }
+
   if (message.retry_count >= MAX_RETRIES) {
-    // Alert and mark as dead
+    // Alert via Slack webhook from Secret Manager
+    const webhookUrl = await getSlackWebhookUrl();
+    await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: `🔴 *Sync Failed After Max Retries*\nTicket: \`${message.original_message.ticket_id}\`\nError: ${message.error}`,
+      }),
+    });
+    
+    // Mark as dead in database
+    await pool.query(`
+      UPDATE sync_queue SET status = 'DEAD' 
+      WHERE idempotency_key = $1
+    `, [message.original_message.idempotency_key]);
+    
     console.error(`Message exceeded max retries: ${JSON.stringify(message)}`);
-    // TODO: Send alert to Slack/PagerDuty
     return;
   }
 
@@ -647,8 +895,48 @@ export async function handleDeadLetter(message: DeadLetterMessage) {
 
 ### TypeScript Client Library
 
+Split into `TicketRepository` (DB ops) and `SyncPublisher` (Pub/Sub ops) for better testability:
+
 ```typescript
-// lib/pipeline-db.ts
+// lib/ticket-repository.ts
+import { Pool, PoolClient } from 'pg';
+
+export class TicketRepository {
+  private pool: Pool;
+  private agentId: string;
+
+  constructor(config: { databaseUrl: string; agentId: string }) {
+    this.pool = new Pool({ 
+      connectionString: config.databaseUrl,
+      max: 15,  // Connection pool size
+    });
+    this.agentId = config.agentId;
+  }
+
+  async getClient(): Promise<PoolClient> {
+    return this.pool.connect();
+  }
+```
+
+```typescript
+// lib/sync-publisher.ts
+import { PubSub } from '@google-cloud/pubsub';
+
+export class SyncPublisher {
+  private pubsub: PubSub;
+
+  constructor() {
+    this.pubsub = new PubSub();
+  }
+
+  async publish(topic: string, message: any): Promise<void> {
+    await this.pubsub.topic(topic).publish(Buffer.from(JSON.stringify(message)));
+  }
+}
+```
+
+```typescript
+// lib/pipeline-db.ts (combined facade for backwards compatibility)
 import { Pool } from 'pg';
 import { PubSub } from '@google-cloud/pubsub';
 
@@ -658,7 +946,10 @@ export class PipelineDB {
   private agentId: string;
 
   constructor(config: { databaseUrl: string; agentId: string }) {
-    this.pool = new Pool({ connectionString: config.databaseUrl });
+    this.pool = new Pool({ 
+      connectionString: config.databaseUrl,
+      max: 15,
+    });
     this.pubsub = new PubSub();
     this.agentId = config.agentId;
   }
@@ -848,7 +1139,90 @@ resource "google_cloud_run_service" "pr_checker" {
         
         env {
           name  = "DATABASE_URL"
-          value = "postgres://..."
+          value_from {
+            secret_key_ref {
+              name = google_secret_manager_secret.database_url.secret_id
+              key  = "latest"
+            }
+          }
+        }
+        
+        # Health checks
+        startup_probe {
+          http_get {
+            path = "/health"
+          }
+          initial_delay_seconds = 5
+          period_seconds        = 10
+          failure_threshold     = 3
+        }
+        
+        liveness_probe {
+          http_get {
+            path = "/health"
+          }
+          period_seconds    = 30
+          failure_threshold = 3
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_run_service" "notion_sync" {
+  name     = "notion-sync"
+  location = var.region
+
+  template {
+    spec {
+      containers {
+        image = "gcr.io/${var.project}/notion-sync:latest"
+        
+        startup_probe {
+          http_get {
+            path = "/health"
+          }
+          initial_delay_seconds = 5
+          period_seconds        = 10
+          failure_threshold     = 3
+        }
+        
+        liveness_probe {
+          http_get {
+            path = "/health"
+          }
+          period_seconds    = 30
+          failure_threshold = 3
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_run_service" "retry_worker" {
+  name     = "retry-worker"
+  location = var.region
+
+  template {
+    spec {
+      containers {
+        image = "gcr.io/${var.project}/retry-worker:latest"
+        
+        startup_probe {
+          http_get {
+            path = "/health"
+          }
+          initial_delay_seconds = 5
+          period_seconds        = 10
+          failure_threshold     = 3
+        }
+        
+        liveness_probe {
+          http_get {
+            path = "/health"
+          }
+          period_seconds    = 30
+          failure_threshold = 3
         }
       }
     }
@@ -862,6 +1236,63 @@ resource "google_pubsub_subscription" "pr_check_push" {
 
   push_config {
     push_endpoint = google_cloud_run_service.pr_checker.status[0].url
+  }
+}
+
+resource "google_pubsub_subscription" "notion_sync_push" {
+  name  = "notion-sync-push"
+  topic = google_pubsub_topic.notion_sync.name
+
+  push_config {
+    push_endpoint = google_cloud_run_service.notion_sync.status[0].url
+  }
+  
+  dead_letter_policy {
+    dead_letter_topic     = google_pubsub_topic.dead_letter.id
+    max_delivery_attempts = 5
+  }
+}
+
+# Dead Letter Queue subscription
+resource "google_pubsub_subscription" "dead_letter_push" {
+  name  = "dead-letter-push"
+  topic = google_pubsub_topic.dead_letter.name
+
+  push_config {
+    push_endpoint = google_cloud_run_service.retry_worker.status[0].url
+  }
+}
+
+# Secret Manager for sensitive values
+resource "google_secret_manager_secret" "database_url" {
+  secret_id = "database-url"
+  
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "slack_webhook_url" {
+  secret_id = "slack-webhook-url"
+  
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "github_token" {
+  secret_id = "github-token"
+  
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "notion_api_key" {
+  secret_id = "notion-api-key"
+  
+  replication {
+    auto {}
   }
 }
 ```
@@ -1124,12 +1555,21 @@ export class PipelineClient {
   }
 
   private async getToken(): Promise<string> {
+    // Support local development with API key fallback
+    if (process.env.PIPELINE_API_KEY) {
+      return process.env.PIPELINE_API_KEY;
+    }
+    
     // GCP Workload Identity - get token from metadata server
-    const res = await fetch(
-      'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=' + this.baseUrl,
-      { headers: { 'Metadata-Flavor': 'Google' } }
-    );
-    return res.text();
+    try {
+      const res = await fetch(
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=' + this.baseUrl,
+        { headers: { 'Metadata-Flavor': 'Google' } }
+      );
+      return res.text();
+    } catch (error) {
+      throw new Error('Not running on GCP and PIPELINE_API_KEY not set. Set PIPELINE_API_KEY for local development.');
+    }
   }
 
   private async request<T>(method: string, path: string, body?: any): Promise<T> {
@@ -1209,22 +1649,295 @@ await client.transitionState(ticket.id, 'RESEARCH', 'intake_complete');
 
 ---
 
-## Open Questions
+## Local Development
 
-- [ ] Alerting strategy for failed syncs (Slack? PagerDuty? Email?)
-- [ ] Multi-repo support (different GitHub tokens per repo)?
-- [ ] Metrics/observability (Cloud Monitoring? Grafana?)
+### Docker Compose Setup
+
+```yaml
+# docker-compose.yml
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: pipeline
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: pipeline
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  pubsub-emulator:
+    image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
+    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
+    ports:
+      - "8085:8085"
+
+volumes:
+  postgres_data:
+```
+
+### Local Environment Variables
+
+```bash
+# .env.local
+DATABASE_URL=postgres://pipeline:devpassword@localhost:5432/pipeline
+REDIS_URL=redis://localhost:6379
+PUBSUB_EMULATOR_HOST=localhost:8085
+PIPELINE_API_KEY=dev-api-key-12345
+NOTION_API_KEY=secret_xxx  # Use test workspace
+GITHUB_TOKEN=ghp_xxx       # Use fine-grained token with limited scope
+```
+
+### Running Locally
+
+```bash
+# Start infrastructure
+docker-compose up -d
+
+# Run migrations
+DATABASE_URL=postgres://pipeline:devpassword@localhost:5432/pipeline dbmate up
+
+# Start API Gateway
+cd workers/api-gateway && npm run dev
+
+# Start workers (in separate terminals)
+cd workers/pr-checker && npm run dev
+cd workers/notion-sync && npm run dev
+```
+
+---
+
+## Testing Strategy
+
+### Unit Tests
+
+```typescript
+// lib/__tests__/ticket-repository.test.ts
+import { TicketRepository } from '../ticket-repository';
+
+describe('TicketRepository', () => {
+  let repo: TicketRepository;
+  
+  beforeEach(() => {
+    // Use test database
+    repo = new TicketRepository({
+      databaseUrl: process.env.TEST_DATABASE_URL!,
+      agentId: 'test-agent',
+    });
+  });
+
+  test('createTicket inserts new ticket', async () => {
+    const id = await repo.createTicket({
+      notionPageId: 'test-page-123',
+      title: 'Test ticket',
+      source: 'notion',
+    });
+    
+    expect(id).toBeDefined();
+    const ticket = await repo.getTicket(id);
+    expect(ticket.state).toBe('INTAKE');
+  });
+
+  test('transitionState validates transitions', async () => {
+    const id = await repo.createTicket({ ... });
+    
+    // Valid transition
+    await expect(repo.transitionState(id, 'RESEARCH', 'test')).resolves.not.toThrow();
+    
+    // Invalid transition (RESEARCH -> DONE)
+    await expect(repo.transitionState(id, 'DONE', 'test')).rejects.toThrow();
+  });
+});
+```
+
+### Integration Tests
+
+```typescript
+// workers/__tests__/notion-sync.integration.test.ts
+describe('NotionSync Integration', () => {
+  // Use test Notion workspace with test pages
+  const TEST_PAGE_ID = process.env.TEST_NOTION_PAGE_ID;
+  
+  test('updates Notion page status', async () => {
+    const message = {
+      ticket_id: 'test-123',
+      action: 'update_status',
+      payload: { notion_page_id: TEST_PAGE_ID, status: 'In Progress' },
+      idempotency_key: `test-${Date.now()}`,
+      retry_count: 0,
+    };
+    
+    await handleNotionSync(message);
+    
+    // Verify via Notion API
+    const page = await notion.pages.retrieve({ page_id: TEST_PAGE_ID });
+    expect(page.properties.Status.select.name).toBe('In Progress');
+  });
+});
+```
+
+### Test Commands
+
+```bash
+# Unit tests
+npm test
+
+# Integration tests (requires test credentials)
+TEST_DATABASE_URL=... TEST_NOTION_PAGE_ID=... npm run test:integration
+
+# E2E tests
+npm run test:e2e
+```
+
+---
+
+## Rollback Plan
+
+### Deployment Strategy: Blue-Green
+
+1. Deploy new version to `-canary` Cloud Run revision
+2. Route 10% of traffic to canary
+3. Monitor error rates for 15 minutes
+4. If healthy, route 100% to new version
+5. Keep previous version as fallback for 24 hours
+
+### Rollback Procedure
+
+```bash
+# Immediate rollback to previous revision
+gcloud run services update-traffic pr-checker \
+  --region=us-central1 \
+  --to-revisions=pr-checker-00001-abc=100
+
+# Check current traffic split
+gcloud run services describe pr-checker --region=us-central1 --format="yaml(status.traffic)"
+```
+
+### Database Rollback
+
+```bash
+# Rollback last migration
+dbmate down
+
+# Rollback to specific version
+dbmate rollback --target=20240115120002
+```
+
+**Note**: Destructive schema changes (DROP COLUMN, DROP TABLE) should be deployed in phases:
+1. Deploy code that doesn't use the column
+2. Wait for all old instances to drain
+3. Deploy migration to remove column
+
+---
+
+## Disaster Recovery
+
+### RTO/RPO Targets
+
+| Component | RTO | RPO | Backup Strategy |
+|-----------|-----|-----|-----------------|
+| Cloud SQL | 4 hours | 24 hours | Daily automated backups, 7-day retention |
+| Redis | N/A | N/A | Ephemeral cache, can be rebuilt |
+| Pub/Sub | N/A | 0 | Messages retained 7 days |
+
+### Cloud SQL Backup & Restore
+
+```bash
+# List backups
+gcloud sql backups list --instance=pipeline-db
+
+# Restore from backup
+gcloud sql backups restore BACKUP_ID \
+  --restore-instance=pipeline-db \
+  --backup-instance=pipeline-db
+
+# Point-in-time recovery (if enabled)
+gcloud sql instances clone pipeline-db pipeline-db-recovered \
+  --point-in-time="2024-01-15T10:00:00Z"
+```
+
+### Full Recovery Procedure
+
+1. **Assess damage**: Check Cloud Monitoring for failure scope
+2. **Restore database**: Use most recent backup
+3. **Verify data integrity**: Run `SELECT COUNT(*) FROM tickets WHERE state NOT IN (...)`
+4. **Replay missed events**: Check Pub/Sub retention for unprocessed messages
+5. **Notify stakeholders**: Update status page / Slack channel
+
+---
+
+## Secret Rotation
+
+### Rotation Schedule
+
+| Secret | Rotation Frequency | Automated? |
+|--------|-------------------|------------|
+| Database password | 90 days | Yes (via Secret Manager) |
+| GitHub Token | 1 year | No (manual) |
+| Notion API Key | Never expires | No (manual on compromise) |
+| Slack Webhook | Never | No |
+
+### GitHub Token Rotation (Zero Downtime)
+
+1. Generate new token with same scopes
+2. Add new token as new Secret Manager version:
+   ```bash
+   echo -n "ghp_newtoken" | gcloud secrets versions add github-token --data-file=-
+   ```
+3. Deploy workers (they'll pick up new version)
+4. Verify workers functioning with new token
+5. Revoke old token in GitHub settings
+
+### Database Password Rotation
+
+```bash
+# 1. Generate new password
+NEW_PASS=$(openssl rand -base64 32)
+
+# 2. Update Cloud SQL user
+gcloud sql users set-password pipeline \
+  --instance=pipeline-db \
+  --password="$NEW_PASS"
+
+# 3. Update Secret Manager
+echo -n "postgres://pipeline:${NEW_PASS}@..." | \
+  gcloud secrets versions add database-url --data-file=-
+
+# 4. Restart workers to pick up new connection string
+gcloud run services update pr-checker --region=us-central1 --no-traffic
+gcloud run services update-traffic pr-checker --to-latest
+```
+
+---
+
+## Resolved Questions
+
+- ✅ Alerting strategy: Personal Slack workspace with incoming webhooks (Decision 4)
+- ✅ Multi-repo support: Consider GitHub App for per-repo rate limit isolation
+- ✅ Observability: Grafana Cloud free tier (Decision 5)
 
 ---
 
 ## Next Steps
 
 1. [ ] Create GCP project and enable APIs
-2. [ ] Deploy Cloud SQL and run migrations
-3. [ ] Deploy Memorystore Redis
-4. [ ] Build and deploy API Gateway to Cloud Run
-5. [ ] Build and deploy workers to Cloud Run
-6. [ ] Create client library npm package
-7. [ ] Update skills to use API client
-8. [ ] Migrate existing `runs/` data
-9. [ ] Set up monitoring and alerting
+2. [ ] Deploy Cloud SQL and run migrations (use dbmate)
+3. [ ] Deploy Memorystore Redis (or start with Upstash free tier)
+4. [ ] Set up Secret Manager with all secrets
+5. [ ] Build and deploy API Gateway to Cloud Run
+6. [ ] Build and deploy workers to Cloud Run with health checks
+7. [ ] Configure GitHub webhook for immediate PR merge detection
+8. [ ] Create client library npm package
+9. [ ] Update skills to use API client
+10. [ ] Migrate existing `runs/` data
+11. [ ] Set up Grafana Cloud dashboards
+12. [ ] Document runbook for common operational tasks
