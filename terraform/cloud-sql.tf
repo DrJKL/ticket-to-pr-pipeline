@@ -5,11 +5,15 @@ resource "google_sql_database_instance" "pipeline" {
 
   deletion_protection = var.environment == "prod" ? true : false
 
+  depends_on = [google_service_networking_connection.private_vpc]
+
   settings {
     tier = var.db_tier
 
     ip_configuration {
-      ipv4_enabled = true
+      ipv4_enabled                                  = true
+      private_network                               = google_compute_network.main.id
+      enable_private_path_for_google_cloud_services = true
     }
 
     backup_configuration {
