@@ -32,6 +32,8 @@ tmp/
 # Docker volumes
 docker/data/
 
-# pnpm
-pnpm-lock.yamlterraform/.terraform/
+# Terraform
+terraform/.terraform/
 terraform/tfplan
+terraform/*.tfstate
+terraform/*.tfstate.backup
