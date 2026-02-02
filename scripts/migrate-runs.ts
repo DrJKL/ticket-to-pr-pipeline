@@ -147,7 +147,7 @@ async function migrateRun(
     const transitions = TRANSITION_PATH[targetState] || [];
     for (const state of transitions) {
       try {
-        await client.transitionState(ticketId, state, 'migration');
+        await client.transitionState(ticketId, state, 'migration-script');
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (!msg.includes('already in state') && !msg.includes('Invalid transition')) {
@@ -162,8 +162,9 @@ async function migrateRun(
 
     return { runId, success: true, ticketId };
   } catch (e) {
+    console.error('Migration error:', e);
     const error = e instanceof Error ? e.message : String(e);
-    return { runId, success: false, error };
+    return { runId, success: false, error: error || 'Unknown error' };
   }
 }
 

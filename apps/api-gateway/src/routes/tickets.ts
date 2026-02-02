@@ -90,7 +90,7 @@ tickets.post('/:id/transition', zValidator('json', TransitionStateSchema), async
   const { agentId } = c.get('auth');
 
   try {
-    const ticket = await transitionState(id, input.to_state, agentId, input.reason);
+    const ticket = await transitionState(id, input.to_state, agentId, input.trigger);
     return c.json(ticket);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to transition state';

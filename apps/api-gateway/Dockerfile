@@ -30,9 +30,12 @@ RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 appuser
 
 COPY --from=builder /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json ./
-COPY --from=builder /app/packages/db/package.json /app/packages/db/dist packages/db/
-COPY --from=builder /app/packages/shared/package.json /app/packages/shared/dist packages/shared/
-COPY --from=builder /app/apps/api-gateway/package.json /app/apps/api-gateway/dist apps/api-gateway/
+COPY --from=builder /app/packages/db/package.json packages/db/
+COPY --from=builder /app/packages/db/dist packages/db/dist
+COPY --from=builder /app/packages/shared/package.json packages/shared/
+COPY --from=builder /app/packages/shared/dist packages/shared/dist
+COPY --from=builder /app/apps/api-gateway/package.json apps/api-gateway/
+COPY --from=builder /app/apps/api-gateway/dist apps/api-gateway/dist
 
 RUN pnpm install --frozen-lockfile --prod
 

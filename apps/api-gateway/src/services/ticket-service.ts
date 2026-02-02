@@ -91,13 +91,15 @@ export async function transitionState(
   id: string,
   toState: TicketState,
   agentId: string | null,
-  reason?: string
+  trigger?: string
 ): Promise<Ticket> {
   const pool = getPool();
+  const actor = agentId || 'system';
+  const triggerValue = trigger || 'api';
 
   const result = await pool.query<Ticket>(
-    `SELECT * FROM transition_state($1::uuid, $2::ticket_state, $3, $4)`,
-    [id, toState, agentId, reason || null]
+    `SELECT * FROM transition_state($1::uuid, $2::text, $3, $4)`,
+    [id, toState, triggerValue, actor]
   );
 
   if (result.rows.length === 0) {

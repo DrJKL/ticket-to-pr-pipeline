@@ -14,7 +14,7 @@ export type CreateTicketInput = z.infer<typeof CreateTicketSchema>;
 
 export const TransitionStateSchema = z.object({
   to_state: TicketStateSchema,
-  reason: z.string().optional(),
+  trigger: z.string().optional(),
 });
 
 export type TransitionStateInput = z.infer<typeof TransitionStateSchema>;
