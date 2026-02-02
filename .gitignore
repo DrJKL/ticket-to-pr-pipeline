@@ -37,3 +37,6 @@ terraform/.terraform/
 terraform/tfplan
 terraform/*.tfstate
 terraform/*.tfstate.backup
+# Generated files
+*.js.map
+*.d.ts.map
