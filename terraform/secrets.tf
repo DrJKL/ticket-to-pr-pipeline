@@ -10,7 +10,7 @@ resource "google_secret_manager_secret" "database_url" {
 
 resource "google_secret_manager_secret_version" "database_url" {
   secret      = google_secret_manager_secret.database_url.id
-  secret_data = "postgresql://${google_sql_user.pipeline.name}:${random_password.db_password.result}@/${google_sql_database.pipeline.name}?host=/cloudsql/${google_sql_database_instance.pipeline.connection_name}"
+  secret_data = "postgresql://${google_sql_user.pipeline.name}:${random_password.db_password.result}@${google_sql_database_instance.pipeline.private_ip_address}:5432/${google_sql_database.pipeline.name}?sslmode=no-verify"
 }
 
 resource "google_secret_manager_secret" "github_token" {

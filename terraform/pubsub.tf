@@ -19,6 +19,14 @@ resource "google_pubsub_subscription" "pr_check_requests" {
 
   ack_deadline_seconds = 60
 
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.pr_checker.uri}/"
+
+    oidc_token {
+      service_account_email = google_service_account.pr_checker.email
+    }
+  }
+
   retry_policy {
     minimum_backoff = "10s"
     maximum_backoff = "600s"
@@ -38,6 +46,14 @@ resource "google_pubsub_subscription" "notion_sync_requests" {
 
   ack_deadline_seconds = 60
 
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.notion_sync.uri}/"
+
+    oidc_token {
+      service_account_email = google_service_account.notion_sync.email
+    }
+  }
+
   retry_policy {
     minimum_backoff = "10s"
     maximum_backoff = "600s"
@@ -56,6 +72,14 @@ resource "google_pubsub_subscription" "dead_letter_queue" {
   topic = google_pubsub_topic.dead_letter_queue.id
 
   ack_deadline_seconds = 60
+
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.retry_worker.uri}/"
+
+    oidc_token {
+      service_account_email = google_service_account.retry_worker.email
+    }
+  }
 
   labels = local.labels
 }

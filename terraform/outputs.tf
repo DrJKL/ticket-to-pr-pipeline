@@ -37,3 +37,23 @@ output "secret_ids" {
     pipeline_api_key = google_secret_manager_secret.pipeline_api_key.secret_id
   }
 }
+
+output "cloud_run_urls" {
+  description = "Cloud Run service URLs"
+  value = {
+    api_gateway  = google_cloud_run_v2_service.api_gateway.uri
+    pr_checker   = google_cloud_run_v2_service.pr_checker.uri
+    notion_sync  = google_cloud_run_v2_service.notion_sync.uri
+    retry_worker = google_cloud_run_v2_service.retry_worker.uri
+  }
+}
+
+output "redis_host" {
+  description = "Redis instance host"
+  value       = google_redis_instance.cache.host
+}
+
+output "vpc_connector" {
+  description = "VPC Access Connector name"
+  value       = google_vpc_access_connector.connector.name
+}
