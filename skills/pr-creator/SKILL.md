@@ -237,3 +237,27 @@ Update `status.json`:
 - Only include Breaking/Dependencies if actually applicable
 - Don't add reviewers - let maintainers assign
 - Assignee should always be `@me`
+
+## API Mode: Register PR with Pipeline
+
+When using the distributed pipeline API, register the PR after creation:
+
+```typescript
+import { createClient } from '@pipeline/client';
+
+const client = createClient({
+  baseUrl: process.env.PIPELINE_API_URL,
+});
+
+// After PR is created via gh CLI
+const prUrl = 'https://github.com/org/repo/pull/123';
+
+// Register PR with pipeline - triggers Notion sync automatically
+await client.setPRCreated(ticketId, prUrl);
+```
+
+This call:
+1. Updates the ticket state to `PR_CREATED`
+2. Stores the PR URL and number
+3. Triggers automatic Notion sync (Status → "In Review", PR URL added)
+4. Records the event timestamp for metrics

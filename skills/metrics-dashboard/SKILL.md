@@ -153,3 +153,44 @@ Prompt user before syncing metrics to Notion.
 | metrics-{date}.md     | `$RUNS_DIR/`  | Point-in-time dashboard |
 | metrics-summary.json  | `$RUNS_DIR/`  | Latest metrics JSON     |
 | metrics-history.jsonl | `$RUNS_DIR/`  | Historical trends       |
+
+## API Mode (Distributed)
+
+When running in distributed mode with `PIPELINE_API_URL` set, metrics can be queried from the central API:
+
+### Endpoints
+
+```bash
+# Get current metrics summary
+GET /api/metrics/summary
+
+# Get metrics for a time range
+GET /api/metrics?from=2024-01-01&to=2024-01-31
+
+# Get metrics by agent/VM
+GET /api/metrics?vmId=vm-001
+
+# Get phase duration breakdown
+GET /api/metrics/phases
+```
+
+### Example Response
+
+```json
+{
+  "period": { "from": "2024-01-01", "to": "2024-01-31" },
+  "totalRuns": 45,
+  "successRate": 0.87,
+  "avgCycleTimeHours": 2.3,
+  "byPhase": {
+    "research": { "avgMinutes": 12, "count": 45 },
+    "implementation": { "avgMinutes": 28, "count": 42 }
+  },
+  "byVm": {
+    "vm-001": { "completed": 15, "successRate": 0.93 },
+    "vm-002": { "completed": 12, "successRate": 0.83 }
+  }
+}
+```
+
+The API aggregates data from all agents, providing a unified view across the distributed pipeline.

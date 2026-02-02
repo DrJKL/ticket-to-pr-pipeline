@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  postgres-test:
+    image: postgres:15-alpine
+    container_name: pipeline-postgres-test
+    environment:
+      POSTGRES_USER: pipeline
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: pipeline_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pipeline -d pipeline_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
