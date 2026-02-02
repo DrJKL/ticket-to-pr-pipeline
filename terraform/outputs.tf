@@ -20,10 +20,10 @@ output "pubsub_topics" {
 output "service_accounts" {
   description = "Service account emails"
   value = {
-    pipeline_api  = google_service_account.pipeline_api.email
-    pr_checker    = google_service_account.pr_checker.email
-    notion_sync   = google_service_account.notion_sync.email
-    retry_worker  = google_service_account.retry_worker.email
+    pipeline_api = google_service_account.pipeline_api.email
+    pr_checker   = google_service_account.pr_checker.email
+    notion_sync  = google_service_account.notion_sync.email
+    retry_worker = google_service_account.retry_worker.email
   }
 }
 

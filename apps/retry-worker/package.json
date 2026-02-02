@@ -13,6 +13,7 @@
   "dependencies": {
     "@google-cloud/pubsub": "^4.0.0",
     "@hono/node-server": "^1.8.0",
+    "@pipeline/logger": "workspace:*",
     "hono": "^4.0.0",
     "pg": "^8.18.0"
   },

@@ -1,10 +1,12 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { createLogger } from '@pipeline/logger';
 import { getPool, closePool } from '@pipeline/db';
 import { handlePRCheck, type PRCheckMessage } from './handler.js';
 import { handleGitHubWebhook, type PullRequestWebhookPayload } from './webhook.js';
 import { publishPendingOutbox } from './outbox-publisher.js';
 
+const logger = createLogger({ service: 'pr-checker' });
 const app = new Hono();
 
 app.get('/health', async (c) => {
@@ -13,7 +15,7 @@ app.get('/health', async (c) => {
     await pool.query('SELECT 1');
     return c.json({ status: 'healthy', database: 'connected' });
   } catch (err) {
-    console.error('Health check failed:', err);
+    logger.error({ err }, 'Health check failed');
     return c.json({ status: 'unhealthy', database: 'disconnected' }, 503);
   }
 });
@@ -37,7 +39,7 @@ app.post('/', async (c) => {
     const result = await handlePRCheck(pool, message);
 
     const published = await publishPendingOutbox(pool);
-    console.log(`Published ${published} outbox items`);
+    logger.info({ published }, 'Published outbox items');
 
     return c.json({
       success: true,
@@ -46,7 +48,7 @@ app.post('/', async (c) => {
       published,
     });
   } catch (err) {
-    console.error('Error processing PR check message:', err);
+    logger.error({ err }, 'Error processing PR check message');
     return c.json({ error: 'Internal server error' }, 500);
   }
 });
@@ -69,7 +71,7 @@ app.post('/webhook/github', async (c) => {
       ticketId: result.ticketId,
     });
   } catch (err) {
-    console.error('Error processing GitHub webhook:', err);
+    logger.error({ err }, 'Error processing GitHub webhook');
     return c.json({ error: 'Internal server error' }, 500);
   }
 });
@@ -81,10 +83,10 @@ const server = serve({
   port,
 });
 
-console.log(`PR Checker worker listening on port ${port}`);
+logger.info({ port }, 'PR Checker worker started');
 
 async function shutdown() {
-  console.log('Shutting down gracefully...');
+  logger.info('Shutting down gracefully');
   server.close();
   await closePool();
   process.exit(0);

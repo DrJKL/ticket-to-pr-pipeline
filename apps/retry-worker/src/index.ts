@@ -1,8 +1,10 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { Pool } from 'pg';
+import { createLogger } from '@pipeline/logger';
 import { handleDLQMessage, type DLQMessage } from './handler.js';
 
+const logger = createLogger({ service: 'retry-worker' });
 const app = new Hono();
 
 const pool = new Pool({
@@ -13,7 +15,7 @@ const pool = new Pool({
 });
 
 pool.on('error', (err: Error) => {
-  console.error('Unexpected database pool error:', err);
+  logger.error({ err }, 'Unexpected database pool error');
 });
 
 interface PubSubPushMessage {
@@ -30,7 +32,7 @@ app.get('/health', async (c) => {
     await pool.query('SELECT 1');
     return c.json({ status: 'healthy', database: 'connected' });
   } catch (error) {
-    console.error('Health check failed:', error);
+    logger.error({ err: error }, 'Health check failed');
     return c.json({ status: 'unhealthy', database: 'disconnected' }, 503);
   }
 });
@@ -41,13 +43,13 @@ app.post('/', async (c) => {
     const data = Buffer.from(body.message.data, 'base64').toString('utf-8');
     const message: DLQMessage = JSON.parse(data);
 
-    console.log(`Received DLQ message: ${body.message.messageId}`);
+    logger.info({ messageId: body.message.messageId }, 'Received DLQ message');
 
     await handleDLQMessage(pool, message);
 
     return c.json({ status: 'ok' });
   } catch (error) {
-    console.error('Error processing message:', error);
+    logger.error({ err: error }, 'Error processing message');
     return c.json({ error: 'Failed to process message' }, 500);
   }
 });
@@ -59,10 +61,10 @@ const server = serve({
   port,
 });
 
-console.log(`Retry worker listening on port ${port}`);
+logger.info({ port }, 'Retry worker started');
 
 async function shutdown() {
-  console.log('Shutting down...');
+  logger.info('Shutting down');
   server.close();
   await pool.end();
   process.exit(0);

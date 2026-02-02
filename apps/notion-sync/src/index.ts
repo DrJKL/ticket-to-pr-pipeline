@@ -2,8 +2,10 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { Pool } from 'pg';
 import Redis from 'ioredis';
+import { createLogger } from '@pipeline/logger';
 import { handleNotionSync, type SyncMessage } from './handler.js';
 
+const logger = createLogger({ service: 'notion-sync' });
 const app = new Hono();
 
 const pool = new Pool({
@@ -14,13 +16,13 @@ const pool = new Pool({
 });
 
 pool.on('error', (err: Error) => {
-  console.error('Unexpected database pool error:', err);
+  logger.error({ err }, 'Unexpected database pool error');
 });
 
 const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
 
 redis.on('error', (err: Error) => {
-  console.error('Redis connection error:', err);
+  logger.error({ err }, 'Redis connection error');
 });
 
 app.get('/health', async (c) => {
@@ -32,15 +34,15 @@ app.get('/health', async (c) => {
   try {
     await pool.query('SELECT 1');
     checks.db = true;
-  } catch {
-    console.error('Database health check failed');
+  } catch (err) {
+    logger.error({ err }, 'Database health check failed');
   }
 
   try {
     await redis.ping();
     checks.redis = true;
-  } catch {
-    console.error('Redis health check failed');
+  } catch (err) {
+    logger.error({ err }, 'Redis health check failed');
   }
 
   const healthy = checks.db && checks.redis;
@@ -74,18 +76,18 @@ app.post('/', async (c) => {
     const decodedData = Buffer.from(body.message.data, 'base64').toString('utf-8');
     const message: SyncMessage = JSON.parse(decodedData);
 
-    console.log(`Processing sync request: ${message.action} for ticket ${message.ticketId}`);
+    logger.info({ action: message.action, ticketId: message.ticketId }, 'Processing sync request');
 
     const result = await handleNotionSync(pool, redis, message);
 
     if (result.success) {
       return c.json({ status: 'ok' }, 200);
     } else {
-      console.error(`Sync failed: ${result.error}`);
+      logger.error({ error: result.error, ticketId: message.ticketId }, 'Sync failed');
       return c.json({ status: 'ok' }, 200);
     }
   } catch (error) {
-    console.error('Error processing Pub/Sub message:', error);
+    logger.error({ err: error }, 'Error processing Pub/Sub message');
     return c.json({ error: 'Internal server error' }, 500);
   }
 });
@@ -97,20 +99,20 @@ const server = serve({
   port,
 });
 
-console.log(`Notion-sync worker listening on port ${port}`);
+logger.info({ port }, 'Notion-sync worker started');
 
 async function shutdown() {
-  console.log('Shutting down gracefully...');
+  logger.info('Shutting down gracefully');
 
   server.close(() => {
-    console.log('HTTP server closed');
+    logger.info('HTTP server closed');
   });
 
   await redis.quit();
-  console.log('Redis connection closed');
+  logger.info('Redis connection closed');
 
   await pool.end();
-  console.log('Database pool closed');
+  logger.info('Database pool closed');
 
   process.exit(0);
 }

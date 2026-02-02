@@ -1,9 +1,11 @@
 import { serve } from '@hono/node-server';
+import { createLogger } from '@pipeline/logger';
 import { app } from './server.js';
 import { closePool } from '@pipeline/db';
 import { closeRedis } from './middleware/rate-limit.js';
 import { closePubSub } from './services/sync-service.js';
 
+const logger = createLogger({ service: 'api-gateway' });
 const port = parseInt(process.env.PORT || '8080', 10);
 
 const server = serve(
@@ -12,28 +14,28 @@ const server = serve(
     port,
   },
   (info) => {
-    console.log(`API Gateway listening on port ${info.port}`);
+    logger.info({ port: info.port }, 'API Gateway started');
   }
 );
 
 async function gracefulShutdown(signal: string) {
-  console.log(`Received ${signal}, shutting down gracefully...`);
+  logger.info({ signal }, 'Graceful shutdown initiated');
 
   server.close(async () => {
-    console.log('HTTP server closed');
+    logger.info('HTTP server closed');
 
     try {
       await Promise.all([closePool(), closeRedis(), closePubSub()]);
-      console.log('All connections closed');
+      logger.info('All connections closed');
       process.exit(0);
     } catch (err) {
-      console.error('Error during shutdown:', err);
+      logger.error({ err }, 'Error during shutdown');
       process.exit(1);
     }
   });
 
   setTimeout(() => {
-    console.error('Forced shutdown after timeout');
+    logger.error('Forced shutdown after timeout');
     process.exit(1);
   }, 10000);
 }
