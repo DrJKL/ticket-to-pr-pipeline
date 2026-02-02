@@ -2,16 +2,267 @@
 
 Thanks for your interest in contributing to the Ticket-to-PR Pipeline.
 
+## Development Setup
+
+### Prerequisites
+
+- Node.js 20+
+- pnpm 9+
+- Docker & Docker Compose
+- dbmate (for migrations): `brew install dbmate`
+
+### Getting Started
+
+```bash
+# Install dependencies
+pnpm install
+
+# Start local infrastructure
+pnpm run dev:infra
+
+# Copy and configure environment
+cp docker/.env.example .env
+# Edit .env with your API keys
+
+# Run database migrations
+pnpm run dev:migrate
+
+# Start services in development mode
+pnpm nx serve api-gateway
+```
+
+## Development Workflow with Nx
+
+This is an Nx monorepo with apps in `apps/` and shared packages in `packages/`.
+
+### Common Commands
+
+```bash
+# Build all projects
+pnpm run build
+
+# Run all tests
+pnpm run test
+
+# Lint all projects
+pnpm run lint
+
+# Type check all projects
+pnpm run typecheck
+
+# Format code
+pnpm run format
+
+# View dependency graph
+pnpm run graph
+```
+
+### Working with Specific Projects
+
+```bash
+# Build a single app
+pnpm nx build api-gateway
+
+# Run tests for a package
+pnpm nx test db
+
+# Serve an app in dev mode
+pnpm nx serve notion-sync
+
+# Run affected commands (only changed projects)
+pnpm nx affected -t test
+pnpm nx affected -t build
+```
+
+## Running Tests
+
+### Unit Tests
+
+```bash
+# Run all unit tests
+pnpm run test
+
+# Run tests for a specific project
+pnpm nx test api-gateway
+
+# Run tests in watch mode
+pnpm nx test api-gateway --watch
+
+# Run with coverage
+pnpm nx test api-gateway --coverage
+```
+
+### Integration Tests
+
+Integration tests require running infrastructure:
+
+```bash
+# Start test infrastructure
+docker-compose -f docker/docker-compose.test.yml up -d
+
+# Run integration tests
+TEST_DATABASE_URL="postgres://pipeline:devpassword@localhost:5433/pipeline_test" \
+  pnpm nx test:integration api-gateway
+```
+
+## Adding New Workers
+
+1. **Create the app directory**:
+
+```bash
+mkdir -p apps/my-worker/src
+```
+
+2. **Add project configuration** (`apps/my-worker/project.json`):
+
+```json
+{
+  "name": "my-worker",
+  "projectType": "application",
+  "sourceRoot": "apps/my-worker/src",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "options": {
+        "outputPath": "dist/apps/my-worker",
+        "main": "apps/my-worker/src/main.ts",
+        "tsConfig": "apps/my-worker/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "@nx/js:node",
+      "options": {
+        "buildTarget": "my-worker:build"
+      }
+    },
+    "test": {
+      "executor": "@nx/vite:test"
+    }
+  }
+}
+```
+
+3. **Add TypeScript config** (`apps/my-worker/tsconfig.json`):
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
+  },
+  "include": ["src/**/*.ts"]
+}
+```
+
+4. **Create main entry point** (`apps/my-worker/src/main.ts`):
+
+```typescript
+import { createHealthServer } from '@pipeline/shared';
+
+const server = createHealthServer();
+
+server.listen(process.env.PORT || 8080, () => {
+  console.log('my-worker started');
+});
+```
+
+5. **Add Dockerfile** (`apps/my-worker/Dockerfile`):
+
+```dockerfile
+FROM node:20-slim AS builder
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN npm install -g pnpm && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm nx build my-worker
+
+FROM node:20-slim
+WORKDIR /app
+COPY --from=builder /app/dist/apps/my-worker ./
+CMD ["node", "main.js"]
+```
+
+6. **Add Terraform resources** (in `terraform/`):
+
+```hcl
+# Add to main.tf or create my-worker.tf
+resource "google_cloud_run_service" "my_worker" {
+  name     = "my-worker-${var.environment}"
+  location = var.region
+  
+  template {
+    spec {
+      containers {
+        image = "gcr.io/${var.project_id}/my-worker:latest"
+      }
+    }
+  }
+}
+```
+
+## Terraform Changes
+
+### Making Infrastructure Changes
+
+1. **Edit Terraform files** in `terraform/`
+
+2. **Plan changes**:
+
+```bash
+cd terraform
+terraform plan -var-file=environments/prod.tfvars
+```
+
+3. **Apply changes** (after review):
+
+```bash
+terraform apply -var-file=environments/prod.tfvars
+```
+
+### Adding New Secrets
+
+1. Add the secret resource in `terraform/secrets.tf`:
+
+```hcl
+resource "google_secret_manager_secret" "new_secret" {
+  secret_id = "new-secret"
+  replication {
+    automatic = true
+  }
+}
+```
+
+2. Reference in Cloud Run service configuration:
+
+```hcl
+containers {
+  env {
+    name = "NEW_SECRET"
+    value_from {
+      secret_key_ref {
+        name = google_secret_manager_secret.new_secret.secret_id
+        key  = "latest"
+      }
+    }
+  }
+}
+```
+
+3. Apply changes and populate secret value:
+
+```bash
+echo -n "secret-value" | gcloud secrets versions add new-secret --data-file=-
+```
+
 ## Adding New Skills
 
 1. Create a new directory under `skills/` with a `SKILL.md` file
-2. Follow the skill structure from the [building-skills](https://ampcode.com/skills) documentation
+2. Follow the skill structure from the [Amp Skills documentation](https://ampcode.com/skills)
 3. Add the skill to the loading order table in README.md if it's part of the main pipeline
 4. Run `./setup.sh` to install the new skill
 
-## Skill Structure
-
-Each skill directory should contain:
+### Skill Structure
 
 ```
 skills/my-skill/
@@ -20,20 +271,20 @@ skills/my-skill/
 └── reference/         # Optional: Additional documentation
 ```
 
-## Testing Changes
-
-1. Run `./setup.sh` to install skills locally
-2. Test the skill in Amp by loading it: `Load skill: my-skill`
-3. Verify the skill appears correctly with proper metadata
-
 ## Code Style
 
-- Use consistent Markdown formatting
+- Use TypeScript for all code
+- Follow existing patterns in the codebase
+- Run `pnpm run format` before committing
 - Keep SKILL.md files under 500 lines
 - Include clear trigger phrases in skill descriptions
 
 ## Pull Requests
 
-- Use the PR template
-- Link to any relevant Notion tickets
-- Describe what the change does and why
+- Create feature branches from `main`
+- Use conventional commit messages (`feat:`, `fix:`, `docs:`, etc.)
+- Ensure all tests pass: `pnpm run test`
+- Ensure linting passes: `pnpm run lint`
+- Ensure types check: `pnpm run typecheck`
+- Link to any relevant tickets in PR description
+- Request review from codeowners

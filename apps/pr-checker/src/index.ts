@@ -1,0 +1,94 @@
+import { serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { getPool, closePool } from '@pipeline/db';
+import { handlePRCheck, type PRCheckMessage } from './handler.js';
+import { handleGitHubWebhook, type PullRequestWebhookPayload } from './webhook.js';
+import { publishPendingOutbox } from './outbox-publisher.js';
+
+const app = new Hono();
+
+app.get('/health', async (c) => {
+  try {
+    const pool = getPool();
+    await pool.query('SELECT 1');
+    return c.json({ status: 'healthy', database: 'connected' });
+  } catch (err) {
+    console.error('Health check failed:', err);
+    return c.json({ status: 'unhealthy', database: 'disconnected' }, 503);
+  }
+});
+
+app.post('/', async (c) => {
+  try {
+    const body = await c.req.json<{
+      message?: {
+        data?: string;
+      };
+    }>();
+
+    if (!body.message?.data) {
+      return c.json({ error: 'Missing message data' }, 400);
+    }
+
+    const decoded = Buffer.from(body.message.data, 'base64').toString('utf-8');
+    const message: PRCheckMessage = JSON.parse(decoded);
+
+    const pool = getPool();
+    const result = await handlePRCheck(pool, message);
+
+    const published = await publishPendingOutbox(pool);
+    console.log(`Published ${published} outbox items`);
+
+    return c.json({
+      success: true,
+      checked: result.checked,
+      transitioned: result.transitioned,
+      published,
+    });
+  } catch (err) {
+    console.error('Error processing PR check message:', err);
+    return c.json({ error: 'Internal server error' }, 500);
+  }
+});
+
+app.post('/webhook/github', async (c) => {
+  try {
+    const event = c.req.header('X-GitHub-Event');
+    if (event !== 'pull_request') {
+      return c.json({ message: 'Ignored non-pull_request event' });
+    }
+
+    const payload: PullRequestWebhookPayload = await c.req.json();
+    const pool = getPool();
+
+    const result = await handleGitHubWebhook(pool, payload);
+
+    return c.json({
+      success: true,
+      processed: result.processed,
+      ticketId: result.ticketId,
+    });
+  } catch (err) {
+    console.error('Error processing GitHub webhook:', err);
+    return c.json({ error: 'Internal server error' }, 500);
+  }
+});
+
+const port = parseInt(process.env.PORT || '8080', 10);
+
+const server = serve({
+  fetch: app.fetch,
+  port,
+});
+
+console.log(`PR Checker worker listening on port ${port}`);
+
+async function shutdown() {
+  console.log('Shutting down gracefully...');
+  server.close();
+  await closePool();
+  process.exit(0);
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

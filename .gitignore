@@ -17,3 +17,21 @@ runs/
 
 # Node modules (if any scripts use them)
 node_modules/
+.env.secrets
+
+# Nx
+.nx/
+dist/
+tmp/
+
+# Secrets
+.env.secrets
+.env.local
+.env.*.local
+
+# Docker volumes
+docker/data/
+
+# pnpm
+pnpm-lock.yamlterraform/.terraform/
+terraform/tfplan

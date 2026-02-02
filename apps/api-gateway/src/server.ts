@@ -1,0 +1,48 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+
+import { authMiddleware } from './middleware/auth.js';
+import { rateLimitMiddleware } from './middleware/rate-limit.js';
+import { loggingMiddleware } from './middleware/logging.js';
+
+import { health } from './routes/health.js';
+import { tickets } from './routes/tickets.js';
+import { sync } from './routes/sync.js';
+
+const app = new Hono();
+
+app.use('*', cors());
+app.use('*', logger());
+app.use('*', loggingMiddleware);
+
+app.route('/health', health);
+
+const v1 = new Hono();
+
+v1.use('*', authMiddleware);
+v1.use(
+  '*',
+  rateLimitMiddleware({
+    windowMs: 60 * 1000,
+    max: 100,
+    keyPrefix: 'api-gateway',
+  })
+);
+
+v1.route('/tickets', tickets);
+v1.route('/sync', sync);
+v1.route('/health', health);
+
+app.route('/v1', v1);
+
+app.notFound((c) => {
+  return c.json({ error: 'Not Found' }, 404);
+});
+
+app.onError((err, c) => {
+  console.error('Unhandled error:', err);
+  return c.json({ error: 'Internal Server Error' }, 500);
+});
+
+export { app };

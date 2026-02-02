@@ -306,3 +306,50 @@ Update these properties in "Comfy Tasks" database:
 - **Status**: Select property (Not Started, In Progress, In Review, Done)
 - **GitHub PR**: URL property
 - **Assignee**: Person property
+
+## API Mode
+
+When `PIPELINE_API_URL` is set, query tickets via the distributed API instead of local files.
+
+### Environment Variables
+
+```bash
+export PIPELINE_API_URL="http://localhost:3000"
+export PIPELINE_API_KEY="your-api-key"  # optional
+```
+
+### Querying Tickets
+
+```typescript
+import { createClient } from '@pipeline/client';
+
+const client = createClient({
+  baseUrl: process.env.PIPELINE_API_URL,
+});
+
+// List tickets by state
+const prCreated = await client.list({ state: 'PR_CREATED' });
+const inProgress = await client.list({ state: 'RESEARCH' });
+
+// Get ticket by ID
+const ticket = await client.getTicket('abc12345');
+
+// List all active tickets
+const active = await client.list({ 
+  state: ['RESEARCH', 'PLANNING', 'IMPLEMENTATION'] 
+});
+```
+
+### Syncing to Notion via API
+
+The API can trigger Notion syncs server-side:
+
+```typescript
+// Sync a specific ticket to Notion
+await client.syncToNotion(ticket.id);
+
+// Sync all tickets in a state
+await client.syncToNotion({ state: 'PR_CREATED' });
+```
+
+This eliminates the need for each agent to have Notion credentials.
