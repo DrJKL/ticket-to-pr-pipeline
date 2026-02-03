@@ -586,55 +586,100 @@ gcloud auth application-default login
 
 ## 7. Firebase Hosting Setup (Dashboard)
 
-### 7.1 Enable Firebase for GCP Project
+### 7.1 Add Firebase to Your Existing GCP Project
+
+> **Important:** You're adding Firebase to your *existing* GCP project, not creating a new project.
 
 1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Click **"Add project"**
-3. Select your existing GCP project (`ticket-pipeline-486202` or your project ID)
-4. Accept the Firebase terms and click **"Continue"**
-5. Disable Google Analytics (optional) and click **"Add Firebase"**
-6. Wait for Firebase to be added to your project
+2. Click **"Create a project"** (or **"Add project"** if you've used Firebase before)
+3. **Step 1 - Enter project name:**
+   - In the text field, start typing your GCP project ID: `ticket-pipeline-486202`
+   - A dropdown will appear showing **"Add Firebase to 'ticket-pipeline-486202'"**
+   - Click on that option to select your existing GCP project
+   - If you don't see it, make sure you're logged into the same Google account that owns the GCP project
+4. Click **"Continue"**
+5. **Step 2 - Google Analytics:**
+   - Toggle OFF "Enable Google Analytics for this project" (we don't need it)
+   - Or leave it on if you want analytics
+6. Click **"Create project"** (or **"Add Firebase"**)
+7. Wait 30-60 seconds for Firebase to be added
+8. Click **"Continue"** when done
 
-### 7.2 Create Firebase Hosting Site
+**Verification:** You should now see the Firebase project overview page with your project name.
 
-1. In Firebase Console, go to **Build** → **Hosting**
-2. Click **"Get started"**
-3. Skip the CLI setup steps (we use GitHub Actions)
-4. Your site URL will be: `https://ticket-pipeline-486202.web.app`
+### 7.2 Enable Firebase Hosting
+
+1. In the Firebase Console left sidebar, click **"Build"** to expand it
+2. Click **"Hosting"**
+3. Click **"Get started"**
+4. **Step 1 - Set up Firebase Hosting:**
+   - Skip the CLI installation instructions (we use GitHub Actions)
+   - Click **"Next"**
+5. **Step 2 - Deploy to Firebase Hosting:**
+   - Skip the deploy instructions
+   - Click **"Next"**
+6. **Step 3 - Firebase Console:**
+   - Click **"Continue to console"**
+
+**Your dashboard URL will be:** `https://ticket-pipeline-486202.web.app`
 
 ### 7.3 Create Firebase Service Account for GitHub Actions
 
-1. Go to [GCP IAM & Admin](https://console.cloud.google.com/iam-admin/serviceaccounts)
-2. Click **"Create Service Account"**
-3. Fill in:
-   - **Name:** `github-firebase-deploy`
+1. Go to [GCP Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=ticket-pipeline-486202)
+   - Make sure your project is selected in the top dropdown
+2. Click **"+ CREATE SERVICE ACCOUNT"** at the top
+3. **Step 1 - Service account details:**
+   - **Service account name:** `github-firebase-deploy`
+   - **Service account ID:** (auto-filled as `github-firebase-deploy`)
    - **Description:** `Service account for GitHub Actions to deploy Firebase Hosting`
-4. Click **"Create and Continue"**
-5. Add roles:
-   - `Firebase Hosting Admin`
-   - `Service Account User`
-6. Click **"Continue"** → **"Done"**
-7. Click on the new service account
-8. Go to **Keys** tab → **Add Key** → **Create new key**
-9. Select **JSON** and click **"Create"**
-10. Save the downloaded JSON file securely
+4. Click **"CREATE AND CONTINUE"**
+5. **Step 2 - Grant access:**
+   - Click **"Select a role"** dropdown
+   - Search for and select: **"Firebase Hosting Admin"**
+   - Click **"+ ADD ANOTHER ROLE"**
+   - Search for and select: **"Service Account User"**
+6. Click **"CONTINUE"**
+7. **Step 3 - Grant users access:**
+   - Skip this section (leave empty)
+8. Click **"DONE"**
 
-### 7.4 Add Service Account to GitHub Secrets
+### 7.4 Create and Download Service Account Key
 
-1. Go to your GitHub repository → **Settings** → **Secrets and variables** → **Actions**
-2. Click **"New repository secret"**
-3. Name: `FIREBASE_SERVICE_ACCOUNT`
-4. Value: Paste the entire contents of the JSON key file
-5. Click **"Add secret"**
+1. In the Service Accounts list, find **"github-firebase-deploy"**
+2. Click on the service account email (e.g., `github-firebase-deploy@ticket-pipeline-486202.iam.gserviceaccount.com`)
+3. Click the **"KEYS"** tab at the top
+4. Click **"ADD KEY"** → **"Create new key"**
+5. Select **"JSON"** format
+6. Click **"CREATE"**
+7. A JSON file will download automatically - **save this securely!**
 
-### 7.5 Deploy Dashboard
+### 7.5 Add Service Account to GitHub Secrets
+
+1. Go to your GitHub repository: https://github.com/christian-byrne/ticket-to-pr-pipeline
+2. Click **"Settings"** tab (you need admin access)
+3. In left sidebar, click **"Secrets and variables"** → **"Actions"**
+4. Click **"New repository secret"**
+5. Fill in:
+   - **Name:** `FIREBASE_SERVICE_ACCOUNT`
+   - **Secret:** Open the downloaded JSON file in a text editor, copy the **entire contents**, and paste here
+6. Click **"Add secret"**
+
+### 7.6 Deploy Dashboard
 
 The dashboard will auto-deploy on pushes to `main` that modify `apps/dashboard/`.
 
-To manually trigger a deploy:
+**To manually trigger a deploy:**
 
-1. Go to **Actions** → **Deploy Dashboard** workflow
-2. Click **"Run workflow"** → **"Run workflow"**
+1. Go to your repo's **"Actions"** tab
+2. Click **"Deploy Dashboard"** in the left sidebar
+3. Click **"Run workflow"** dropdown on the right
+4. Click the green **"Run workflow"** button
+
+**To verify deployment:**
+
+1. Go to [Firebase Hosting Console](https://console.firebase.google.com/project/ticket-pipeline-486202/hosting/sites)
+2. You should see your deployment with a green checkmark
+3. Click the URL to view your dashboard: `https://ticket-pipeline-486202.web.app`
 
 ---
 
