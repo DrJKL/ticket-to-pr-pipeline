@@ -7,11 +7,19 @@ description: "Fast-track CodeRabbit issues to PRs. Finds newest unclaimed codera
 
 Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already well-structured with clear context, file locations, and actionable tasks — no heavy research needed.
 
+**Note:** This skill can be invoked from any directory. Once an issue is identified, it creates a git worktree for the target repo and changes to that directory for implementation.
+
 ## When to Use
 
 - User says "do coderabbit issues", "pick up a coderabbit ticket", "work on coderabbit issues"
 - During issue-triage when `author.login === "app/coderabbitai"`
 - Direct invocation with a coderabbit issue URL
+
+## Prerequisites
+
+- `gh` CLI installed and authenticated
+- `git-worktree-utils` installed and sourced (provides `wt-new`, `wt-cd` commands)
+- Target repository already cloned via `wt-clone` in `$WORKTREE_BASE`
 
 ## Configuration
 
@@ -20,6 +28,9 @@ Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already 
 # 1. $CR_TARGET_REPO env var (e.g., "Comfy-Org/ComfyUI_frontend")
 # 2. Git remote origin if in a repo
 # 3. Prompt user
+
+# Worktree base directory (from git-worktree-utils):
+# $WORKTREE_BASE (defaults to ~/worktrees)
 ```
 
 ## Workflow
@@ -30,12 +41,15 @@ Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already 
 # Check env var first
 if [ -n "$CR_TARGET_REPO" ]; then
   REPO="$CR_TARGET_REPO"
-# Try git remote
+# Try git remote (only if we're in a git repo)
 elif git remote get-url origin 2>/dev/null; then
   REPO=$(git remote get-url origin | sed 's/.*github.com[:/]\(.*\)\.git/\1/' | sed 's/.*github.com[:/]\(.*\)/\1/')
 else
-  # Prompt user
+  # Prompt user for repo in format "owner/repo"
 fi
+
+# Extract repo name (last part after /)
+REPO_NAME=$(echo "$REPO" | cut -d'/' -f2)
 ```
 
 ### Step 2: Find Newest Unclaimed Issue
@@ -120,6 +134,40 @@ gh issue edit $NUMBER --repo "$REPO" --add-label "in progress"
 gh issue edit $NUMBER --repo "$REPO" --add-assignee "$USERNAME"
 ```
 
+### Step 6.5: Create Worktree and Change Directory
+
+After claiming, create a worktree for the issue using git-worktree-utils:
+
+```bash
+# Generate a descriptive branch name from the issue
+# Format: issue-{number}-{slug} where slug is derived from title
+# Example: "Fix type annotation in utils" → issue-42-fix-type-annotation-in-utils
+SLUG=$(echo "$TITLE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//' | sed 's/-$//' | cut -c1-40)
+BRANCH_NAME="issue-${NUMBER}-${SLUG}"
+
+# Verify repo exists in WORKTREE_BASE
+WORKTREE_BASE="${WORKTREE_BASE:-$HOME/worktrees}"
+if [ ! -d "$WORKTREE_BASE/$REPO_NAME/.bare" ]; then
+  echo "⚠️  Repository not found in worktree base."
+  echo "   Clone it first with: wt-clone git@github.com:$REPO.git $REPO_NAME"
+  # Offer to clone
+fi
+
+# Create the worktree for this issue
+wt-new "$REPO_NAME" "$BRANCH_NAME"
+
+# Change to the new worktree directory
+cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
+# Or use: wt-cd "$REPO_NAME" "$BRANCH_NAME"
+```
+
+**Output after worktree creation:**
+
+```
+✓ Created worktree: ~/worktrees/$REPO_NAME/$BRANCH_NAME
+✓ Now working in: ~/worktrees/$REPO_NAME/$BRANCH_NAME
+```
+
 ### Step 7: Output Implementation Context
 
 Parse and structure the issue body:
@@ -130,6 +178,8 @@ Parse and structure the issue body:
 **Issue:** #$NUMBER - $TITLE
 **Claimed by:** @$USERNAME
 **Status:** in progress
+**Worktree:** ~/worktrees/$REPO_NAME/$BRANCH_NAME
+**Branch:** $BRANCH_NAME
 
 ### Task
 
@@ -154,7 +204,7 @@ $ANY_CODE_SNIPPETS_FROM_ISSUE
 
 ## Next Steps
 
-1. **Implement** the changes described above
+1. **Implement** the changes described above (you are now in the worktree)
 2. **Run quality checks:**
    ```
    Load the quality-checks skill
@@ -212,6 +262,28 @@ Extract:
 
 ## Error Handling
 
+### Repository Not in Worktree Base
+
+If the target repo hasn't been cloned with `wt-clone`:
+
+```
+⚠️ Repository "$REPO_NAME" not found in $WORKTREE_BASE.
+
+To set up this repository for worktrees, run:
+  wt-clone git@github.com:$REPO.git $REPO_NAME
+
+Then retry this skill.
+```
+
+Alternatively, offer to clone automatically:
+
+```bash
+read -p "Clone $REPO now? [y/N] " response
+if [[ "$response" =~ ^[Yy]$ ]]; then
+  wt-clone "git@github.com:$REPO.git" "$REPO_NAME"
+fi
+```
+
 ### No "in progress" Label
 
 If the label doesn't exist in the repo:
@@ -231,6 +303,17 @@ If the issue already has "in progress" label or assignee, skip and find next:
 Issue #$NUMBER already claimed. Finding next...
 ```
 
+### Worktree Already Exists
+
+If a worktree for this branch already exists:
+
+```
+⚠️ Worktree already exists for $BRANCH_NAME.
+
+Switching to existing worktree...
+cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
+```
+
 ### Auth Issues
 
 ```
@@ -241,6 +324,9 @@ Run: gh auth login
 ## Notes
 
 - This is a **terminal branch** — no runs/ directory or persistent state
+- Can be invoked from **any directory** — worktree ensures you end up in the right repo
+- Uses `git-worktree-utils` to create isolated worktrees per issue
+- Worktree path: `~/worktrees/<repo-name>/issue-<number>-<slug>`
 - Reuses existing `quality-checks` skill for verification
 - PR creation uses standard `gh pr create` with issue link
 - Complexity assessment is heuristic — human makes final call
