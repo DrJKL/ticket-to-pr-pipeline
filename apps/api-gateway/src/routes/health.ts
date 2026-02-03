@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import { getPool } from '@pipeline/db';
 import Redis from 'ioredis';
 import { PubSub } from '@google-cloud/pubsub';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 const health = new Hono();
 
@@ -115,7 +118,7 @@ health.get('/ready', async (c) => {
       },
     });
   } catch (err) {
-    console.error('Readiness check failed:', err);
+    logger.error({ err }, 'Readiness check failed');
     return c.json(
       {
         status: 'not_ready',

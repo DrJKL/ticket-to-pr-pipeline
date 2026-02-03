@@ -1,8 +1,11 @@
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
+import { createLogger } from '@pipeline/logger';
 import { waitForToken } from './rate-limiter.js';
 import { updatePageStatus, updatePagePRUrl, markPageDone } from './notion.js';
 import { logSync } from './sync-logger.js';
+
+const logger = createLogger({ service: 'notion-sync' });
 
 export interface SyncMessage {
   ticketId: string;
@@ -36,7 +39,7 @@ export async function handleNotionSync(
     );
 
     if (idempotencyCheck[0]?.check_idempotency) {
-      console.log(`Skipping duplicate sync request: ${idempotencyKey}`);
+      logger.info({ idempotencyKey, ticketId }, 'Skipping duplicate sync request');
       return { success: true };
     }
 

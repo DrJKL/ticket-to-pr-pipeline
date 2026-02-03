@@ -1,5 +1,8 @@
 import type { Pool, PoolClient } from 'pg';
+import { createLogger } from '@pipeline/logger';
 import { getPRStatus } from './github.js';
+
+const logger = createLogger({ service: 'pr-checker' });
 
 export interface PRCheckMessage {
   type: 'batch' | 'single';
@@ -63,7 +66,7 @@ export async function handlePRCheck(
           transitioned++;
         }
       } catch (err) {
-        console.error(`Failed to check PR for ticket ${ticket.id}:`, err);
+        logger.error({ err, ticketId: ticket.id }, 'Failed to check PR for ticket');
       }
     }
 
@@ -105,7 +108,7 @@ async function transitionTicket(
     );
 
     await client.query('COMMIT');
-    console.log(`Transitioned ticket ${ticketId} to ${newState}`);
+    logger.info({ ticketId, newState }, 'Transitioned ticket');
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

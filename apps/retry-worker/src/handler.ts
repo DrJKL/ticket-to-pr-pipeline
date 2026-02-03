@@ -1,6 +1,9 @@
 import type { Pool } from 'pg';
+import { createLogger } from '@pipeline/logger';
 import { sendSlackAlert } from './slack.js';
 import { getTopicForAction, republish, type DLQMessage } from './republisher.js';
+
+const logger = createLogger({ service: 'retry-worker' });
 
 export type { DLQMessage };
 
@@ -20,12 +23,10 @@ export async function handleDLQMessage(
   const { ticket_id, action, queue_item_id, error } = message;
   const retryCount = message.retry_count ?? 0;
 
-  console.log(
-    `Processing DLQ message: ticket=${ticket_id} action=${action} retry=${retryCount}`
-  );
+  logger.info({ ticketId: ticket_id, action, retryCount }, 'Processing DLQ message');
 
   if (retryCount >= MAX_RETRIES) {
-    console.log(`Max retries exceeded for ticket=${ticket_id} action=${action}`);
+    logger.warn({ ticketId: ticket_id, action, retryCount }, 'Max retries exceeded');
 
     const slackWebhookUrl = process.env.SLACK_WEBHOOK_URL;
     if (slackWebhookUrl) {
@@ -42,7 +43,7 @@ export async function handleDLQMessage(
         `UPDATE sync_queue SET status = 'DEAD', updated_at = NOW() WHERE id = $1`,
         [queue_item_id]
       );
-      console.log(`Updated sync_queue item ${queue_item_id} to DEAD`);
+      logger.info({ queueItemId: queue_item_id }, 'Updated sync_queue item to DEAD');
     }
 
     return;
@@ -50,13 +51,14 @@ export async function handleDLQMessage(
 
   const topicName = getTopicForAction(action);
   if (!topicName) {
-    console.error(`Unknown action: ${action}, cannot republish`);
+    logger.error({ action }, 'Unknown action, cannot republish');
     return;
   }
 
   const backoffSeconds = calculateBackoff(retryCount);
-  console.log(
-    `Scheduling retry for ticket=${ticket_id} in ${backoffSeconds}s (retry ${retryCount + 1})`
+  logger.info(
+    { ticketId: ticket_id, backoffSeconds, nextRetry: retryCount + 1 },
+    'Scheduling retry'
   );
 
   const updatedMessage: DLQMessage = {
@@ -65,7 +67,7 @@ export async function handleDLQMessage(
   };
 
   const messageId = await republish(updatedMessage, topicName);
-  console.log(`Republished message ${messageId} to topic ${topicName}`);
+  logger.info({ messageId, topicName }, 'Republished message');
 
   await pool.query(
     `INSERT INTO sync_log (ticket_id, action, result, message, created_at)

@@ -1,4 +1,7 @@
 import { Context, Next } from 'hono';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 export async function loggingMiddleware(c: Context, next: Next) {
   const start = Date.now();
@@ -15,15 +18,5 @@ export async function loggingMiddleware(c: Context, next: Next) {
   const duration = Date.now() - start;
   const status = c.res.status;
 
-  console.log(
-    JSON.stringify({
-      timestamp: new Date().toISOString(),
-      requestId,
-      method,
-      path,
-      status,
-      duration,
-      agentId,
-    })
-  );
+  logger.info({ requestId, method, path, status, duration, agentId }, 'Request completed');
 }

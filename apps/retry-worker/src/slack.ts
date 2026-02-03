@@ -1,3 +1,7 @@
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'retry-worker' });
+
 export interface SlackAlertMessage {
   ticket_id: string;
   action: string;
@@ -51,8 +55,9 @@ export async function sendSlackAlert(
   });
 
   if (!response.ok) {
-    console.error(
-      `Failed to send Slack alert: ${response.status} ${response.statusText}`
+    logger.error(
+      { status: response.status, statusText: response.statusText },
+      'Failed to send Slack alert'
     );
   }
 }

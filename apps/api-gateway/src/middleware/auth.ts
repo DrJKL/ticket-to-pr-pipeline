@@ -1,5 +1,8 @@
 import { Context, Next } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 export interface AuthContext {
   agentId: string | null;
@@ -15,7 +18,7 @@ export async function authMiddleware(c: Context, next: Next) {
   const apiKey = process.env.PIPELINE_API_KEY;
 
   if (!apiKey) {
-    console.error('PIPELINE_API_KEY not configured');
+    logger.error('PIPELINE_API_KEY not configured');
     throw new HTTPException(500, { message: 'Server configuration error' });
   }
 

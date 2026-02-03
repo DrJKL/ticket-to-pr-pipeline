@@ -1,5 +1,8 @@
 import { PubSub } from '@google-cloud/pubsub';
 import type { Pool } from 'pg';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'pr-checker' });
 
 const NOTION_SYNC_TOPIC = process.env.NOTION_SYNC_TOPIC || 'notion-sync-requests';
 
@@ -61,7 +64,7 @@ export async function publishPendingOutbox(pool: Pool): Promise<number> {
 
         publishedCount++;
       } catch (err) {
-        console.error(`Failed to publish outbox item ${row.id}:`, err);
+        logger.error({ err, outboxId: row.id }, 'Failed to publish outbox item');
       }
     }
 

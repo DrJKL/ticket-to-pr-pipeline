@@ -1,4 +1,7 @@
 import { PubSub, Topic } from '@google-cloud/pubsub';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 let pubsub: PubSub | null = null;
 let syncTopic: Topic | null = null;
@@ -48,7 +51,7 @@ export async function queueSync(
     },
   });
 
-  console.log(`Published sync request for ticket ${ticketId}, messageId: ${messageId}`);
+  logger.info({ ticketId, messageId }, 'Published sync request');
 
   return messageId;
 }

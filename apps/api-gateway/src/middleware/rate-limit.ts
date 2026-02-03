@@ -1,6 +1,9 @@
 import { Context, Next } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import Redis from 'ioredis';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 interface RateLimitOptions {
   windowMs: number;
@@ -15,7 +18,7 @@ function getRedis(): Redis | null {
 
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) {
-    console.warn('REDIS_URL not configured, rate limiting disabled');
+    logger.warn('REDIS_URL not configured, rate limiting disabled');
     return null;
   }
 
@@ -25,7 +28,7 @@ function getRedis(): Redis | null {
   });
 
   redis.on('error', (err) => {
-    console.error('Redis error:', err);
+    logger.error({ err }, 'Redis error');
   });
 
   return redis;
@@ -71,7 +74,7 @@ export function rateLimitMiddleware(options: RateLimitOptions) {
       }
     } catch (err) {
       if (err instanceof HTTPException) throw err;
-      console.error('Rate limit error:', err);
+      logger.error({ err }, 'Rate limit error');
     }
 
     await next();

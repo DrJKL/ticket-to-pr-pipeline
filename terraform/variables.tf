@@ -20,3 +20,9 @@ variable "db_tier" {
   type        = string
   default     = "db-f1-micro"
 }
+
+variable "grafana_service_account_email" {
+  description = "Email of the Grafana Cloud service account for Pub/Sub access"
+  type        = string
+  default     = ""
+}

@@ -8,7 +8,14 @@
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"],
   "references": [
-    { "path": "../../packages/shared" },
-    { "path": "../../packages/db" }
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/logger"
+    },
+    {
+      "path": "../../packages/db"
+    }
   ]
 }

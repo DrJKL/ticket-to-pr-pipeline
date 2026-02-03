@@ -1,5 +1,8 @@
 import { PubSub } from '@google-cloud/pubsub';
 import type { Pool } from 'pg';
+import { createLogger } from '@pipeline/logger';
+
+const logger = createLogger({ service: 'pr-checker' });
 
 const PR_CHECK_TOPIC = process.env.PR_CHECK_TOPIC || 'pr-check-requests';
 
@@ -49,7 +52,7 @@ export async function handleGitHubWebhook(
   );
 
   if (result.rows.length === 0) {
-    console.log(`No matching ticket found for PR: ${prUrl}`);
+    logger.info({ prUrl }, 'No matching ticket found for PR');
     return { processed: false };
   }
 
@@ -65,6 +68,6 @@ export async function handleGitHubWebhook(
     },
   });
 
-  console.log(`Published immediate check for ticket ${ticketId}`);
+  logger.info({ ticketId }, 'Published immediate check for ticket');
   return { processed: true, ticketId };
 }

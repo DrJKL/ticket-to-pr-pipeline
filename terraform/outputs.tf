@@ -57,3 +57,13 @@ output "vpc_connector" {
   description = "VPC Access Connector name"
   value       = google_vpc_access_connector.connector.name
 }
+
+output "logs_export_topic" {
+  description = "Pub/Sub topic for log export to Grafana"
+  value       = google_pubsub_topic.logs_export.id
+}
+
+output "grafana_subscription" {
+  description = "Pub/Sub subscription for Grafana Cloud"
+  value       = google_pubsub_subscription.grafana_logs.id
+}

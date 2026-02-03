@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { HTTPException } from 'hono/http-exception';
+import { createLogger } from '@pipeline/logger';
 import {
   CreateTicketSchema,
   TransitionStateSchema,
@@ -16,6 +17,8 @@ import {
   setPRCreated,
 } from '../services/ticket-service.js';
 
+const logger = createLogger({ service: 'api-gateway' });
+
 const tickets = new Hono();
 
 tickets.post('/', zValidator('json', CreateTicketSchema), async (c) => {
@@ -26,7 +29,7 @@ tickets.post('/', zValidator('json', CreateTicketSchema), async (c) => {
     const ticket = await createTicket(input, agentId);
     return c.json(ticket, 201);
   } catch (err) {
-    console.error('Failed to create ticket:', err);
+    logger.error({ err }, 'Failed to create ticket');
     throw new HTTPException(500, { message: 'Failed to create ticket' });
   }
 });
@@ -43,7 +46,7 @@ tickets.get('/', zValidator('query', ListTicketsQuerySchema), async (c) => {
       offset: query.offset,
     });
   } catch (err) {
-    console.error('Failed to list tickets:', err);
+    logger.error({ err }, 'Failed to list tickets');
     throw new HTTPException(500, { message: 'Failed to list tickets' });
   }
 });
@@ -61,7 +64,7 @@ tickets.get('/:id', async (c) => {
     return c.json(ticket);
   } catch (err) {
     if (err instanceof HTTPException) throw err;
-    console.error('Failed to get ticket:', err);
+    logger.error({ err, ticketId: id }, 'Failed to get ticket');
     throw new HTTPException(500, { message: 'Failed to get ticket' });
   }
 });
@@ -79,7 +82,7 @@ tickets.get('/by-notion/:notionPageId', async (c) => {
     return c.json(ticket);
   } catch (err) {
     if (err instanceof HTTPException) throw err;
-    console.error('Failed to find ticket by Notion ID:', err);
+    logger.error({ err, notionPageId }, 'Failed to find ticket by Notion ID');
     throw new HTTPException(500, { message: 'Failed to find ticket' });
   }
 });
@@ -99,7 +102,7 @@ tickets.post('/:id/transition', zValidator('json', TransitionStateSchema), async
       throw new HTTPException(400, { message });
     }
 
-    console.error('Failed to transition ticket state:', err);
+    logger.error({ err, ticketId: id }, 'Failed to transition ticket state');
     throw new HTTPException(500, { message: 'Failed to transition state' });
   }
 });
@@ -119,7 +122,7 @@ tickets.post('/:id/pr', zValidator('json', SetPRCreatedSchema), async (c) => {
       throw new HTTPException(400, { message });
     }
 
-    console.error('Failed to set PR:', err);
+    logger.error({ err, ticketId: id }, 'Failed to set PR');
     throw new HTTPException(500, { message: 'Failed to set PR' });
   }
 });

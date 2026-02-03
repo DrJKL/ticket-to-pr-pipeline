@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { HTTPException } from 'hono/http-exception';
 import { logger } from 'hono/logger';
+import { createLogger } from '@pipeline/logger';
 
 import { authMiddleware } from './middleware/auth.js';
 import { rateLimitMiddleware } from './middleware/rate-limit.js';
@@ -9,6 +11,8 @@ import { loggingMiddleware } from './middleware/logging.js';
 import { health } from './routes/health.js';
 import { tickets } from './routes/tickets.js';
 import { sync } from './routes/sync.js';
+
+const log = createLogger({ service: 'api-gateway' });
 
 const app = new Hono();
 
@@ -41,7 +45,10 @@ app.notFound((c) => {
 });
 
 app.onError((err, c) => {
-  console.error('Unhandled error:', err);
+  if (err instanceof HTTPException) {
+    return err.getResponse();
+  }
+  log.error({ err }, 'Unhandled error');
   return c.json({ error: 'Internal Server Error' }, 500);
 });
 

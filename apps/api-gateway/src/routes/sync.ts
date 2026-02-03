@@ -1,9 +1,12 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { HTTPException } from 'hono/http-exception';
+import { createLogger } from '@pipeline/logger';
 import { QueueSyncSchema } from '../types/index.js';
 import { queueSync } from '../services/sync-service.js';
 import { getTicketById } from '../services/ticket-service.js';
+
+const logger = createLogger({ service: 'api-gateway' });
 
 const sync = new Hono();
 
@@ -28,7 +31,7 @@ sync.post('/queue', zValidator('json', QueueSyncSchema), async (c) => {
     });
   } catch (err) {
     if (err instanceof HTTPException) throw err;
-    console.error('Failed to queue sync:', err);
+    logger.error({ err, ticketId: ticket_id }, 'Failed to queue sync');
     throw new HTTPException(500, { message: 'Failed to queue sync request' });
   }
 });
