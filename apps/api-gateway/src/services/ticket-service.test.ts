@@ -283,7 +283,7 @@ describe('ticket-service', () => {
       await transitionState('uuid-123', 'PLANNING', null);
 
       expect(mockPool.query).toHaveBeenCalledWith(
-        expect.stringMatching(/\$1::uuid.*\$2::ticket_state/),
+        expect.stringMatching(/\$1::uuid.*\$2::text/),
         expect.any(Array)
       );
     });

@@ -96,7 +96,7 @@ export async function transitionState(
   const pool = getPool();
 
   const result = await pool.query<Ticket>(
-    `SELECT * FROM transition_state($1::uuid, $2::ticket_state, $3, $4)`,
+    `SELECT * FROM transition_state($1::uuid, $2::text, $3, $4)`,
     [id, toState, agentId, reason || null]
   );
 
