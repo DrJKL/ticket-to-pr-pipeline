@@ -65,6 +65,7 @@ pnpm run migrate:validate                     # Verify
 ```
 
 Machines to migrate:
+
 - [ ] Desktop
 - [ ] Worker 1
 - [ ] Worker 2
@@ -77,6 +78,7 @@ Machines to migrate:
 ### State Machine Expansion
 
 Before implementing, decide:
+
 - [ ] **Option A**: Add QUALITY_GATES + CODE_REVIEW only
 - [ ] **Option B**: Full expansion (8+ new states)
 - [ ] **Option C**: Use metadata instead of new states

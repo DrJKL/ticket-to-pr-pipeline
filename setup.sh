@@ -2,8 +2,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILLS_DIR="$SCRIPT_DIR/skills"
-TARGET_DIR="$HOME/.claude/skills"
 
 echo "=== Ticket-to-PR Pipeline Setup ==="
 echo
