@@ -19,6 +19,7 @@ A scalable, distributed system for tracking ticket-to-PR pipelines across a flee
 - [Rollback Plan](#rollback-plan)
 - [Disaster Recovery](#disaster-recovery)
 - [Secret Rotation](#secret-rotation)
+- [Monitoring & Alerting](#monitoring--alerting)
 
 ---
 
@@ -1915,6 +1916,77 @@ echo -n "postgres://pipeline:${NEW_PASS}@..." | \
 # 4. Restart workers to pick up new connection string
 gcloud run services update pr-checker --region=us-central1 --no-traffic
 gcloud run services update-traffic pr-checker --to-latest
+```
+
+---
+
+## Monitoring & Alerting
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           MONITORING ARCHITECTURE                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│  Cloud Run      │    │  Cloud SQL      │    │  Pub/Sub        │
+│  Services       │    │  PostgreSQL     │    │  Topics         │
+└────────┬────────┘    └────────┬────────┘    └────────┬────────┘
+         │                      │                      │
+         ▼                      ▼                      ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         CLOUD LOGGING                                        │
+│  • Structured JSON logs • Request/response traces • Error stack traces       │
+└───────────────────────────────────┬─────────────────────────────────────────┘
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        CLOUD MONITORING                                      │
+│  Metrics → Dashboards → Alert Policies → Slack Webhook → Grafana (optional) │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Configured Alerts
+
+All alerts defined in `terraform/monitoring.tf`:
+
+| Alert | Trigger | Severity | Auto-close |
+|-------|---------|----------|------------|
+| **Cloud Run 5xx Error Rate** | >5 errors in 5 min | Critical | 30 min |
+| **Cloud Run High Latency** | P95 > 5s for 5 min | Warning | 30 min |
+| **Pub/Sub DLQ Messages** | Any messages in DLQ | Warning | 60 min |
+| **Cloud SQL Connection Issues** | No connections for 5 min | Critical | 30 min |
+| **Pipeline Sync Failures** | >3 failures in 5 min | Warning | 30 min |
+
+### Dashboard Widgets
+
+The GCP Monitoring dashboard includes:
+1. **Request Count by Service** — Throughput across Cloud Run services
+2. **Request Latency P95** — Performance by service
+3. **Error Rate** — 5xx response rate
+4. **Pub/Sub Undelivered Messages** — Queue health
+
+### Structured Logging
+
+Services use the `@pipeline/logger` package:
+
+```typescript
+import { createLogger } from '@pipeline/logger';
+const logger = createLogger({ service: 'notion-sync' });
+logger.info({ ticketId, action: 'sync_started' }, 'Starting Notion sync');
+```
+
+### Useful Log Queries
+
+```
+# All errors across services
+resource.type="cloud_run_revision" AND severity>=ERROR
+
+# Specific ticket across all services
+jsonPayload.ticketId="abc123"
+
+# Slow requests (>3s)
+resource.type="cloud_run_revision" AND httpRequest.latency>"3s"
 ```
 
 ---

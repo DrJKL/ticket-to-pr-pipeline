@@ -9,6 +9,11 @@ Step-by-step procedures for deployment, rollback, secret rotation, alert handlin
 - [Rotating Secrets](#rotating-secrets)
 - [Handling Alerts](#handling-alerts)
 - [Database Maintenance](#database-maintenance)
+- [Scaling Guidance](#scaling-guidance)
+- [Service Health Checks](#service-health-checks)
+- [Troubleshooting Common Issues](#troubleshooting-common-issues)
+- [Emergency Contacts](#emergency-contacts)
+- [Incident Response Template](#incident-response-template)
 
 ---
 
@@ -167,88 +172,180 @@ done
 
 ## Handling Alerts
 
-### Max Retries Exceeded
+This section covers response procedures for each alert configured in `terraform/monitoring.tf`.
 
-**Severity**: Warning  
-**Trigger**: Message in dead-letter queue exceeds retry limit
+### Cloud Run 5xx Error Rate
 
-1. Check the ticket in Notion for context
-2. Review retry-worker logs:
-
-```bash
-gcloud logging read \
-  'resource.type="cloud_run_revision" AND resource.labels.service_name="retry-worker-prod" AND jsonPayload.ticketId="<ticket-id>"' \
-  --limit=50 --project=ticket-pipeline
-```
-
-3. Common causes and fixes:
-   - **Notion API errors** → Check [Notion Status](https://status.notion.so/)
-   - **Invalid ticket data** → Fix data in database, retry
-   - **Rate limiting** → Wait for backoff, retry later
-
-4. Manually retry:
-
-```bash
-curl -X POST https://api.pipeline.example.com/v1/sync \
-  -H "Authorization: Bearer $API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"ticketId": "<ticket-id>", "priority": "high"}'
-```
-
-### High Error Rate
-
+**Alert Name**: `Cloud Run 5xx Error Rate`  
 **Severity**: Critical  
-**Trigger**: Error rate > 5% for 5 minutes
+**Trigger**: >5 errors in 5 minutes
 
-1. Check which endpoint is failing (Grafana dashboard)
-2. Review recent deployments—was anything just shipped?
-3. Check external dependencies:
+**Response Steps:**
+
+1. **Identify affected service** via Cloud Monitoring or Slack alert:
+   ```bash
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND severity>=ERROR' \
+     --limit=20 --project=ticket-pipeline-486202 --format=json | jq '.[] | {service: .resource.labels.service_name, message: .textPayload}'
+   ```
+
+2. **Check recent deployments**:
+   ```bash
+   gcloud run revisions list --service=<service-name> --region=us-central1 --limit=5
+   ```
+
+3. **Check external dependencies**:
    - [Notion Status](https://status.notion.so/)
    - [GitHub Status](https://www.githubstatus.com/)
-4. If deployment-related → **Rollback immediately** (see above)
-5. If external dependency → Wait or implement circuit breaker
+   - [GCP Status](https://status.cloud.google.com/)
 
-### Sync Queue Backlog
+4. **If deployment-related → Rollback immediately** (see [Rolling Back](#rolling-back))
 
+5. **If external dependency → Enable circuit breaker** or wait
+
+---
+
+### Cloud Run High Latency
+
+**Alert Name**: `Cloud Run High Latency`  
 **Severity**: Warning  
-**Trigger**: Queue depth > 100 messages for 10 minutes
+**Trigger**: P95 latency > 5 seconds for 5 minutes
 
-1. Check Notion API rate limit status:
+**Response Steps:**
 
-```bash
-# View rate limit state in Redis
-redis-cli -u $REDIS_URL GET notion:rate_limit:tokens
-redis-cli -u $REDIS_URL GET notion:backoff
-```
+1. **Identify slow endpoints** via Cloud Logging:
+   ```bash
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND httpRequest.latency>"5s"' \
+     --limit=20 --project=ticket-pipeline-486202
+   ```
 
-2. Verify notion-sync worker is running:
+2. **Check database query performance**:
+   ```sql
+   SELECT query, calls, mean_exec_time, total_exec_time
+   FROM pg_stat_statements
+   ORDER BY mean_exec_time DESC
+   LIMIT 10;
+   ```
 
-```bash
-gcloud run services describe notion-sync-prod --region us-central1 \
-  --format="value(status.conditions)"
-```
+3. **Check for connection pool exhaustion**:
+   ```sql
+   SELECT count(*), state FROM pg_stat_activity GROUP BY state;
+   ```
 
-3. Check for processing errors in logs
-4. If rate limited → Wait for backoff period
-5. If worker unhealthy → Restart service:
+4. **If external API slow** → Check rate limiting in Redis:
+   ```bash
+   redis-cli -h <redis-host> GET notion:backoff
+   ```
 
-```bash
-gcloud run services update notion-sync-prod --region us-central1
-```
+5. **Scale up if needed** (see [Scaling Guidance](#scaling-guidance))
 
-### Database Connection Issues
+---
 
-**Severity**: Critical
+### Pub/Sub Dead Letter Queue Messages
 
-1. Check Cloud SQL instance status in GCP Console
-2. Verify connection count isn't exhausted:
+**Alert Name**: `Pub/Sub Dead Letter Queue Messages`  
+**Severity**: Warning  
+**Trigger**: Any messages in DLQ
 
-```sql
-SELECT count(*) FROM pg_stat_activity;
-```
+**Response Steps:**
 
-3. If instance down → Check [GCP Status](https://status.cloud.google.com/)
-4. If pool exhausted → Restart services to reset connection pools
+1. **Check DLQ message count**:
+   ```bash
+   gcloud pubsub subscriptions list --filter="name~dlq" \
+     --format="table(name,ackDeadlineSeconds,messageRetentionDuration)"
+   ```
+
+2. **Review failed messages** in retry-worker logs:
+   ```bash
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND resource.labels.service_name="retry-worker" AND severity>=WARNING' \
+     --limit=50 --project=ticket-pipeline-486202
+   ```
+
+3. **Common causes and fixes**:
+   - **Notion API errors** → Check [Notion Status](https://status.notion.so/), wait for recovery
+   - **Invalid ticket data** → Fix data in database, then requeue
+   - **Rate limiting** → Wait for backoff, messages will auto-retry
+   - **Permanent failure** → Mark ticket as FAILED, investigate root cause
+
+4. **Manually acknowledge and clear stale DLQ messages** (if data is stale):
+   ```bash
+   gcloud pubsub subscriptions pull dead-letter-subscription --auto-ack --limit=100
+   ```
+
+---
+
+### Cloud SQL Connection Issues
+
+**Alert Name**: `Cloud SQL Connection Issues`  
+**Severity**: Critical  
+**Trigger**: No active connections for 5 minutes
+
+**Response Steps:**
+
+1. **Check Cloud SQL instance status**:
+   ```bash
+   gcloud sql instances describe pipeline-db --project=ticket-pipeline-486202 \
+     --format="value(state,settings.activationPolicy)"
+   ```
+
+2. **Verify instance isn't stopped** (activation policy):
+   ```bash
+   gcloud sql instances patch pipeline-db --activation-policy=ALWAYS
+   ```
+
+3. **Check connection count and kill stuck connections**:
+   ```sql
+   SELECT usename, application_name, state, query_start, query
+   FROM pg_stat_activity WHERE state != 'idle';
+   
+   SELECT pg_terminate_backend(pid)
+   FROM pg_stat_activity
+   WHERE state = 'active' AND query_start < now() - interval '10 minutes';
+   ```
+
+4. **If pool exhausted → Restart all services**:
+   ```bash
+   for svc in api-gateway pr-checker notion-sync retry-worker; do
+     gcloud run services update $svc --region=us-central1 --project=ticket-pipeline-486202
+   done
+   ```
+
+5. **If Cloud SQL down → Check [GCP Status](https://status.cloud.google.com/)**
+
+---
+
+### Pipeline Sync Failures
+
+**Alert Name**: `Pipeline Sync Failures`  
+**Severity**: Warning  
+**Trigger**: >3 sync failures in 5 minutes
+
+**Response Steps:**
+
+1. **Identify failing service** (notion-sync or pr-checker):
+   ```bash
+   gcloud logging read \
+     'resource.type="cloud_run_revision" AND jsonPayload.error IS NOT NULL' \
+     --limit=20 --project=ticket-pipeline-486202
+   ```
+
+2. **Check for rate limiting** in Redis:
+   ```bash
+   redis-cli -h <redis-host> GET notion:rate_limit:tokens
+   ```
+
+3. **Review specific ticket failures**:
+   ```sql
+   SELECT id, title, state, notion_sync_error, updated_at
+   FROM tickets WHERE notion_sync_error IS NOT NULL
+   ORDER BY updated_at DESC LIMIT 10;
+   ```
+
+4. **If widespread → Check external API status**
+
+5. **If isolated → Fix individual ticket data** and trigger manual sync
 
 ---
 
@@ -330,6 +427,161 @@ FROM pg_tables
 WHERE schemaname = 'public'
 ORDER BY pg_total_relation_size(schemaname || '.' || tablename) DESC;
 ```
+
+---
+
+## Scaling Guidance
+
+### When to Scale
+
+| Symptom | Metric | Action |
+|---------|--------|--------|
+| High latency | P95 > 3s | Increase min instances |
+| Request throttling | 429 responses | Increase max instances |
+| Memory pressure | Memory utilization > 80% | Increase memory limits |
+| Queue backlog | Undelivered messages > 100 | Scale workers |
+
+### Scaling Cloud Run Services
+
+```bash
+# Scale up min instances (reduces cold starts)
+gcloud run services update api-gateway \
+  --min-instances=2 \
+  --max-instances=20 \
+  --region=us-central1
+
+# Increase memory
+gcloud run services update notion-sync \
+  --memory=1Gi \
+  --region=us-central1
+```
+
+### Scaling Cloud SQL
+
+```bash
+# Scale up database tier (causes brief downtime)
+gcloud sql instances patch pipeline-db --tier=db-custom-2-8192
+
+# Increase storage (no downtime)
+gcloud sql instances patch pipeline-db --storage-size=50GB
+```
+
+### Scaling Recommendations by Service
+
+| Service | Default | High Load | Notes |
+|---------|---------|-----------|-------|
+| api-gateway | 0-10 instances | 2-20 instances | Set min=2 for production |
+| notion-sync | 0-5 instances | 1-10 instances | Bound by Notion rate limits |
+| pr-checker | 0-5 instances | 0-5 instances | Runs on schedule |
+| retry-worker | 0-3 instances | 0-5 instances | Scale during incident recovery |
+
+---
+
+## Service Health Checks
+
+### Endpoint Health
+
+```bash
+# Liveness check
+curl -f https://api-gateway-<hash>.run.app/health/live
+
+# Readiness check  
+curl -f https://api-gateway-<hash>.run.app/health/ready
+
+# Full health check with dependency status
+curl https://api-gateway-<hash>.run.app/health | jq
+```
+
+### Health Check All Services
+
+```bash
+#!/bin/bash
+REGION="us-central1"
+
+for service in api-gateway notion-sync pr-checker retry-worker; do
+  URL=$(gcloud run services describe $service --region=$REGION --format="value(status.url)")
+  STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/health/ready")
+  echo "$service: $STATUS"
+done
+```
+
+### Database Health
+
+```sql
+SELECT 
+  pg_is_in_recovery() as is_replica,
+  pg_postmaster_start_time() as started_at,
+  (SELECT count(*) FROM pg_stat_activity) as connections;
+```
+
+### Redis Health
+
+```bash
+redis-cli -h <redis-host> ping
+redis-cli -h <redis-host> info memory | grep used_memory_human
+```
+
+---
+
+## Troubleshooting Common Issues
+
+### Ticket Stuck in State
+
+**Symptoms**: Ticket hasn't progressed for hours
+
+```sql
+SELECT id, title, state, state_changed_at, agent_vm_id
+FROM tickets
+WHERE state NOT IN ('DONE', 'ABANDONED', 'FAILED')
+  AND state_changed_at < NOW() - INTERVAL '4 hours'
+ORDER BY state_changed_at;
+```
+
+**Resolution**: Manually transition state if agent crashed:
+```sql
+UPDATE tickets 
+SET state = 'BLOCKED', previous_state = state, state_changed_at = NOW()
+WHERE id = '<ticket-id>';
+```
+
+### Notion Sync Not Updating
+
+**Symptoms**: Ticket state changed but Notion page wasn't updated
+
+1. **Check sync queue**:
+   ```sql
+   SELECT * FROM sync_queue WHERE ticket_id = '<ticket-id>' ORDER BY created_at DESC LIMIT 5;
+   ```
+
+2. **Force sync**:
+   ```bash
+   curl -X POST https://api.pipeline.example.com/v1/tickets/<ticket-id>/sync \
+     -H "Authorization: Bearer $API_TOKEN"
+   ```
+
+### PR Merge Not Detected
+
+**Symptoms**: PR was merged but ticket still in PR_CREATED state
+
+1. **Manually trigger check**:
+   ```bash
+   gcloud scheduler jobs run pr-checker-schedule --location=us-central1
+   ```
+
+### Rate Limiting Issues
+
+**Symptoms**: Notion or GitHub API returning 429 errors
+
+1. **Check rate limit state in Redis**:
+   ```bash
+   redis-cli -h <redis-host> GET notion:rate_limit:tokens
+   redis-cli -h <redis-host> TTL notion:backoff
+   ```
+
+2. **Clear backoff (if stuck)**:
+   ```bash
+   redis-cli -h <redis-host> DEL notion:backoff
+   ```
 
 ---
 

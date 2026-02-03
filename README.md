@@ -229,10 +229,12 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 
 ## Documentation
 
-- [Operations Runbook](docs/runbook.md) — Deployment, rollback, alerts, maintenance
-- [Architecture Design](docs/distributed-architecture.md) — Full system design and state machine
+- [Operations Runbook](docs/runbook.md) — Deployment, rollback, alerts, maintenance, scaling
+- [Architecture Design](docs/distributed-architecture.md) — Full system design, state machine, monitoring
+- [Development Guide](docs/development.md) — Local setup, running tests, adding workers, debugging
+- [Monitoring & Alerting](docs/monitoring.md) — GCP Cloud Monitoring and Grafana integration
 - [ADR 001: Distributed Architecture](docs/adr/001-distributed-architecture.md) — Why we chose this approach
-- [Contributing](CONTRIBUTING.md) — Development workflow and adding new workers
+- [Contributing](CONTRIBUTING.md) — Development workflow and guidelines
 
 ---
 
