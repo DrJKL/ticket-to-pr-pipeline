@@ -177,3 +177,43 @@ tmux kill-window -t "dev-server"
 - Standard checks apply to all tickets
 - Acceptance criteria come directly from ticket.json
 - Server persists across the QA session until explicitly stopped
+
+## API Mode
+
+When running in distributed mode, use the Pipeline API instead of local files for ticket data.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
+AGENT_ID=final-qa-agent                  # Identifies this agent in logs
+```
+
+### Using PipelineClient
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
+});
+
+// Get ticket data for QA checklist generation
+const ticket = await client.getTicket(ticketId);
+```
+
+### What Changes in API Mode
+
+| Data | Source | Notes |
+|------|--------|-------|
+| Ticket context | `client.getTicket()` | Replaces local `ticket.json` |
+| Plan | Local `plan.md` | Working artifact, stays local |
+| QA Checklist | Local `qa-checklist.md` | Generated artifact, stays local |
+| Status | Local `status.json` | No state transition needed here |
+
+### Backward Compatibility
+
+- If `PIPELINE_API_URL` is not set, fall back to reading `{run-dir}/ticket.json`
+- Plan and QA checklist always remain local working artifacts
+- PR creation (next step) handles the state transition to complete the pipeline

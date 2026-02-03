@@ -242,3 +242,46 @@ When revising, append to the plan:
 ## Next Step
 
 After plan approval, invoke `plan-to-tasks` to convert the plan into implementation tasks.
+
+## API Mode
+
+When running in distributed mode, use the Pipeline API instead of reading local files.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="${PIPELINE_API_URL:-http://localhost:3000}"
+AGENT_ID="${AGENT_ID:-plan-generator}"
+```
+
+### Using PipelineClient
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'plan-generator',
+});
+
+// Get ticket data (replaces reading ticket.json)
+const ticket = await client.getTicket(ticketId);
+
+// Transition to PLANNING state
+await client.transitionState(ticketId, 'PLANNING', 'Starting plan generation');
+```
+
+### Workflow Changes in API Mode
+
+1. **Get ticket context** - Use `client.getTicket(id)` instead of reading `ticket.json`
+2. **Transition state** - Use `client.transitionState(id, 'PLANNING', reason)` instead of updating `status.json`
+3. **Local artifacts** - `plan.md` and `research-report.md` remain local working artifacts in `$RUN_DIR`
+
+### Backward Compatibility
+
+The skill supports both modes:
+
+- **Local mode** (default): Reads `ticket.json` and updates `status.json` directly
+- **API mode**: Set `PIPELINE_API_URL` to enable; uses `PipelineClient` for ticket data and state transitions
+
+When `PIPELINE_API_URL` is set, prefer API calls. Fall back to local files if API is unavailable.

@@ -228,33 +228,61 @@ When `PIPELINE_API_URL` is set, the pipeline uses a distributed API instead of l
 
 ```bash
 export PIPELINE_API_URL="http://localhost:3000"  # or remote server
-export PIPELINE_API_KEY="your-api-key"           # optional, for auth
-export VM_ID="vm-001"                            # identifies this agent instance
+export AGENT_ID="agent-001"                      # identifies this agent instance
 ```
 
 ### Using the API Client
 
 ```typescript
-import { createClient } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-const client = createClient({
-  baseUrl: process.env.PIPELINE_API_URL,
-  apiKey: process.env.PIPELINE_API_KEY,
-  vmId: process.env.VM_ID,
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
 });
 
 // Create a new ticket
 const ticket = await client.createTicket({
-  url: 'https://notion.so/...',
-  source: 'notion',
+  notion_page_id: 'abc12345-...',  // Full Notion page UUID
   title: 'Ticket title',
-  description: 'Full description',
-  priority: 'High',
-  labels: ['bug', 'frontend'],
+  source: 'notion',
+  metadata: {
+    description: 'Full description',
+    priority: 'High',
+    labels: ['bug', 'frontend'],
+  },
 });
 
 // Transition to research phase
-await client.transitionState(ticket.id, 'research');
+await client.transitionState(ticket.id, 'RESEARCH', 'Intake complete, starting research');
+
+// Queue a Notion status update via the sync queue
+await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress' });
+```
+
+### Available Methods
+
+| Method | Description |
+|--------|-------------|
+| `createTicket({ notion_page_id, title, source, metadata })` | Create a new ticket in the API |
+| `getTicket(id)` | Retrieve a ticket by ID |
+| `findByNotionId(notionPageId)` | Look up a ticket by its Notion page ID |
+| `listTickets({ state, agent_id, limit, offset })` | List tickets with optional filters |
+| `transitionState(id, state, reason)` | Move ticket to a new state (e.g., `'RESEARCH'`) |
+| `setPRCreated(id, prUrl)` | Mark ticket as having a PR created |
+| `queueSync(id, action, payload)` | Queue a sync action (e.g., Notion status update) |
+
+### Error Handling
+
+```typescript
+try {
+  await client.createTicket({ ... });
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API Error ${error.status}: ${error.message}`);
+  }
+  throw error;
+}
 ```
 
 ### Backward Compatibility
@@ -264,8 +292,10 @@ Local file mode (`runs/` directory) is still supported for offline use. The skil
 ```typescript
 const isApiMode = !!process.env.PIPELINE_API_URL;
 if (isApiMode) {
-  // Use API client
+  // Use PipelineClient to create ticket via API
 } else {
   // Use local file I/O (PIPELINE_DIR/runs/)
 }
 ```
+
+When in local mode, the skill writes `ticket.json` and `status.json` directly to the `runs/{ticket-id}/` directory as described in Step 4.

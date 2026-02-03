@@ -309,47 +309,89 @@ Update these properties in "Comfy Tasks" database:
 
 ## API Mode
 
-When `PIPELINE_API_URL` is set, query tickets via the distributed API instead of local files.
+When `PIPELINE_API_URL` is set, query tickets via the distributed API instead of scanning local `runs/*/status.json` files.
 
 ### Environment Variables
 
 ```bash
 export PIPELINE_API_URL="http://localhost:3000"
-export PIPELINE_API_KEY="your-api-key"  # optional
+export AGENT_ID="pipeline-tracker"  # identifies this agent in logs
 ```
 
-### Querying Tickets
+### Setup
 
 ```typescript
-import { createClient } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-const client = createClient({
-  baseUrl: process.env.PIPELINE_API_URL,
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
 });
+```
 
-// List tickets by state
-const prCreated = await client.list({ state: 'PR_CREATED' });
-const inProgress = await client.list({ state: 'RESEARCH' });
+### Listing Tickets
 
-// Get ticket by ID
+```typescript
+// List all tickets (replaces scanning runs/*/status.json)
+const { tickets, total } = await client.listTickets({});
+
+// Filter by state (single state per call)
+const prCreated = await client.listTickets({ state: 'PR_CREATED' });
+const research = await client.listTickets({ state: 'RESEARCH' });
+
+// Filter by agent
+const myTickets = await client.listTickets({ agent_id: 'my-agent' });
+
+// Pagination
+const page2 = await client.listTickets({ limit: 10, offset: 10 });
+
+// Get a specific ticket by ID
 const ticket = await client.getTicket('abc12345');
+```
 
-// List all active tickets
-const active = await client.list({ 
-  state: ['RESEARCH', 'PLANNING', 'IMPLEMENTATION'] 
+The `listTickets()` method returns:
+```typescript
+{
+  tickets: Ticket[];  // array of ticket objects
+  total: number;      // total count matching filter
+  limit: number;      // page size
+  offset: number;     // current offset
+}
+```
+
+### Updating Ticket State
+
+```typescript
+// Transition a ticket to a new state
+await client.transitionState('abc12345', 'DONE', 'PR merged');
+await client.transitionState('abc12345', 'BLOCKED', 'Waiting for design review');
+```
+
+### Syncing to Notion
+
+Notion updates are handled via the sync queue, not direct API calls. This allows the server to batch and retry syncs:
+
+```typescript
+// Queue a Notion status update
+await client.queueSync('abc12345', 'update_notion', { status: 'Done' });
+
+// Queue a PR URL update
+await client.queueSync('abc12345', 'update_notion', { 
+  status: 'In Review',
+  prUrl: 'https://github.com/org/repo/pull/123'
 });
 ```
 
-### Syncing to Notion via API
+This eliminates the need for each agent to have Notion credentials—the server handles all Notion writes.
 
-The API can trigger Notion syncs server-side:
+### Error Handling
 
 ```typescript
-// Sync a specific ticket to Notion
-await client.syncToNotion(ticket.id);
-
-// Sync all tickets in a state
-await client.syncToNotion({ state: 'PR_CREATED' });
+try {
+  const ticket = await client.getTicket('invalid-id');
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API error ${error.status}: ${error.message}`);
+  }
+}
 ```
-
-This eliminates the need for each agent to have Notion credentials.

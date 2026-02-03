@@ -148,3 +148,36 @@ Recommended flow:
 2. Fix critical issues
 3. Human review with CodeRabbit context
 4. Merge
+
+## API Mode
+
+API integration is **optional** for this skill—review details are working artifacts that don't require state changes.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="coderabbit-reviewer"            # Agent identifier
+```
+
+### Usage
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'coderabbit-reviewer',
+});
+
+// Optionally fetch ticket context
+const ticket = await client.getTicket(ticketId);
+// Use ticket.prNumber if available
+```
+
+### What Stays Local
+
+- CodeRabbit review parsing and categorization
+- Fix dispatching and application
+- `status.json` coderabbitReview field updates
+- PR comment interactions via `gh` CLI

@@ -321,6 +321,58 @@ cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
 Run: gh auth login
 ```
 
+## API Mode
+
+When running as part of the full distributed pipeline, this skill can create tickets via the Pipeline API instead of operating as a terminal branch.
+
+### When to Use API Mode
+
+- **Full Pipeline Flow**: User wants centralized tracking, state transitions, and coordination with other pipeline stages
+- **Terminal Branch** (default): Quick fix without API overhead — implement, quality-check, PR
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="coderabbit-intake"              # Identifies this agent in API calls
+```
+
+### Creating Tickets via API
+
+When API mode is enabled, create a ticket after claiming the GitHub issue:
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'coderabbit-intake',
+});
+
+// Create ticket for GitHub-sourced issue
+const ticket = await client.createTicket({
+  notion_page_id: '',  // Empty for GitHub-sourced tickets
+  title: issueTitle,
+  source: 'github',
+  metadata: {
+    github_issue_url: issueUrl,
+    github_issue_number: issueNumber,
+    github_repo: repo,
+    complexity_assessment: assessment,
+  }
+});
+
+// Transition to next state
+await client.transitionState(ticket.id, 'IMPLEMENTATION', 'coderabbit-issue-claimed');
+```
+
+### Notes
+
+- `notion_page_id` is optional/empty for GitHub-sourced issues
+- The `source: 'github'` field distinguishes from Notion-originated tickets
+- Store relevant GitHub metadata for downstream pipeline stages
+- **Backward compatible**: Without `PIPELINE_API_URL`, skill operates as terminal branch
+
 ## Notes
 
 - This is a **terminal branch** — no runs/ directory or persistent state

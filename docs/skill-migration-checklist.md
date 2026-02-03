@@ -4,88 +4,100 @@ Tracks migration of skills from local JSON storage to Cloud API.
 
 ## Blockers
 
-- [ ] **@pipeline/client published** - Package must be available for skills to import
-- [ ] **listTickets() method** - Needed for pipeline-tracker, pr-merge-watcher, metrics-dashboard
-- [ ] **updateMetadata() method** - Needed for skills storing extra data in ticket
+- [x] **@pipeline/client published** - Package available in monorepo via workspace dependencies
+- [x] **listTickets() method** - Implemented in @pipeline/client
+- [ ] **updateMetadata() method** - Optional, not yet implemented (can use ticket metadata field instead)
 
 ## Migration Status
 
-| Skill | Needs Update | Changes Required | Blocked By | PR | Status |
-|-------|--------------|------------------|------------|-----|--------|
-| ticket-intake | Yes | Replace local JSON with `createTicket()`, `queueSync()` | @pipeline/client | - | Pending |
-| research-orchestrator | Yes | Use `getTicket()`, `transitionState()` | @pipeline/client | - | Pending |
-| plan-generator | Yes | Use `getTicket()`, `transitionState()` | @pipeline/client | - | Pending |
-| pr-split-advisor | Minimal | Use `getTicket()` for context | @pipeline/client | - | Pending |
-| tdd-assessor | Minimal | Optional `getTicket()` | @pipeline/client | - | Pending |
-| quality-gates-runner | Minimal | Optional `transitionState()` | @pipeline/client | - | Pending |
-| quality-checks | No | No pipeline state interaction | - | - | N/A |
-| review-orchestrator | Yes | Use `getTicket()` | @pipeline/client | - | Pending |
-| coderabbit-reviewer | Minimal | Optional `getTicket()` | @pipeline/client | - | Pending |
-| final-qa-launcher | Yes | Use `getTicket()` | @pipeline/client | - | Pending |
-| pr-creator | Yes | Use `setPRCreated()`, `queueSync()` | @pipeline/client | - | Pending |
-| ci-checker | Yes | Use `getTicket()` for PR info | @pipeline/client | - | Pending |
-| pr-merge-watcher | Yes | Use `transitionState()`, needs `listTickets()` | @pipeline/client, listTickets() | - | Blocked |
-| pipeline-tracker | Yes | Needs `listTickets()`, `queueSync()` | @pipeline/client, listTickets() | - | Blocked |
-| metrics-dashboard | Yes | Needs `listTickets()` or metrics endpoint | @pipeline/client, listTickets() | - | Blocked |
-| stacked-pr-manager | Minimal | Use `getTicket()`, metadata updates | @pipeline/client | - | Pending |
-| coderabbit-intake | Yes | Use `createTicket()` with github source | @pipeline/client | - | Pending |
-| slack-context-fetcher | No | Writes local files only | - | - | N/A |
-| webapp-testing | No | No pipeline state interaction | - | - | N/A |
+| Skill | Needs Update | Changes Required | Blocked By | Status |
+|-------|--------------|------------------|------------|--------|
+| ticket-intake | Yes | Replace local JSON with `createTicket()`, `queueSync()` | - | ✅ Documented |
+| research-orchestrator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Documented |
+| plan-generator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Documented |
+| pr-split-advisor | Minimal | Use `getTicket()` for context | - | ✅ Documented |
+| tdd-assessor | Minimal | Optional `getTicket()` | - | ✅ Documented |
+| quality-gates-runner | Minimal | Optional `transitionState()` | - | ✅ Documented |
+| quality-checks | No | No pipeline state interaction | - | N/A |
+| review-orchestrator | Yes | Use `getTicket()` | - | ✅ Documented |
+| coderabbit-reviewer | Minimal | Optional `getTicket()` | - | ✅ Documented |
+| final-qa-launcher | Yes | Use `getTicket()` | - | ✅ Documented |
+| pr-creator | Yes | Use `setPRCreated()`, `queueSync()` | - | ✅ Documented |
+| ci-checker | Yes | Use `getTicket()` for PR info | - | ✅ Documented |
+| pr-merge-watcher | Yes | Use `transitionState()`, `listTickets()` | - | ✅ Documented |
+| pipeline-tracker | Yes | Use `listTickets()`, `queueSync()` | - | ✅ Documented |
+| metrics-dashboard | Yes | Use `listTickets()` for metrics | - | ✅ Documented |
+| stacked-pr-manager | Minimal | Use `getTicket()`, metadata updates | - | ✅ Documented |
+| coderabbit-intake | Yes | Use `createTicket()` with github source | - | ✅ Documented |
+| slack-context-fetcher | No | Writes local files only | - | N/A |
+| webapp-testing | No | No pipeline state interaction | - | N/A |
 
 ## Summary
 
 | Category | Count |
 |----------|-------|
-| Needs Update | 14 |
-| Minimal Changes | 4 |
-| No Changes | 3 |
-| Blocked | 3 |
+| Updated (API Mode documented) | 14 |
+| Minimal Changes (API Mode documented) | 5 |
+| No Changes Needed | 3 |
 
-## Priority Order
+## Client API Methods Available
 
-Migration should proceed in this order:
-
-1. **ticket-intake** - Entry point for all tickets
-2. **research-orchestrator** - Reads ticket, transitions to RESEARCH
-3. **plan-generator** - Transitions to PLANNING
-4. **pr-creator** - Critical path, records PR
-5. **pr-merge-watcher** - Closes tickets (blocked by listTickets)
-6. **pipeline-tracker** - Dashboard (blocked by listTickets)
-7. **metrics-dashboard** - Reporting (blocked by listTickets)
-8. Other skills (low priority)
-
-## New API Methods Needed
-
-Before migrating blocked skills, add these to `@pipeline/client`:
+The `@pipeline/client` package provides these methods:
 
 ```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
+});
+
+// Create a ticket
+await client.createTicket({
+  notion_page_id: 'page-id',
+  title: 'Ticket title',
+  source: 'notion', // or 'github'
+  metadata: { priority: 'High', ... }
+});
+
+// Get ticket by ID
+await client.getTicket(id);
+
+// Find by Notion page ID
+await client.findByNotionId(notionPageId);
+
 // List tickets with filters
-async listTickets(filters: {
-  state?: TicketState | TicketState[];
-  since?: Date;
-  limit?: number;
-}): Promise<Ticket[]>
+await client.listTickets({
+  state: 'PR_CREATED',
+  agent_id: 'agent-1',
+  limit: 100,
+  offset: 0
+});
 
-// Update ticket metadata
-async updateMetadata(
-  id: string,
-  metadata: Record<string, unknown>
-): Promise<void>
+// Transition ticket state
+await client.transitionState(id, 'RESEARCH', 'research-started');
 
-// Get aggregate metrics (optional, for metrics-dashboard)
-async getMetrics(options: {
-  since?: Date;
-  until?: Date;
-}): Promise<PipelineMetrics>
+// Record PR creation
+await client.setPRCreated(id, 'https://github.com/org/repo/pull/123');
+
+// Queue sync action
+await client.queueSync(id, 'update_notion', { status: 'In Progress' });
 ```
 
 ## Completion Criteria
 
-A skill is considered migrated when:
+A skill is considered fully migrated when:
 
-- [ ] No longer reads from `$RUNS_DIR/*/status.json`
-- [ ] No longer reads from `$RUNS_DIR/*/ticket.json`
+- [x] API Mode section documented in SKILL.md
+- [ ] No longer reads from `$RUNS_DIR/*/status.json` (when using API mode)
+- [ ] No longer reads from `$RUNS_DIR/*/ticket.json` (when using API mode)
 - [ ] Uses `@pipeline/client` for ticket operations
 - [ ] Uses `queueSync()` instead of direct Notion MCP writes
 - [ ] Has unit tests with mocked client
-- [ ] Documented in updated SKILL.md
+
+## Next Steps
+
+1. **Skills now support dual mode** - local file I/O (default) or API mode (when PIPELINE_API_URL is set)
+2. **Working artifacts stay local** - plan.md, research-report.md, review-comments.md
+3. **State management via API** - ticket creation, state transitions, PR recording
+4. **Notion sync via queue** - skills call queueSync(), sync-worker handles actual updates

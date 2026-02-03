@@ -192,3 +192,38 @@ After fixes:
 3. **Auto-fix safely**: Format issues fix automatically without asking
 4. **Show before applying**: For complex fixes (type errors), show fix before applying
 5. **Track passed gates**: Don't re-run gates that already passed
+
+## API Mode
+
+API integration is **optional** for this skill—quality gates typically run during IMPLEMENTATION state.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="quality-gates-runner"           # Agent identifier
+```
+
+### Usage
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'quality-gates-runner',
+});
+
+// Optionally fetch ticket context
+const ticket = await client.getTicket(ticketId);
+
+// Could transition to mark gates passed (optional)
+// await client.transitionState(ticketId, 'REVIEW', 'All quality gates passed');
+```
+
+### What Stays Local
+
+- Subagent dispatch and coordination
+- Lint/format/typecheck/test execution
+- Quality gates report generation
+- Auto-fix flows and re-runs

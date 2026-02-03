@@ -317,6 +317,80 @@ Expected location: $RUNS_DIR/{ticket-id}/ticket.json
 Please run ticket-intake first.
 ```
 
+## API Mode
+
+When `PIPELINE_API_URL` is set, the orchestrator operates in distributed API mode instead of reading local files.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # API endpoint (presence enables API mode)
+AGENT_ID="research-orchestrator"          # Identifies this agent in API calls
+```
+
+### Getting Ticket Data
+
+Instead of reading `ticket.json` from disk, use `PipelineClient`:
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'research-orchestrator',
+});
+
+// Get ticket by ID
+const ticket = await client.getTicket(ticketId);
+
+// Or find by Notion page ID
+const ticket = await client.findByNotionId(notionPageId);
+```
+
+### State Transitions
+
+Transition the ticket to RESEARCH state when starting:
+
+```typescript
+await client.transitionState(ticketId, 'RESEARCH', 'Starting research orchestration');
+```
+
+### Error Handling
+
+```typescript
+import { PipelineAPIError } from '@pipeline/client';
+
+try {
+  const ticket = await client.getTicket(ticketId);
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API Error ${error.status}: ${error.message}`);
+    // Handle specific status codes (404 = not found, 409 = invalid transition, etc.)
+  }
+  throw error;
+}
+```
+
+### Working Artifacts
+
+The research report (`research-report.md`) is still saved locally as a working artifact. Only ticket data and state transitions use the API.
+
+### Mode Detection
+
+The orchestrator automatically detects which mode to use:
+
+```typescript
+const useApiMode = !!process.env.PIPELINE_API_URL;
+
+if (useApiMode) {
+  // Use PipelineClient for ticket data
+} else {
+  // Read from local $RUNS_DIR/{ticket-id}/ticket.json
+}
+```
+
+This maintains backward compatibility with local-only workflows.
+
 ## Notes
 
 - Focus on actionable context, not exhaustive documentation

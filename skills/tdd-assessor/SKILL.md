@@ -192,3 +192,36 @@ For these cases, recommend writing tests after:
 - Highly integrated changes where test setup is complex
 
 For bug fixes, always recommend writing a test that reproduces the bug first (this is TDD).
+
+## API Mode
+
+API integration is **optional** for this skill—TDD approach is implementation guidance, not a state transition.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="tdd-assessor"                   # Agent identifier
+```
+
+### Usage
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'tdd-assessor',
+});
+
+// Optionally fetch ticket context
+const ticket = await client.getTicket(ticketId);
+// Use ticket.plan, ticket.acceptanceCriteria for TDD evaluation
+```
+
+### What Stays Local
+
+- TDD score calculation and recommendation
+- Testing strategy and test case generation
+- `plan.md` TDD section updates
+- `status.json` tdd_approach field

@@ -286,3 +286,36 @@ C) Switch to vertical slices (restructure to remove dependencies)
 - Even 300 LoC may be fine if changes are simple/repetitive
 - Consider reviewer context—don't split so much that reviews lose coherence
 - Label stacked PRs: "[1/3] Schema changes", "[2/3] API layer"
+
+## API Mode
+
+API integration is **optional** for this skill—split strategy is advisory and doesn't change pipeline state.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="pr-split-advisor"               # Agent identifier
+```
+
+### Usage
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'pr-split-advisor',
+});
+
+// Optionally fetch ticket context
+const ticket = await client.getTicket(ticketId);
+// Use ticket.plan, ticket.metadata for split analysis
+```
+
+### What Stays Local
+
+- Split analysis and recommendations
+- `plan.md` PR strategy updates
+- `status.json` strategy field updates
+- Branch/worktree setup commands

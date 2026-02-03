@@ -298,3 +298,43 @@ For each finding, respond with:
 
 Your response:
 ```
+
+## API Mode
+
+When running in distributed mode, use the Pipeline API instead of local file access.
+
+### Environment Variables
+
+| Variable           | Description                      | Default                 |
+| ------------------ | -------------------------------- | ----------------------- |
+| `PIPELINE_API_URL` | Base URL of the Pipeline API     | `http://localhost:3000` |
+| `AGENT_ID`         | Identifier for this agent        | `unknown-agent`         |
+
+### Usage
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
+});
+
+// Get ticket context for review
+const ticket = await client.getTicket(ticketId);
+```
+
+### Workflow Changes in API Mode
+
+1. **Ticket context**: Use `client.getTicket()` instead of reading `ticket.json`
+2. **Review output**: `review-comments.md` remains a local working artifact (no API needed)
+3. **State transitions**: Review orchestrator does not change ticket state—it stays in IMPLEMENTATION
+
+### Backward Compatibility
+
+The skill works in both modes:
+
+- **Local mode** (default): Reads `ticket.json` and `status.json` from the run directory
+- **API mode**: Set `PIPELINE_API_URL` and `AGENT_ID` to use the distributed API
+
+When `PIPELINE_API_URL` is set, the skill automatically uses API mode. Local file operations for working artifacts (`review-comments.md`) remain unchanged in both modes.

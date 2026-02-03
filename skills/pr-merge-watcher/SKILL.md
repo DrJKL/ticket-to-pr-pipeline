@@ -223,6 +223,79 @@ If ticket page no longer exists:
 - `in-review` + PR merged → `done`
 - `in-review` + PR closed → `abandoned`
 
+## API Mode
+
+In distributed mode, use `@pipeline/client` instead of scanning local `runs/` directories.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # API server URL
+AGENT_ID="pr-merge-watcher"               # Identifies this agent in logs
+```
+
+### Finding PRs to Check
+
+Replace local file scanning with API call:
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'pr-merge-watcher',
+});
+
+// Get all tickets with PRs awaiting merge
+const { tickets } = await client.listTickets({ state: 'PR_CREATED', limit: 100 });
+
+for (const ticket of tickets) {
+  // Check PR status via gh CLI
+  const prState = await checkPRStatus(ticket.prNumber);
+  
+  if (prState === 'MERGED') {
+    // Transition to DONE
+    await client.transitionState(ticket.id, 'DONE', 'pr-merged');
+    
+    // Queue Notion update (may be automatic depending on server config)
+    await client.queueSync(ticket.id, 'update_notion', { status: 'Done' });
+  }
+}
+```
+
+### State Transitions
+
+| Current State | PR Status | New State | Reason      |
+| ------------- | --------- | --------- | ----------- |
+| PR_CREATED    | MERGED    | DONE      | pr-merged   |
+| PR_CREATED    | CLOSED    | ABANDONED | pr-closed   |
+| PR_CREATED    | OPEN      | (no change) | -         |
+
+### Notion Sync
+
+In API mode, Notion updates happen via the sync queue:
+
+- `queueSync()` schedules the update
+- Server processes queue asynchronously
+- Handles rate limits and retries automatically
+
+For immediate updates, check if your server auto-queues Notion syncs on state transitions.
+
+### Backward Compatibility
+
+The skill supports both modes:
+
+1. **Local mode (default):** Scans `$RUNS_DIR/*/status.json` files
+2. **API mode:** Uses `@pipeline/client` when `PIPELINE_API_URL` is set
+
+```bash
+# Local mode
+/skill pr-merge-watcher
+
+# API mode
+PIPELINE_API_URL=http://localhost:3000 /skill pr-merge-watcher
+```
+
 ## Output Artifacts
 
 | File                 | Location                       | Description                 |

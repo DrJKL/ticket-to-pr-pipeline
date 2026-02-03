@@ -243,21 +243,50 @@ Update `status.json`:
 When using the distributed pipeline API, register the PR after creation:
 
 ```typescript
-import { createClient } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-const client = createClient({
-  baseUrl: process.env.PIPELINE_API_URL,
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
 });
+
+// Get ticket context if needed
+const ticket = await client.getTicket(ticketId);
 
 // After PR is created via gh CLI
 const prUrl = 'https://github.com/org/repo/pull/123';
 
-// Register PR with pipeline - triggers Notion sync automatically
+// Register PR with pipeline - automatically transitions to PR_CREATED state
 await client.setPRCreated(ticketId, prUrl);
+
+// Notion sync happens automatically via the sync queue
+// No need to call queueSync() manually - setPRCreated handles it
 ```
 
 This call:
 1. Updates the ticket state to `PR_CREATED`
-2. Stores the PR URL and number
-3. Triggers automatic Notion sync (Status → "In Review", PR URL added)
+2. Stores the PR URL
+3. Queues automatic Notion sync (Status → "In Review", PR URL added)
 4. Records the event timestamp for metrics
+
+### Available Methods
+
+| Method | Purpose |
+|--------|---------|
+| `getTicket(id)` | Fetch ticket context |
+| `setPRCreated(id, prUrl)` | Record PR URL, transition state, queue Notion sync |
+| `queueSync(id, action, payload)` | Manually queue a sync action (usually not needed) |
+| `transitionState(id, state, reason)` | Manually transition ticket state |
+
+### Error Handling
+
+```typescript
+try {
+  await client.setPRCreated(ticketId, prUrl);
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API error: ${error.message} (status: ${error.status})`);
+  }
+  throw error;
+}
+```

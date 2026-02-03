@@ -237,3 +237,51 @@ gh run rerun {run-id}
 - If same test fails twice, it's a real issue
 - Some checks are required for merge, some optional
 - Never force merge with failing required checks
+
+## API Mode
+
+For distributed pipelines, use the Pipeline API instead of reading local `status.json` files.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="${PIPELINE_API_URL:-http://localhost:3000}"
+AGENT_ID="${AGENT_ID:-ci-checker}"
+```
+
+### Getting Ticket/PR Info via API
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'ci-checker',
+});
+
+// Get ticket data including PR number/URL
+const ticket = await client.getTicket(ticketId);
+const prNumber = ticket.prNumber;
+const prUrl = ticket.prUrl;
+```
+
+### Transitioning State via API
+
+After CI passes and PR is merged, transition to Done:
+
+```typescript
+await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
+```
+
+### CI Checking
+
+CI status is still checked via `gh` CLI commands—the API is only used for:
+
+1. Retrieving ticket/PR metadata
+2. Updating pipeline state after verification
+
+### Backward Compatibility
+
+- If `PIPELINE_API_URL` is not set, fall back to reading local `status.json`
+- Both modes use the same `gh pr checks` commands for actual CI verification
+- State updates write to both API (if available) and local `status.json`

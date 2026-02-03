@@ -156,41 +156,89 @@ Prompt user before syncing metrics to Notion.
 
 ## API Mode (Distributed)
 
-When running in distributed mode with `PIPELINE_API_URL` set, metrics can be queried from the central API:
+When running in distributed mode with `PIPELINE_API_URL` set, use `PipelineClient` from `@pipeline/client` to fetch ticket data and calculate metrics client-side.
 
-### Endpoints
+### Setup
 
-```bash
-# Get current metrics summary
-GET /api/metrics/summary
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-# Get metrics for a time range
-GET /api/metrics?from=2024-01-01&to=2024-01-31
-
-# Get metrics by agent/VM
-GET /api/metrics?vmId=vm-001
-
-# Get phase duration breakdown
-GET /api/metrics/phases
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'unknown-agent',
+});
 ```
 
-### Example Response
+### Fetching Ticket Data
 
-```json
-{
-  "period": { "from": "2024-01-01", "to": "2024-01-31" },
-  "totalRuns": 45,
-  "successRate": 0.87,
-  "avgCycleTimeHours": 2.3,
-  "byPhase": {
-    "research": { "avgMinutes": 12, "count": 45 },
-    "implementation": { "avgMinutes": 28, "count": 42 }
-  },
-  "byVm": {
-    "vm-001": { "completed": 15, "successRate": 0.93 },
-    "vm-002": { "completed": 12, "successRate": 0.83 }
+```typescript
+// Get all tickets (no dedicated metrics endpoint - calculate from tickets)
+const { tickets, total } = await client.listTickets({
+  limit: 1000,  // Fetch all for metrics
+});
+
+// Filter by state if needed
+const { tickets: completedTickets } = await client.listTickets({
+  state: 'done',
+  limit: 1000,
+});
+
+// Filter by agent
+const { tickets: myTickets } = await client.listTickets({
+  agent_id: process.env.AGENT_ID,
+});
+```
+
+### Calculating Metrics Client-Side
+
+```typescript
+interface TicketMetrics {
+  total: number;
+  successRate: number;
+  avgCycleTimeHours: number;
+}
+
+function calculateMetrics(tickets: Ticket[]): TicketMetrics {
+  const completed = tickets.filter(t => t.state === 'done');
+  const failed = tickets.filter(t => t.state === 'failed');
+  
+  // Calculate cycle times from timestamps
+  const cycleTimes = completed
+    .filter(t => t.created_at && t.state_changed_at)
+    .map(t => {
+      const start = new Date(t.created_at).getTime();
+      const end = new Date(t.state_changed_at).getTime();
+      return (end - start) / (1000 * 60 * 60); // hours
+    });
+
+  return {
+    total: tickets.length,
+    successRate: tickets.length > 0 
+      ? completed.length / (completed.length + failed.length) 
+      : 0,
+    avgCycleTimeHours: cycleTimes.length > 0
+      ? cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length
+      : 0,
+  };
+}
+
+// Usage
+const { tickets } = await client.listTickets({ limit: 1000 });
+const metrics = calculateMetrics(tickets);
+```
+
+### Error Handling
+
+```typescript
+try {
+  const { tickets } = await client.listTickets({ limit: 1000 });
+  const metrics = calculateMetrics(tickets);
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API error: ${error.message} (status: ${error.status})`);
   }
+  throw error;
 }
 ```
 
-The API aggregates data from all agents, providing a unified view across the distributed pipeline.
+Metrics are calculated locally from ticket records, allowing flexible aggregation across all agents in the distributed pipeline.

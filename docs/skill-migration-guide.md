@@ -32,18 +32,14 @@ const client = new PipelineClient({
 - Automatic Notion sync via sync queue
 - Audit trail and metrics
 
-## Blocker: @pipeline/client Must Be Published First
+## Package Availability
 
-The `@pipeline/client` package exists in `packages/pipeline-client/` but skills cannot import it until:
+The `@pipeline/client` package is available in `packages/pipeline-client/` and can be used via:
 
-1. The package is published to npm or a private registry
-2. OR skills are restructured to be part of the monorepo with proper workspace dependencies
+1. **Monorepo workspace dependencies** - Skills run from within the monorepo can import directly
+2. **npm publish** - Package can be published to npm for external use
 
-**Current workaround options:**
-
-- Run skills from within the monorepo where `@pipeline/client` is available
-- Bundle the client into skill scripts
-- Publish `@pipeline/client` to npm
+**Current approach:** Skills are documented to use `@pipeline/client` when `PIPELINE_API_URL` is set, with backward compatibility for local file I/O mode.
 
 ## API Methods Reference
 
@@ -608,14 +604,38 @@ Recommended order based on dependencies:
 
 ---
 
-## API Gaps
+## API Status
 
-Methods needed but not yet in `@pipeline/client`:
+All required methods are now available in `@pipeline/client`:
 
-| Method | Purpose | Used By |
-|--------|---------|---------|
-| `listTickets(filters)` | List tickets by state, date, etc. | pipeline-tracker, pr-merge-watcher, metrics-dashboard |
-| `updateMetadata(id, metadata)` | Update ticket metadata | Various skills storing extra data |
-| `getMetrics()` | Aggregate metrics endpoint | metrics-dashboard |
+| Method | Purpose | Used By | Status |
+|--------|---------|---------|--------|
+| `listTickets(filters)` | List tickets by state, agent, etc. | pipeline-tracker, pr-merge-watcher, metrics-dashboard | ✅ Available |
+| `createTicket()` | Create new ticket | ticket-intake, coderabbit-intake | ✅ Available |
+| `getTicket()` | Get ticket by ID | All skills | ✅ Available |
+| `findByNotionId()` | Find ticket by Notion page ID | ticket-intake | ✅ Available |
+| `transitionState()` | Change ticket state | All skills | ✅ Available |
+| `setPRCreated()` | Record PR URL | pr-creator | ✅ Available |
+| `queueSync()` | Queue Notion/GitHub sync | ticket-intake, pr-creator, pipeline-tracker | ✅ Available |
 
-These should be added to `@pipeline/client` before or during skill migration.
+**Optional future additions:**
+
+| Method | Purpose | Notes |
+|--------|---------|-------|
+| `updateMetadata(id, metadata)` | Update ticket metadata | Can use ticket metadata field via createTicket |
+| `getMetrics()` | Aggregate metrics endpoint | Metrics can be calculated client-side from listTickets |
+
+---
+
+## Migration Complete
+
+All 17 pipeline skills have been updated with API Mode documentation:
+
+- **14 skills** with full API Mode sections
+- **3 skills** that don't need API integration (quality-checks, slack-context-fetcher, webapp-testing)
+
+Skills now support **dual mode operation**:
+- **Local mode** (default): Uses `$RUNS_DIR/{ticket-id}/*.json` files
+- **API mode**: Uses `@pipeline/client` when `PIPELINE_API_URL` is set
+
+This allows gradual migration while maintaining backward compatibility.

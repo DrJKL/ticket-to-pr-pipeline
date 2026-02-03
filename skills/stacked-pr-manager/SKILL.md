@@ -205,3 +205,36 @@ Use Graphite's dashboard at https://app.graphite.dev for stack visualization.
 
 - [Graphite CLI Docs](https://graphite.dev/docs/graphite-cli)
 - [Graphite Stacking Guide](https://graphite.dev/docs/stacking-guide)
+
+## API Mode
+
+API integration is **optional** for this skill—stack management is local workflow, though stack info could be stored in ticket metadata.
+
+### Environment Variables
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
+AGENT_ID="stacked-pr-manager"             # Agent identifier
+```
+
+### Usage
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
+  agentId: process.env.AGENT_ID ?? 'stacked-pr-manager',
+});
+
+// Fetch ticket for context
+const ticket = await client.getTicket(ticketId);
+// Stack info could be stored in ticket.metadata.stack
+```
+
+### What Stays Local
+
+- Graphite CLI operations (`gt create`, `gt submit`, `gt sync`)
+- Stack visualization and navigation
+- Rebase and conflict resolution
+- `status.json` stack tracking
