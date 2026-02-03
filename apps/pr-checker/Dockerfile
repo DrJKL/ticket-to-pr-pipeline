@@ -18,10 +18,10 @@ COPY packages/shared/ ./packages/shared/
 COPY packages/logger/ ./packages/logger/
 COPY apps/pr-checker/ ./apps/pr-checker/
 
-RUN pnpm --filter @pipeline/logger build
-RUN pnpm --filter @pipeline/shared build
-RUN pnpm --filter @pipeline/db build
-RUN pnpm --filter @pipeline/pr-checker build
+RUN pnpm --filter @pipeline/logger build && \
+    pnpm --filter @pipeline/shared build && \
+    pnpm --filter @pipeline/db build && \
+    pnpm --filter @pipeline/pr-checker build
 
 FROM node:20-alpine AS runner
 

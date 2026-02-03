@@ -179,6 +179,35 @@ describe('Retry Worker Handler Integration', () => {
     });
   });
 
+  describe('Error handling', () => {
+    it('handles republish failure gracefully', async () => {
+      const { republish } = await import('./republisher.js');
+      vi.mocked(republish).mockRejectedValueOnce(new Error('Pub/Sub unavailable'));
+
+      const message: DLQMessage = {
+        ticket_id: 'ticket-republish-fail',
+        action: 'pr_check',
+        retry_count: 1,
+      };
+
+      await expect(handleDLQMessage(mockPool, message)).rejects.toThrow('Pub/Sub unavailable');
+    });
+
+    it('handles database query failure gracefully', async () => {
+      mockPool = createMockPool({
+        query: vi.fn().mockRejectedValue(new Error('Connection refused')),
+      });
+
+      const message: DLQMessage = {
+        ticket_id: 'ticket-db-fail',
+        action: 'update_status',
+        retry_count: 1,
+      };
+
+      await expect(handleDLQMessage(mockPool, message)).rejects.toThrow('Connection refused');
+    });
+  });
+
   describe('Unknown action', () => {
     it('does not republish for unknown action', async () => {
       const { republish } = await import('./republisher.js');

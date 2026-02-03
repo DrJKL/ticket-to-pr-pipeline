@@ -14,8 +14,8 @@ RUN pnpm install --frozen-lockfile
 COPY packages/logger/ ./packages/logger/
 COPY apps/retry-worker/ ./apps/retry-worker/
 
-RUN pnpm --filter @pipeline/logger build
-RUN pnpm --filter @pipeline/retry-worker build
+RUN pnpm --filter @pipeline/logger build && \
+    pnpm --filter @pipeline/retry-worker build
 
 FROM node:20-alpine AS runner
 
