@@ -11,158 +11,137 @@ Tracks ticket-to-PR pipeline runs, syncs status to Notion, and provides a dashbo
 
 Parse the user's request to determine which command to run:
 
-- `status` (default) - Show dashboard of all runs
-- `sync` - Update Notion with current status
+- `status` (default) - Show dashboard of all tickets
+- `sync` - Queue Notion updates for current status
 - `resume {ticket-id}` - Resume a paused run
-- `archive` - Clean up completed runs
-- `check-merged` - Check for merged PRs and update Notion to Done
+- `check-merged` - Check for merged PRs and update to Done
 
 ## Configuration
 
-```bash
-# Uses PIPELINE_DIR env var with fallback
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
-NOTION_DATABASE="Comfy Tasks"
-```
+**Required environment variables:**
 
-Set `PIPELINE_DIR` in your shell config to customize the location.
+```bash
+export PIPELINE_API_URL="http://localhost:3000"  # Pipeline API server
+export AGENT_ID="pipeline-tracker"               # Identifies this agent in logs
+```
 
 ## Command: status (default)
 
-1. **Scan runs directory:**
+1. **Query tickets from API:**
 
-   ```bash
-   ls "$RUNS_DIR"
+   ```typescript
+   import { PipelineClient } from '@pipeline/client';
+
+   const client = new PipelineClient({
+     apiUrl: process.env.PIPELINE_API_URL!,
+     agentId: process.env.AGENT_ID!,
+   });
+
+   const { tickets } = await client.listTickets({});
    ```
 
-2. **For each run directory**, read `status.json`:
-
-   ```bash
-   cat "$RUNS_DIR/{ticket-id}/status.json"
-   ```
-
-3. **Present dashboard:**
+2. **Present dashboard:**
 
    ```markdown
    # Pipeline Dashboard
 
-   ## Active Runs
+   ## Active Tickets
 
-   | Ticket  | Status     | Phase          | PR   | Last Updated |
-   | ------- | ---------- | -------------- | ---- | ------------ |
-   | {title} | 🟢 Active  | research       | -    | 2h ago       |
-   | {title} | 🟡 Review  | pr-created     | #123 | 1d ago       |
-   | {title} | 🔴 Blocked | implementation | -    | 3d ago       |
+   | Ticket  | State      | PR   | Last Updated |
+   | ------- | ---------- | ---- | ------------ |
+   | {title} | 🟢 RESEARCH | -    | 2h ago       |
+   | {title} | 🟡 PR_CREATED | #123 | 1d ago    |
+   | {title} | 🔴 BLOCKED | -    | 3d ago       |
 
    ## Details
 
    ### {Ticket Title}
 
-   - **Notion:** {ticketUrl}
-   - **Status:** {status}
-   - **Started:** {startedAt}
-   - **Last Updated:** {lastUpdated}
-   - **PR:** {prUrl or "not created"}
-   - **Blockers:** {blockers array or "none"}
+   - **URL:** {ticketUrl}
+   - **State:** {state}
+   - **Started:** {created_at}
+   - **Last Updated:** {updated_at}
+   - **PR:** {pr_url or "not created"}
    ```
 
-4. **Offer options:**
+3. **Offer options:**
    ```
    Options:
    A) Sync all to Notion
-   B) View details for specific run
-   C) Resume a run
-   D) Archive completed runs
+   B) View details for specific ticket
+   C) Resume a ticket
    ```
 
-### Status Icons
+### State Icons
 
-- 🟢 Active: research, planning, tasking, implementation
-- 🟡 Review: review, qa, pr-ready, pr-created
-- 🔴 Blocked: blocked
-- ✅ Done: done
+- 🟢 Active: INTAKE, RESEARCH, PLANNING, IMPLEMENTATION
+- 🟡 Review: PR_CREATED, CI_PASSED
+- 🔴 Blocked: BLOCKED
+- ✅ Done: DONE
 
 ## Command: sync
 
-Update Notion with current pipeline status.
+Queue Notion updates for all tickets via the sync queue.
 
-**⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules for all writes.**
+1. **List tickets from API:**
 
-1. **For each active run:**
-   - Read `ticket.json` for Notion page ID (required - skip if missing)
-   - Read `status.json` for current phase and previous Notion status
+   ```typescript
+   const { tickets } = await client.listTickets({});
+   ```
 
-2. **Map phase to Notion Status:**
-   | Pipeline Phase | Notion Status |
+2. **Map state to Notion Status:**
+   | Pipeline State | Notion Status |
    |---------------|---------------|
-   | research, planning, tasking, implementation | In Progress |
-   | review, qa, pr-ready, pr-created | In Review |
-   | done | Done |
-   | blocked | (keep current) |
+   | INTAKE, RESEARCH, PLANNING, IMPLEMENTATION | In Progress |
+   | PR_CREATED, CI_PASSED | In Review |
+   | DONE | Done |
+   | BLOCKED | (keep current) |
 
-3. **Validate before each write:**
-   - Page ID exists in ticket.json
-   - Status transition is valid (see safety doc)
-   - PR URL matches `^https://github\.com/[^/]+/[^/]+/pull/\d+$`
+3. **Queue sync for each ticket:**
 
-4. **Update Notion using MCP:**
-   - Update Status property (only if transition valid)
-   - Update GitHub PR property if prUrl exists
-   - Ensure Assignee is set (assign only, never unassign)
-
-5. **Log each write** to `status.json`:
-
-   ```json
-   {
-     "field": "Status",
-     "value": "In Review",
-     "previousValue": "In Progress",
-     "at": "...",
-     "skill": "pipeline-tracker",
-     "success": true
+   ```typescript
+   for (const ticket of tickets) {
+     const notionStatus = mapStateToNotionStatus(ticket.state);
+     await client.queueSync(ticket.id, 'update_notion', { 
+       status: notionStatus,
+       prUrl: ticket.pr_url 
+     });
    }
    ```
 
-6. **Report results:**
+4. **Report results:**
    ```
-   Synced {X} runs to Notion:
-   - {Ticket 1}: Status → In Progress ✅
-   - {Ticket 2}: Status → In Review, PR → #123 ✅
-   - {Ticket 3}: Skipped (invalid transition Done → In Progress)
+   Queued {X} Notion syncs:
+   - {Ticket 1}: Status → In Progress
+   - {Ticket 2}: Status → In Review, PR → #123
    ```
 
 ## Command: resume {ticket-id}
 
-Resume a paused or stale pipeline run.
+Resume a paused or stale ticket.
 
-1. **Load status:**
+1. **Fetch ticket from API:**
 
-   ```bash
-   cat "$RUNS_DIR/{ticket-id}/status.json"
+   ```typescript
+   const ticket = await client.getTicket(ticketId);
    ```
 
-2. **Determine next skill based on phase:**
-   | Phase | Next Skill |
+2. **Determine next skill based on state:**
+   | State | Next Skill |
    |-------|------------|
-   | research | research-orchestrator |
-   | planning | plan-generator |
-   | tasking | task-breakdown |
-   | implementation | implementation-runner |
-   | review | code-review |
-   | qa | qa-runner |
-   | pr-ready | pr-creator |
-   | pr-created | (wait for merge) |
-   | blocked | (show blockers, ask user) |
+   | RESEARCH | research-orchestrator |
+   | PLANNING | plan-generator |
+   | IMPLEMENTATION | implementation-runner |
+   | PR_CREATED | (wait for merge) |
+   | BLOCKED | (show blockers, ask user) |
 
 3. **Prompt user:**
 
    ```
-   Resuming: {ticketTitle}
+   Resuming: {ticket.title}
 
-   Current phase: {status}
-   Last updated: {lastUpdated}
-   Blockers: {blockers or "none"}
+   Current state: {ticket.state}
+   Last updated: {ticket.updated_at}
 
    Next step: Load {skill-name} skill
 
@@ -171,94 +150,26 @@ Resume a paused or stale pipeline run.
 
 4. **If confirmed**, load the appropriate skill.
 
-## Command: archive
-
-Clean up completed runs.
-
-1. **Find completed runs** (status = "done"):
-
-   ```bash
-   for dir in "$RUNS_DIR"/*/; do
-     if [ -f "$dir/status.json" ]; then
-       status=$(cat "$dir/status.json" | jq -r '.status')
-       if [ "$status" = "done" ]; then
-         echo "$dir"
-       fi
-     fi
-   done
-   ```
-
-2. **List candidates and confirm:**
-
-   ```
-   Found {X} completed runs:
-   - {ticket-id}: {title}
-
-   Archive these? (Y/n)
-   ```
-
-3. **Archive (move to archive/):**
-
-   ```bash
-   mkdir -p "$RUNS_DIR/archive"
-   mv "$RUNS_DIR/{ticket-id}" "$RUNS_DIR/archive/"
-   ```
-
-4. **Report:**
-   ```
-   Archived {X} completed runs.
-   ```
-
-## status.json Schema
-
-```json
-{
-  "ticketId": "xxx",
-  "ticketTitle": "Feature name",
-  "ticketUrl": "https://notion.so/...",
-  "status": "research|planning|tasking|implementation|review|qa|pr-ready|pr-created|done|blocked",
-  "prNumber": 123,
-  "prUrl": "https://github.com/...",
-  "startedAt": "2024-01-15T10:00:00Z",
-  "lastUpdated": "2024-01-15T14:30:00Z",
-  "blockers": ["Waiting for design feedback"],
-  "notes": ["Slack thread context included"]
-}
-```
-
-## ticket.json Schema
-
-```json
-{
-  "pageId": "notion-page-id",
-  "title": "Ticket title",
-  "url": "https://notion.so/...",
-  "team": "frontend|backend|ml"
-}
-```
-
 ## Empty State
 
-If no runs exist:
+If no tickets exist:
 
 ```
 # Pipeline Dashboard
 
-No active pipeline runs.
+No active tickets.
 
-To start a new run, use the ticket-picker skill.
+To start a new ticket, use the ticket-intake skill.
 ```
 
 ## Command: check-merged
 
-Check for merged PRs and update Notion status to Done. This handles the common case where you close the agent before PR merge.
+Check for merged PRs and update to Done. This handles the common case where you close the agent before PR merge.
 
-1. **Find runs in review state:**
+1. **Find tickets in review state:**
 
-   ```bash
-   find "$RUNS_DIR" -name "status.json" -exec jq -c \
-     'select(.status | test("pr-created|in-review|ci-passed")) |
-      {id: .ticketId, prNumber: .prNumber}' {} \; 2>/dev/null
+   ```typescript
+   const { tickets } = await client.listTickets({ state: 'PR_CREATED' });
    ```
 
 2. **Check each PR's merge status:**
@@ -267,20 +178,16 @@ Check for merged PRs and update Notion status to Done. This handles the common c
    gh pr view $PR_NUMBER --json state,mergedAt
    ```
 
-3. **For merged PRs, update Notion:**
-   - Status: In Review → Done
-   - Log write to status.json
+3. **For merged PRs, transition to DONE:**
 
-4. **Update local status:**
-
-   ```bash
-   jq '.status = "done" | .completedAt = now' status.json
+   ```typescript
+   await client.transitionState(ticketId, 'DONE', 'PR merged');
    ```
 
-5. **Report:**
+4. **Report:**
    ```
    Checked {X} open PRs:
-   - ABC-123: PR #456 merged ✅ → Notion updated to Done
+   - ABC-123: PR #456 merged ✅ → Transitioned to DONE
    - DEF-456: PR #789 still open
    ```
 
@@ -296,46 +203,27 @@ When running `status` command, automatically check for merged PRs:
 ⚡ Quick check: Found 1 merged PR not yet marked Done
 → ABC-123: PR #456 merged 2 days ago
 
-Update Notion now? (Y/n)
+Update now? (Y/n)
 ```
 
-## Notion Properties
+## API Client Reference
 
-Update these properties in "Comfy Tasks" database:
+### Available Methods
 
-- **Status**: Select property (Not Started, In Progress, In Review, Done)
-- **GitHub PR**: URL property
-- **Assignee**: Person property
-
-## API Mode
-
-When `PIPELINE_API_URL` is set, query tickets via the distributed API instead of scanning local `runs/*/status.json` files.
-
-### Environment Variables
-
-```bash
-export PIPELINE_API_URL="http://localhost:3000"
-export AGENT_ID="pipeline-tracker"  # identifies this agent in logs
-```
-
-### Setup
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'unknown-agent',
-});
-```
+| Method | Description |
+|--------|-------------|
+| `listTickets({ state, agent_id, limit, offset })` | List tickets with optional filters |
+| `getTicket(id)` | Retrieve a ticket by ID |
+| `transitionState(id, state, reason)` | Move ticket to a new state |
+| `queueSync(id, action, payload)` | Queue a sync action (e.g., Notion status update) |
 
 ### Listing Tickets
 
 ```typescript
-// List all tickets (replaces scanning runs/*/status.json)
+// List all tickets
 const { tickets, total } = await client.listTickets({});
 
-// Filter by state (single state per call)
+// Filter by state
 const prCreated = await client.listTickets({ state: 'PR_CREATED' });
 const research = await client.listTickets({ state: 'RESEARCH' });
 
@@ -344,9 +232,6 @@ const myTickets = await client.listTickets({ agent_id: 'my-agent' });
 
 // Pagination
 const page2 = await client.listTickets({ limit: 10, offset: 10 });
-
-// Get a specific ticket by ID
-const ticket = await client.getTicket('abc12345');
 ```
 
 The `listTickets()` method returns:
@@ -359,34 +244,11 @@ The `listTickets()` method returns:
 }
 ```
 
-### Updating Ticket State
-
-```typescript
-// Transition a ticket to a new state
-await client.transitionState('abc12345', 'DONE', 'PR merged');
-await client.transitionState('abc12345', 'BLOCKED', 'Waiting for design review');
-```
-
-### Syncing to Notion
-
-Notion updates are handled via the sync queue, not direct API calls. This allows the server to batch and retry syncs:
-
-```typescript
-// Queue a Notion status update
-await client.queueSync('abc12345', 'update_notion', { status: 'Done' });
-
-// Queue a PR URL update
-await client.queueSync('abc12345', 'update_notion', { 
-  status: 'In Review',
-  prUrl: 'https://github.com/org/repo/pull/123'
-});
-```
-
-This eliminates the need for each agent to have Notion credentials—the server handles all Notion writes.
-
 ### Error Handling
 
 ```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
 try {
   const ticket = await client.getTicket('invalid-id');
 } catch (error) {

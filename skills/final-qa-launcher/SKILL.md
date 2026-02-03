@@ -7,15 +7,37 @@ description: Start dev server, generate QA checklist, guide manual verification.
 
 Starts the dev server in tmux, generates a QA checklist from ticket and plan, and guides human through final manual verification.
 
+## Configuration
+
+```bash
+# Required environment variables
+PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
+AGENT_ID=final-qa-agent                  # Agent identifier
+```
+
 ## Prerequisites
 
 - Code review complete
 - All review items addressed
 - Ready for final human verification
+- Pipeline API running and accessible
 
 ## Workflow
 
-### 1. Determine Server Type
+### 1. Get Ticket Context
+
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL!,
+  agentId: process.env.AGENT_ID!,
+});
+
+const ticket = await client.getTicket(ticketId);
+```
+
+### 2. Determine Server Type
 
 Ask the user:
 
@@ -29,7 +51,7 @@ C) pnpm dev:electron - Electron features
 (or specify custom command)
 ```
 
-### 2. Start Dev Server
+### 3. Start Dev Server
 
 Use tmux to start the server in the background:
 
@@ -44,7 +66,7 @@ tmux send-keys -t "dev-server" "cd {frontend-dir} && pnpm dev:cloud" C-m
 
 Replace `{frontend-dir}` with the actual ComfyUI_frontend path.
 
-### 3. Wait for Server Ready
+### 4. Wait for Server Ready
 
 Poll until the server is ready (look for localhost URL):
 
@@ -58,7 +80,7 @@ for i in {1..30}; do
 done
 ```
 
-### 4. Print Server Info
+### 5. Print Server Info
 
 Once ready, output:
 
@@ -71,23 +93,23 @@ To view logs: tmux capture-pane -p -t "dev-server"
 To stop: tmux kill-window -t "dev-server"
 ```
 
-### 5. Generate QA Checklist
+### 6. Generate QA Checklist
 
-Load ticket.json and plan.md from the run directory. Create a checklist:
+Use ticket data from the API and local `plan.md`. Create a checklist:
 
 ```markdown
 # QA Checklist: {Ticket Title}
 
 ## Acceptance Criteria
 
-(from ticket.json)
+(from ticket via API)
 
 - [ ] {Criterion 1}
 - [ ] {Criterion 2}
 
 ## Implementation Verification
 
-(from plan.md)
+(from local plan.md)
 
 - [ ] {Feature 1} works as expected
 - [ ] {Feature 2} works as expected
@@ -116,9 +138,9 @@ Load ticket.json and plan.md from the run directory. Create a checklist:
 - [ ] No breaks in related features
 ```
 
-### 6. Save & Present Checklist
+### 7. Save & Present Checklist
 
-Save to `{run-dir}/qa-checklist.md` and print to user:
+Save to local `qa-checklist.md` and print to user:
 
 ```
 Please verify each item manually in the browser.
@@ -129,11 +151,10 @@ When complete:
 - "stop" - Stop for now, will continue later
 ```
 
-### 7. Handle User Response
+### 8. Handle User Response
 
 **If "approved":**
 
-- Update `status.json`: set status to "pr-ready"
 - Prompt: "Ready to create PR. Continue?"
 
 **If "issue: {description}":**
@@ -141,14 +162,14 @@ When complete:
 - Log the issue
 - Ask: "Fix now or note for later?"
 - If fix now: return to implementation mode
-- If note: add to known issues list in status.json
+- If note: add to known issues list
 
 **If "stop":**
 
-- Save current state
+- Save current state locally
 - Output: "State saved. Resume with 'final-qa-launcher' skill."
 
-### 8. Cleanup
+### 9. Cleanup
 
 Ask:
 
@@ -162,12 +183,12 @@ If no, run:
 tmux kill-window -t "dev-server"
 ```
 
-## File Locations
+## Local Working Artifacts
 
-- Ticket: `{run-dir}/ticket.json`
-- Plan: `{run-dir}/plan.md`
-- QA Checklist: `{run-dir}/qa-checklist.md`
-- Status: `{run-dir}/status.json`
+| Artifact | Location | Notes |
+|----------|----------|-------|
+| Plan | `plan.md` | Implementation plan, stays local |
+| QA Checklist | `qa-checklist.md` | Generated checklist, stays local |
 
 ## Notes
 
@@ -175,45 +196,5 @@ tmux kill-window -t "dev-server"
 - Vite prints the URL when ready
 - Keep checklist focused—don't overwhelm with items
 - Standard checks apply to all tickets
-- Acceptance criteria come directly from ticket.json
+- Acceptance criteria come from ticket via API
 - Server persists across the QA session until explicitly stopped
-
-## API Mode
-
-When running in distributed mode, use the Pipeline API instead of local files for ticket data.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
-AGENT_ID=final-qa-agent                  # Identifies this agent in logs
-```
-
-### Using PipelineClient
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'unknown-agent',
-});
-
-// Get ticket data for QA checklist generation
-const ticket = await client.getTicket(ticketId);
-```
-
-### What Changes in API Mode
-
-| Data | Source | Notes |
-|------|--------|-------|
-| Ticket context | `client.getTicket()` | Replaces local `ticket.json` |
-| Plan | Local `plan.md` | Working artifact, stays local |
-| QA Checklist | Local `qa-checklist.md` | Generated artifact, stays local |
-| Status | Local `status.json` | No state transition needed here |
-
-### Backward Compatibility
-
-- If `PIPELINE_API_URL` is not set, fall back to reading `{run-dir}/ticket.json`
-- Plan and QA checklist always remain local working artifacts
-- PR creation (next step) handles the state transition to complete the pipeline

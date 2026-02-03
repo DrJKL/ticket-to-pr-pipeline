@@ -95,9 +95,9 @@ A skill is considered fully migrated when:
 - [ ] Uses `queueSync()` instead of direct Notion MCP writes
 - [ ] Has unit tests with mocked client
 
-## Next Steps
+## Architecture
 
-1. **Skills now support dual mode** - local file I/O (default) or API mode (when PIPELINE_API_URL is set)
-2. **Working artifacts stay local** - plan.md, research-report.md, review-comments.md
-3. **State management via API** - ticket creation, state transitions, PR recording
-4. **Notion sync via queue** - skills call queueSync(), sync-worker handles actual updates
+- **All state via API** - Skills use `@pipeline/client` for ticket data and state transitions
+- **Working artifacts local** - plan.md, research-report.md, review-comments.md saved to `$PIPELINE_DIR/runs/`
+- **Notion sync via queue** - Skills call `queueSync()`, sync-worker handles actual Notion updates
+- **Required env vars** - `PIPELINE_API_URL` and `AGENT_ID` must be set

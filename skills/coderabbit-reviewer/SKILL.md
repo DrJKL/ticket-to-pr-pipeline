@@ -116,17 +116,6 @@ git push
 gh pr comment $PR_NUMBER --body "@coderabbitai review"
 ```
 
-### 8. Update Status
-
-```bash
-jq '.coderabbitReview = {
-  "reviewedAt": now,
-  "critical": N,
-  "suggestions": N,
-  "fixed": N
-}' "$RUN_DIR/status.json" > tmp && mv tmp "$RUN_DIR/status.json"
-```
-
 ## CodeRabbit Commands
 
 Trigger via PR comments:
@@ -149,28 +138,28 @@ Recommended flow:
 3. Human review with CodeRabbit context
 4. Merge
 
-## API Mode
+## Configuration
 
-API integration is **optional** for this skill—review details are working artifacts that don't require state changes.
-
-### Environment Variables
+Required environment variables:
 
 ```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="coderabbit-reviewer"            # Agent identifier
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="coderabbit-reviewer"            # Agent identifier (required)
 ```
 
-### Usage
+## API Integration
+
+Fetch ticket context via the Pipeline API:
 
 ```typescript
 import { PipelineClient } from '@pipeline/client';
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'coderabbit-reviewer',
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
 });
 
-// Optionally fetch ticket context
+// Fetch ticket context
 const ticket = await client.getTicket(ticketId);
 // Use ticket.prNumber if available
 ```
@@ -179,5 +168,4 @@ const ticket = await client.getTicket(ticketId);
 
 - CodeRabbit review parsing and categorization
 - Fix dispatching and application
-- `status.json` coderabbitReview field updates
 - PR comment interactions via `gh` CLI

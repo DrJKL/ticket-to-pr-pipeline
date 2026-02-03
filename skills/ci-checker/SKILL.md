@@ -10,9 +10,9 @@ Checks GitHub CI status for PRs and guides fixing any failures.
 ## Configuration
 
 ```bash
-# Uses PIPELINE_DIR env var with fallback
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
+# Required environment variables
+PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
+AGENT_ID=ci-checker                      # Agent identifier
 ```
 
 ## Prerequisites
@@ -20,18 +20,26 @@ RUNS_DIR="$PIPELINE_DIR/runs"
 - PR must exist
 - Must be in a git repository with GitHub remote
 - `gh` CLI authenticated
+- Pipeline API running and accessible
 
 ## Workflow
 
-### 1. Get PR Info
+### 1. Get Ticket and PR Info
 
-Check for `status.json` in current directory:
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-```bash
-cat status.json 2>/dev/null | jq -r '.prNumber // empty'
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL!,
+  agentId: process.env.AGENT_ID!,
+});
+
+const ticket = await client.getTicket(ticketId);
+const prNumber = ticket.prNumber;
+const prUrl = ticket.prUrl;
 ```
 
-If not found, ask: "PR number? (or paste URL)"
+If no PR number on ticket, ask: "PR number? (or paste URL)"
 
 ### 2. Check CI Status
 
@@ -151,35 +159,23 @@ Present relevant sections.
 PR is ready for review.
 
 Options:
-A) Update Notion status to "Done"
+A) Transition ticket to Done via API
 B) Request specific reviewers
 C) Done for now
 ```
 
-**If updating Notion (Option A):**
+**If transitioning to Done (Option A):**
 
-⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules.
-
-- Validate transition In Review → Done is valid
-- Log to `status.json`:
-
-```json
-{
-  "field": "Status",
-  "value": "Done",
-  "previousValue": "In Review",
-  "at": "...",
-  "skill": "ci-checker",
-  "success": true
-}
+```typescript
+await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
 ```
 
-### 8. Update State
+### 8. Update State via API
 
-Update `status.json` if it exists:
+After CI passes and PR is merged, transition state:
 
-```bash
-jq '.ciStatus = "passing"' status.json > tmp.json && mv tmp.json status.json
+```typescript
+await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
 ```
 
 ## Common Issues & Solutions
@@ -237,51 +233,4 @@ gh run rerun {run-id}
 - If same test fails twice, it's a real issue
 - Some checks are required for merge, some optional
 - Never force merge with failing required checks
-
-## API Mode
-
-For distributed pipelines, use the Pipeline API instead of reading local `status.json` files.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="${PIPELINE_API_URL:-http://localhost:3000}"
-AGENT_ID="${AGENT_ID:-ci-checker}"
-```
-
-### Getting Ticket/PR Info via API
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'ci-checker',
-});
-
-// Get ticket data including PR number/URL
-const ticket = await client.getTicket(ticketId);
-const prNumber = ticket.prNumber;
-const prUrl = ticket.prUrl;
-```
-
-### Transitioning State via API
-
-After CI passes and PR is merged, transition to Done:
-
-```typescript
-await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
-```
-
-### CI Checking
-
-CI status is still checked via `gh` CLI commands—the API is only used for:
-
-1. Retrieving ticket/PR metadata
-2. Updating pipeline state after verification
-
-### Backward Compatibility
-
-- If `PIPELINE_API_URL` is not set, fall back to reading local `status.json`
-- Both modes use the same `gh pr checks` commands for actual CI verification
-- State updates write to both API (if available) and local `status.json`
+- CI status is checked via `gh` CLI—the API is used for ticket metadata and state transitions

@@ -1,6 +1,6 @@
 ---
 name: research-orchestrator
-description: Orchestrates parallel research subagents to gather context for a ticket. Use after ticket-intake completes and ticket.json exists.
+description: Orchestrates parallel research subagents to gather context for a ticket. Use after ticket-intake completes.
 ---
 
 # Research Orchestrator
@@ -12,34 +12,49 @@ Dispatches parallel research subagents to gather comprehensive context for imple
 ## Configuration
 
 ```bash
-# Uses PIPELINE_DIR env var with fallback
+# Required - API endpoint for distributed pipeline
+PIPELINE_API_URL="http://localhost:3000"
+AGENT_ID="research-orchestrator"
+
+# Local directory for working artifacts
 PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
 ```
 
 ## Prerequisites
 
-- `ticket-intake` completed - `$RUNS_DIR/{ticket-id}/ticket.json` exists
+- `ticket-intake` completed - ticket exists in API
 - `gh` CLI authenticated for GitHub research
 - Notion MCP connected (for Notion-sourced tickets)
+- `PIPELINE_API_URL` and `AGENT_ID` environment variables set
 
 ## Quick Start
 
-1. Load ticket data from run directory
-2. **Detect source type** from `ticket.json`
-3. **Load source-specific strategy** for conditional dispatch
-4. Dispatch universal + source-specific subagents in parallel
-5. Compile results into research report
-6. Update status and prompt for human review
+1. Get ticket data via API
+2. Transition to RESEARCH state
+3. **Detect source type** from ticket data
+4. **Load source-specific strategy** for conditional dispatch
+5. Dispatch universal + source-specific subagents in parallel
+6. Compile results into research report (saved locally)
+7. Transition state and prompt for human review
 
 ## Workflow
 
 ### Step 1: Load Ticket Data
 
-Read `ticket.json` from the current run directory:
+Get ticket data via the Pipeline API:
 
-```
-$RUNS_DIR/{ticket-id}/ticket.json
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID ?? 'research-orchestrator',
+});
+
+const ticket = await client.getTicket(ticketId);
+
+// Or find by Notion page ID
+const ticket = await client.findByNotionId(notionPageId);
 ```
 
 Extract core fields:
@@ -151,7 +166,7 @@ AFFECTED FILES: {affected_files}
 
 YOUR TASK: {content from prompt template or inline task description}
 
-REPOSITORY: {target repository path from ticket.json or current working directory}
+REPOSITORY: {target repository path from ticket data or current working directory}
 
 OUTPUT FORMAT: {format section from prompt template}
 
@@ -162,7 +177,7 @@ When complete, return your findings in the specified format. Be thorough but con
 
 Wait for all subagents to complete. If a subagent fails, note the failure but continue with others.
 
-Create `research-report.md` in the run directory:
+Create `research-report.md` as a local working artifact:
 
 ```markdown
 # Research Report: {Ticket Title}
@@ -226,16 +241,12 @@ Based on this research, recommended approach for planning phase:
 3. {recommendation 3}
 ```
 
-### Step 7: Update Status
+### Step 7: Transition State
 
-Update `status.json` in run directory:
+Transition the ticket to PLANNING state via the API:
 
-```json
-{
-  "status": "planning",
-  "lastUpdated": "{timestamp}",
-  "researchCompletedAt": "{timestamp}"
-}
+```typescript
+await client.transitionState(ticketId, 'PLANNING', 'Research complete, ready for planning');
 ```
 
 ### Step 8: Output Summary
@@ -277,13 +288,12 @@ When ready, load the `plan-generator` skill to begin planning.
 
 ## Error Handling
 
-### Missing Source Field
+### Missing Configuration
 
 ```
-❌ ticket.json missing 'source' field.
+❌ Missing required environment variables.
 
-This may be a legacy ticket.json format. Please re-run ticket-intake
-with the latest skill version.
+PIPELINE_API_URL and AGENT_ID must be set.
 ```
 
 ### Unknown Source Type
@@ -292,70 +302,9 @@ with the latest skill version.
 ❌ Unknown source type: "{source}"
 
 Supported sources: notion, github
-
-Check ticket.json for correct source field.
 ```
 
-### Subagent Failure
-
-```
-⚠️ {subagent-name} research failed:
-{error message}
-
-Continuing with remaining research...
-```
-
-Note failure in research report but don't block other subagents.
-
-### Missing ticket.json
-
-```
-❌ ticket.json not found in run directory.
-
-Expected location: $RUNS_DIR/{ticket-id}/ticket.json
-
-Please run ticket-intake first.
-```
-
-## API Mode
-
-When `PIPELINE_API_URL` is set, the orchestrator operates in distributed API mode instead of reading local files.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="http://localhost:3000"  # API endpoint (presence enables API mode)
-AGENT_ID="research-orchestrator"          # Identifies this agent in API calls
-```
-
-### Getting Ticket Data
-
-Instead of reading `ticket.json` from disk, use `PipelineClient`:
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'research-orchestrator',
-});
-
-// Get ticket by ID
-const ticket = await client.getTicket(ticketId);
-
-// Or find by Notion page ID
-const ticket = await client.findByNotionId(notionPageId);
-```
-
-### State Transitions
-
-Transition the ticket to RESEARCH state when starting:
-
-```typescript
-await client.transitionState(ticketId, 'RESEARCH', 'Starting research orchestration');
-```
-
-### Error Handling
+### API Errors
 
 ```typescript
 import { PipelineAPIError } from '@pipeline/client';
@@ -371,25 +320,28 @@ try {
 }
 ```
 
-### Working Artifacts
+### Subagent Failure
 
-The research report (`research-report.md`) is still saved locally as a working artifact. Only ticket data and state transitions use the API.
+```
+⚠️ {subagent-name} research failed:
+{error message}
 
-### Mode Detection
-
-The orchestrator automatically detects which mode to use:
-
-```typescript
-const useApiMode = !!process.env.PIPELINE_API_URL;
-
-if (useApiMode) {
-  // Use PipelineClient for ticket data
-} else {
-  // Read from local $RUNS_DIR/{ticket-id}/ticket.json
-}
+Continuing with remaining research...
 ```
 
-This maintains backward compatibility with local-only workflows.
+Note failure in research report but don't block other subagents.
+
+### Ticket Not Found
+
+```
+❌ Ticket not found in API.
+
+Ensure ticket-intake has been run for this ticket.
+```
+
+## Working Artifacts
+
+The research report (`research-report.md`) is saved locally as a working artifact. Only ticket data and state transitions use the API.
 
 ## Notes
 

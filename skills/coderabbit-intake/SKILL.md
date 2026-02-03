@@ -321,32 +321,25 @@ cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
 Run: gh auth login
 ```
 
-## API Mode
+## Configuration
 
-When running as part of the full distributed pipeline, this skill can create tickets via the Pipeline API instead of operating as a terminal branch.
-
-### When to Use API Mode
-
-- **Full Pipeline Flow**: User wants centralized tracking, state transitions, and coordination with other pipeline stages
-- **Terminal Branch** (default): Quick fix without API overhead — implement, quality-check, PR
-
-### Environment Variables
+Required environment variables:
 
 ```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="coderabbit-intake"              # Identifies this agent in API calls
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="coderabbit-intake"              # Identifies this agent in API calls (required)
 ```
 
-### Creating Tickets via API
+## API Integration
 
-When API mode is enabled, create a ticket after claiming the GitHub issue:
+After claiming a GitHub issue, create a ticket via the Pipeline API:
 
 ```typescript
 import { PipelineClient } from '@pipeline/client';
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'coderabbit-intake',
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
 });
 
 // Create ticket for GitHub-sourced issue
@@ -371,11 +364,9 @@ await client.transitionState(ticket.id, 'IMPLEMENTATION', 'coderabbit-issue-clai
 - `notion_page_id` is optional/empty for GitHub-sourced issues
 - The `source: 'github'` field distinguishes from Notion-originated tickets
 - Store relevant GitHub metadata for downstream pipeline stages
-- **Backward compatible**: Without `PIPELINE_API_URL`, skill operates as terminal branch
 
 ## Notes
 
-- This is a **terminal branch** — no runs/ directory or persistent state
 - Can be invoked from **any directory** — worktree ensures you end up in the right repo
 - Uses `git-worktree-utils` to create isolated worktrees per issue
 - Worktree path: `~/worktrees/<repo-name>/issue-<number>-<slug>`

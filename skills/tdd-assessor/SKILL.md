@@ -9,22 +9,37 @@ Evaluates Test-Driven Development fit for an implementation plan and sets up the
 
 ## Configuration
 
+Required environment variables:
+
 ```bash
-# Uses PIPELINE_DIR env var with fallback
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="tdd-assessor"                   # Agent identifier (required)
 ```
 
 ## Prerequisites
 
-- `plan.md` exists in `$RUNS_DIR/{ticket-id}/`
-- Plan approved and PR strategy decided
+- Ticket exists in pipeline with approved plan
+- PR strategy decided
 
 ## Workflow
 
 ### 1. Load Context
 
-Read `plan.md` from the current ticket's run directory and identify:
+Fetch ticket context via the Pipeline API:
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
+});
+
+const ticket = await client.getTicket(ticketId);
+// Use ticket.plan, ticket.acceptanceCriteria for TDD evaluation
+```
+
+From the ticket, identify:
 
 - What's being built
 - Complexity level
@@ -141,14 +156,7 @@ C) Hybrid - TDD for core logic, tests after for UI
 Your choice:
 ```
 
-### 6. Update Plan
-
-After user decision:
-
-- Append TDD section to `plan.md`
-- Update `status.json` with `tdd_approach` field
-
-### 7. Output
+### 6. Output
 
 - Confirm chosen approach
 - If TDD: Print the first test to write with full code skeleton
@@ -193,35 +201,8 @@ For these cases, recommend writing tests after:
 
 For bug fixes, always recommend writing a test that reproduces the bug first (this is TDD).
 
-## API Mode
-
-API integration is **optional** for this skill—TDD approach is implementation guidance, not a state transition.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="tdd-assessor"                   # Agent identifier
-```
-
-### Usage
-
-```typescript
-import { PipelineClient } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'tdd-assessor',
-});
-
-// Optionally fetch ticket context
-const ticket = await client.getTicket(ticketId);
-// Use ticket.plan, ticket.acceptanceCriteria for TDD evaluation
-```
-
-### What Stays Local
+## What Stays Local
 
 - TDD score calculation and recommendation
 - Testing strategy and test case generation
-- `plan.md` TDD section updates
-- `status.json` tdd_approach field
+- Test file creation and execution

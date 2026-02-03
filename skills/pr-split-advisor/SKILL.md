@@ -9,10 +9,11 @@ Analyzes an approved implementation plan and recommends whether to keep work as 
 
 ## Configuration
 
+Required environment variables:
+
 ```bash
-# Uses PIPELINE_DIR env var with fallback
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="pr-split-advisor"               # Agent identifier (required)
 ```
 
 ## When to Use
@@ -26,17 +27,26 @@ RUNS_DIR="$PIPELINE_DIR/runs"
 
 ### 1. Load and Parse the Plan
 
-Read `plan.md` from the run directory and extract:
+Fetch ticket context via the Pipeline API and extract plan details:
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
+});
+
+const ticket = await client.getTicket(ticketId);
+// Use ticket.plan for split analysis
+```
+
+From the plan, extract:
 
 - Files to modify (with estimated LoC changes)
 - Files to create (with estimated LoC)
 - Layers touched (components, stores, utils, types, tests)
 - Dependencies between changes
-
-```bash
-# Find the plan
-cat "$RUNS_DIR/{ticket-id}/plan.md"
-```
 
 ### 2. Analyze Scope
 
@@ -169,39 +179,7 @@ gt create -m "feat: {PR 2 title}"
 gt submit
 ```
 
-### 7. Update Plan
-
-Add strategy section to `plan.md`:
-
-```markdown
-## PR Strategy
-
-**Approach:** {Single PR / Vertical Slices / Stacked PRs}
-
-### PRs
-
-1. **{PR 1 title}** - {files list}
-2. **{PR 2 title}** - {files list}
-
-### Setup
-
-{Commands used}
-```
-
-Update `status.json`:
-
-```json
-{
-  "stage": "pr-strategy",
-  "strategy": "vertical-slices",
-  "prs": [
-    { "id": 1, "title": "...", "branch": "pr1-..." },
-    { "id": 2, "title": "...", "branch": "pr2-..." }
-  ]
-}
-```
-
-### 8. Output Next Steps
+### 7. Output Next Steps
 
 ```markdown
 ## Setup Complete
@@ -287,35 +265,7 @@ C) Switch to vertical slices (restructure to remove dependencies)
 - Consider reviewer context—don't split so much that reviews lose coherence
 - Label stacked PRs: "[1/3] Schema changes", "[2/3] API layer"
 
-## API Mode
-
-API integration is **optional** for this skill—split strategy is advisory and doesn't change pipeline state.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="pr-split-advisor"               # Agent identifier
-```
-
-### Usage
-
-```typescript
-import { PipelineClient } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'pr-split-advisor',
-});
-
-// Optionally fetch ticket context
-const ticket = await client.getTicket(ticketId);
-// Use ticket.plan, ticket.metadata for split analysis
-```
-
-### What Stays Local
+## What Stays Local
 
 - Split analysis and recommendations
-- `plan.md` PR strategy updates
-- `status.json` strategy field updates
 - Branch/worktree setup commands

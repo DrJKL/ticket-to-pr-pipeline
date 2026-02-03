@@ -123,7 +123,6 @@ Wait for all subagents, then compile report:
 
 **All gates pass:**
 
-- Update `status.json`: set status to "review"
 - Prompt to continue to code review phase
 
 **Any gates fail:**
@@ -193,35 +192,35 @@ After fixes:
 4. **Show before applying**: For complex fixes (type errors), show fix before applying
 5. **Track passed gates**: Don't re-run gates that already passed
 
-## API Mode
+## Configuration
 
-API integration is **optional** for this skill—quality gates typically run during IMPLEMENTATION state.
-
-### Environment Variables
+Required environment variables:
 
 ```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="quality-gates-runner"           # Agent identifier
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="quality-gates-runner"           # Agent identifier (required)
 ```
 
-### Usage
+## API Integration
+
+Fetch ticket context via the Pipeline API:
 
 ```typescript
 import { PipelineClient } from '@pipeline/client';
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'quality-gates-runner',
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
 });
 
-// Optionally fetch ticket context
+// Fetch ticket context
 const ticket = await client.getTicket(ticketId);
 
-// Could transition to mark gates passed (optional)
-// await client.transitionState(ticketId, 'REVIEW', 'All quality gates passed');
+// Transition when gates pass
+await client.transitionState(ticketId, 'REVIEW', 'All quality gates passed');
 ```
 
-### What Stays Local
+## What Stays Local
 
 - Subagent dispatch and coordination
 - Lint/format/typecheck/test execution

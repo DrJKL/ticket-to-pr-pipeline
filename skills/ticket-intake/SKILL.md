@@ -5,7 +5,7 @@ description: 'Parse ticket URL (Notion or GitHub), extract all data, initialize 
 
 # Ticket Intake
 
-Parses a ticket URL from supported sources (Notion or GitHub), extracts all relevant information, and initializes a pipeline run directory for tracking work.
+Parses a ticket URL from supported sources (Notion or GitHub), extracts all relevant information, and creates a ticket in the pipeline API.
 
 ## Supported Sources
 
@@ -22,21 +22,24 @@ When given a ticket URL:
 2. **Load provider-specific logic** from `providers/` directory
 3. Fetch ticket content via appropriate API
 4. Extract and normalize properties to common schema
-5. Create pipeline run directory with artifacts
-6. Update source (Notion status / GitHub comment)
+5. Create ticket in pipeline API
+6. Queue source update (Notion status / GitHub comment) via sync queue
 7. Output summary and next steps
 
 ## Configuration
 
-The pipeline uses the `PIPELINE_DIR` environment variable to locate the runs directory:
+**Required environment variables:**
 
 ```bash
-# Default if not set
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
+export PIPELINE_API_URL="http://localhost:3000"  # Pipeline API server
+export AGENT_ID="agent-001"                      # Identifies this agent instance
 ```
 
-Set this in your shell config (e.g., `.bashrc` or `.zshrc`) to customize the location.
+**Optional (for local working artifacts):**
+
+```bash
+PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
+```
 
 ## Workflow
 
@@ -70,7 +73,7 @@ Follow the provider's instructions for:
 
 ### Step 3: Normalize to Common Schema
 
-All providers must output normalized `ticket.json` following `schema.md`:
+All providers must extract normalized ticket data following `schema.md`:
 
 ```json
 {
@@ -85,64 +88,52 @@ All providers must output normalized `ticket.json` following `schema.md`:
   "area": "UI",
   "labels": ["bug", "frontend"],
   "acceptanceCriteria": ["Criterion 1", "Criterion 2"],
-  "fetchedAt": "2024-01-15T10:30:00Z",
-  
-  // Plus source-specific fields from provider
+  "fetchedAt": "2024-01-15T10:30:00Z"
 }
 ```
 
-### Step 4: Create Pipeline Run Directory
+### Step 4: Create Ticket via API
 
-Create directory structure at:
+```typescript
+import { PipelineClient } from '@pipeline/client';
 
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL!,
+  agentId: process.env.AGENT_ID!,
+});
+
+// Create a new ticket
+const ticket = await client.createTicket({
+  notion_page_id: 'abc12345-...',  // Full Notion page UUID (for Notion tickets)
+  title: 'Ticket title',
+  source: 'notion',  // or 'github'
+  metadata: {
+    description: 'Full description',
+    priority: 'High',
+    labels: ['bug', 'frontend'],
+    acceptanceCriteria: ['Criterion 1', 'Criterion 2'],
+  },
+});
+
+// Transition to research phase
+await client.transitionState(ticket.id, 'RESEARCH', 'Intake complete, starting research');
+
+// Queue a source update via the sync queue
+await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress' });
 ```
-$PIPELINE_DIR/runs/{ticket-id}/
-├── status.json          # Current pipeline status
-├── ticket.json          # Extracted ticket data (normalized)
-├── research-report.md   # (created later)
-├── plan.md              # (created later)
-├── tasks.md             # (created later)
-└── review-comments.md   # (created later)
-```
 
-**Generate ticket-id**:
-- Notion: First 8 characters of page ID (e.g., `abc12345`)
-- GitHub: `gh-{owner}-{repo}-{issue}` sanitized (e.g., `gh-comfy-frontend-123`)
+**Local working artifacts** can still be saved to `$PIPELINE_DIR/runs/{ticket-id}/` for files like `research-report.md`, `plan.md`, etc.
 
-**Initialize status.json**:
-
-```json
-{
-  "ticketId": "abc12345",
-  "ticketUrl": "https://...",
-  "source": "notion | github",
-  "status": "research",
-  "startedAt": "2024-01-15T10:30:00Z",
-  "lastUpdated": "2024-01-15T10:30:00Z"
-}
-```
-
-### Step 5: Update Source
-
-Follow provider-specific update instructions:
-
-- **Notion**: Update Status to "In Progress", assign to pipeline owner (REQUIRED)
-- **GitHub**: Add comment indicating pipeline started, optionally self-assign
-
-Log all writes to `status.json` under `notionWrites` or `githubWrites`.
-
-### Step 6: Verify Completion
+### Step 5: Verify Completion
 
 **Before outputting summary, confirm:**
 
 - [ ] Source type detected correctly
-- [ ] Run directory created at `runs/{ticket-id}/`
-- [ ] `ticket.json` saved with normalized data + source-specific fields
-- [ ] `status.json` initialized with correct `source` field
-- [ ] Source updated (Notion status / GitHub comment)
-- [ ] Write logs recorded in status.json
+- [ ] Ticket created in pipeline API
+- [ ] State transitioned to RESEARCH
+- [ ] Source update queued (Notion status / GitHub comment)
 
-### Step 7: Output Summary
+### Step 6: Output Summary
 
 Print a clear summary:
 
@@ -152,7 +143,7 @@ Print a clear summary:
 **Source:** Notion | GitHub
 **Title:** [Ticket title]
 **ID:** abc12345
-**Status:** In Progress (updated)
+**Status:** In Progress (queued)
 **Priority:** High
 **Area:** UI
 
@@ -170,10 +161,10 @@ Print a clear summary:
 - **Ticket:** [Original URL]
 - **Slack:** [Slack link] ← (Notion only) Copy thread content manually if needed
 
-### Pipeline Run
+### Pipeline
 
-- **Directory:** $PIPELINE_DIR/runs/abc12345/
-- **Status:** Research phase initialized
+- **API Ticket ID:** abc12345
+- **State:** RESEARCH
 
 ---
 
@@ -215,50 +206,11 @@ Proceeding with available data...
 ## Notes
 
 - This skill focuses ONLY on intake - it does not do research
-- Always create the run directory even if some data is missing
-- Pipeline status tracks progress through phases: research → planning → implementation → review → qa → done
-- The `runs/` directory is gitignored - artifacts stay local
-- The `source` field in ticket.json determines which research strategies to use
+- Pipeline state is tracked via the API, not local files
+- Working artifacts (research-report.md, plan.md) can be saved locally to `$PIPELINE_DIR/runs/{ticket-id}/`
+- The `source` field in the ticket determines which research strategies to use
 
-## API Mode
-
-When `PIPELINE_API_URL` is set, the pipeline uses a distributed API instead of local file I/O.
-
-### Environment Variables
-
-```bash
-export PIPELINE_API_URL="http://localhost:3000"  # or remote server
-export AGENT_ID="agent-001"                      # identifies this agent instance
-```
-
-### Using the API Client
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'unknown-agent',
-});
-
-// Create a new ticket
-const ticket = await client.createTicket({
-  notion_page_id: 'abc12345-...',  // Full Notion page UUID
-  title: 'Ticket title',
-  source: 'notion',
-  metadata: {
-    description: 'Full description',
-    priority: 'High',
-    labels: ['bug', 'frontend'],
-  },
-});
-
-// Transition to research phase
-await client.transitionState(ticket.id, 'RESEARCH', 'Intake complete, starting research');
-
-// Queue a Notion status update via the sync queue
-await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress' });
-```
+## API Client Reference
 
 ### Available Methods
 
@@ -275,6 +227,8 @@ await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress
 ### Error Handling
 
 ```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+
 try {
   await client.createTicket({ ... });
 } catch (error) {
@@ -284,18 +238,3 @@ try {
   throw error;
 }
 ```
-
-### Backward Compatibility
-
-Local file mode (`runs/` directory) is still supported for offline use. The skill auto-detects mode:
-
-```typescript
-const isApiMode = !!process.env.PIPELINE_API_URL;
-if (isApiMode) {
-  // Use PipelineClient to create ticket via API
-} else {
-  // Use local file I/O (PIPELINE_DIR/runs/)
-}
-```
-
-When in local mode, the skill writes `ticket.json` and `status.json` directly to the `runs/{ticket-id}/` directory as described in Step 4.

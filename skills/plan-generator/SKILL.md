@@ -10,33 +10,46 @@ Generates a high-level implementation plan from ticket requirements and research
 ## Configuration
 
 ```bash
-# Uses PIPELINE_DIR env var with fallback
+# Required - API endpoint for distributed pipeline
+PIPELINE_API_URL="http://localhost:3000"
+AGENT_ID="plan-generator"
+
+# Local directory for working artifacts
 PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
 ```
 
 ## Prerequisites
 
-- `ticket.json` exists at `$RUNS_DIR/{ticket-id}/ticket.json`
-- `research-report.md` exists at `$RUNS_DIR/{ticket-id}/research-report.md`
+- Ticket exists in API (via `ticket-intake`)
+- `research-report.md` exists locally as working artifact
 - Human has reviewed and approved the research
+- `PIPELINE_API_URL` and `AGENT_ID` environment variables set
 
 ## Workflow
 
 ### 1. Load Context
 
-Read the inputs from the run directory:
+Get ticket data via the Pipeline API and read local research artifact:
 
-```bash
-# Find the run directory (passed as argument or use most recent)
-RUN_DIR="$RUNS_DIR/{ticket-id}"
+```typescript
+import { PipelineClient } from '@pipeline/client';
 
-# Read inputs
-cat "$RUN_DIR/ticket.json"
-cat "$RUN_DIR/research-report.md"
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID ?? 'plan-generator',
+});
+
+// Get ticket data from API
+const ticket = await client.getTicket(ticketId);
+
+// Transition to PLANNING state
+await client.transitionState(ticketId, 'PLANNING', 'Starting plan generation');
+
+// Read local research artifact
+// research-report.md in working directory
 ```
 
-Extract from ticket.json:
+Extract from ticket:
 
 - Title and description
 - Acceptance criteria
@@ -132,15 +145,11 @@ _Generated: {timestamp}_
 
 ### 3. Save Plan
 
-Save to the run directory:
+Save the plan as a local working artifact:
 
 ```bash
-# Save plan
-echo "$PLAN_CONTENT" > "$RUN_DIR/plan.md"
-
-# Update status.json
-jq '.status = "planning" | .planVersion = 1 | .lastUpdated = now' \
-  "$RUN_DIR/status.json" > tmp && mv tmp "$RUN_DIR/status.json"
+# Save plan locally
+echo "$PLAN_CONTENT" > "plan.md"
 ```
 
 ### 4. Present for Review
@@ -175,13 +184,12 @@ Your response:
 
 **If approved:**
 
-- Update status.json: `status → "tasking"`
+- Transition state via API
 - Prompt to continue to task generation
 
-```bash
-# On approval
-jq '.status = "tasking" | .planApproved = true | .planApprovedAt = now' \
-  "$RUN_DIR/status.json" > tmp && mv tmp "$RUN_DIR/status.json"
+```typescript
+// On approval
+await client.transitionState(ticketId, 'TASKING', 'Plan approved, ready for task generation');
 ```
 
 ## Decision Point Guidelines
@@ -234,54 +242,36 @@ When revising, append to the plan:
 
 ## Output Artifacts
 
-| File        | Location                       | Description                  |
-| ----------- | ------------------------------ | ---------------------------- |
-| plan.md     | `$RUNS_DIR/{ticket-id}/plan.md`     | The implementation plan      |
-| status.json | `$RUNS_DIR/{ticket-id}/status.json` | Updated with planning status |
+| File    | Location   | Description             |
+| ------- | ---------- | ----------------------- |
+| plan.md | `./plan.md` | The implementation plan |
+
+State transitions are recorded in the API.
 
 ## Next Step
 
 After plan approval, invoke `plan-to-tasks` to convert the plan into implementation tasks.
 
-## API Mode
-
-When running in distributed mode, use the Pipeline API instead of reading local files.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="${PIPELINE_API_URL:-http://localhost:3000}"
-AGENT_ID="${AGENT_ID:-plan-generator}"
-```
-
-### Using PipelineClient
+## Error Handling
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineAPIError } from '@pipeline/client';
 
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'plan-generator',
-});
-
-// Get ticket data (replaces reading ticket.json)
-const ticket = await client.getTicket(ticketId);
-
-// Transition to PLANNING state
-await client.transitionState(ticketId, 'PLANNING', 'Starting plan generation');
+try {
+  const ticket = await client.getTicket(ticketId);
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API Error ${error.status}: ${error.message}`);
+    // Handle specific status codes (404 = not found, 409 = invalid transition, etc.)
+  }
+  throw error;
+}
 ```
 
-### Workflow Changes in API Mode
+### Missing Configuration
 
-1. **Get ticket context** - Use `client.getTicket(id)` instead of reading `ticket.json`
-2. **Transition state** - Use `client.transitionState(id, 'PLANNING', reason)` instead of updating `status.json`
-3. **Local artifacts** - `plan.md` and `research-report.md` remain local working artifacts in `$RUN_DIR`
+```
+❌ Missing required environment variables.
 
-### Backward Compatibility
-
-The skill supports both modes:
-
-- **Local mode** (default): Reads `ticket.json` and updates `status.json` directly
-- **API mode**: Set `PIPELINE_API_URL` to enable; uses `PipelineClient` for ticket data and state transitions
-
-When `PIPELINE_API_URL` is set, prefer API calls. Fall back to local files if API is unavailable.
+PIPELINE_API_URL and AGENT_ID must be set.
+```

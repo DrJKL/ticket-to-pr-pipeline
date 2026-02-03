@@ -1,22 +1,13 @@
-# Skill Migration Guide: Local JSON to Cloud API
+# Skill API Reference
 
-This guide documents the migration of pipeline skills from local JSON file storage (`runs/{ticket-id}/*.json`) to using the `@pipeline/client` library and Cloud API.
+This guide documents how pipeline skills use the `@pipeline/client` library to interact with the Cloud API.
 
 ## Overview
 
-### Current State
-
-Skills currently store and retrieve pipeline state using local JSON files:
-
-- `$RUNS_DIR/{ticket-id}/status.json` - Pipeline status, phase, timestamps
-- `$RUNS_DIR/{ticket-id}/ticket.json` - Normalized ticket data from Notion/GitHub
-
-### Target State
-
-Skills will use the `@pipeline/client` library to interact with the centralized Cloud API:
+All pipeline skills use the distributed Cloud API for ticket and state management:
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
@@ -24,22 +15,38 @@ const client = new PipelineClient({
 });
 ```
 
+### Required Environment Variables
+
+```bash
+export PIPELINE_API_URL="https://api-gateway-xxxxx.run.app"  # Required
+export AGENT_ID="agent-001"                                   # Required
+```
+
 ### Benefits
 
-- Centralized state management
-- Multi-agent coordination
-- Persistent storage (PostgreSQL)
+- Centralized state management across multiple agents
+- Persistent storage in Cloud SQL (PostgreSQL)
 - Automatic Notion sync via sync queue
 - Audit trail and metrics
+- No local state files to manage
+
+### Local Working Artifacts
+
+While ticket state is managed via API, skills may still write local working artifacts:
+
+- `plan.md` - Implementation plans
+- `research-report.md` - Research findings
+- `review-comments.md` - Code review notes
+- `qa-checklist.md` - QA verification checklists
+
+These are temporary working files, not authoritative state.
 
 ## Package Availability
 
-The `@pipeline/client` package is available in `packages/pipeline-client/` and can be used via:
+The `@pipeline/client` package is available in `packages/pipeline-client/`:
 
-1. **Monorepo workspace dependencies** - Skills run from within the monorepo can import directly
-2. **npm publish** - Package can be published to npm for external use
-
-**Current approach:** Skills are documented to use `@pipeline/client` when `PIPELINE_API_URL` is set, with backward compatibility for local file I/O mode.
+1. **Monorepo workspace** - Import directly when running from the monorepo
+2. **npm publish** - Package can be published for external use
 
 ## API Methods Reference
 
@@ -627,15 +634,14 @@ All required methods are now available in `@pipeline/client`:
 
 ---
 
-## Migration Complete
+## Skills Summary
 
-All 17 pipeline skills have been updated with API Mode documentation:
+All 17 pipeline skills use the Cloud API:
 
-- **14 skills** with full API Mode sections
-- **3 skills** that don't need API integration (quality-checks, slack-context-fetcher, webapp-testing)
+| Category | Skills |
+|----------|--------|
+| **Full API integration** | ticket-intake, research-orchestrator, plan-generator, pr-creator, pr-merge-watcher, pipeline-tracker, metrics-dashboard, ci-checker, final-qa-launcher, review-orchestrator, coderabbit-intake |
+| **API for context** | pr-split-advisor, tdd-assessor, quality-gates-runner, stacked-pr-manager, coderabbit-reviewer |
+| **No API needed** | quality-checks, slack-context-fetcher, webapp-testing |
 
-Skills now support **dual mode operation**:
-- **Local mode** (default): Uses `$RUNS_DIR/{ticket-id}/*.json` files
-- **API mode**: Uses `@pipeline/client` when `PIPELINE_API_URL` is set
-
-This allows gradual migration while maintaining backward compatibility.
+All skills require `PIPELINE_API_URL` and `AGENT_ID` environment variables to be set.

@@ -9,10 +9,17 @@ Creates a GitHub PR from committed changes with proper description, labels, and 
 
 ## Configuration
 
+**Required environment variables:**
+
 ```bash
-# Uses PIPELINE_DIR env var with fallback
+export PIPELINE_API_URL="http://localhost:3000"  # Pipeline API server
+export AGENT_ID="agent-001"                      # Identifies this agent instance
+```
+
+**Optional (for local working artifacts like plan.md):**
+
+```bash
 PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
 ```
 
 ## Prerequisites
@@ -134,47 +141,29 @@ gh pr create \
   --assignee "@me"
 ```
 
-### 9. Update Notion
+### 9. Register PR with Pipeline API
 
-**⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules.**
+After creating the PR, register it with the pipeline API:
 
-Using Notion MCP:
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client';
 
-- Add PR URL to ticket's "GitHub PR" property
-- Update Status → "In Review" (only valid from "In Progress")
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL!,
+  agentId: process.env.AGENT_ID!,
+});
 
-**Pre-write validation:**
+const prUrl = 'https://github.com/org/repo/pull/123';
 
-- Verify page ID exists in ticket.json
-- Validate PR URL matches `^https://github\.com/[^/]+/[^/]+/pull/\d+$`
-- Confirm transition In Progress → In Review is valid
-
-**Log each write** to `status.json`:
-
-```json
-{
-  "notionWrites": [
-    {
-      "field": "GitHub PR",
-      "value": "{url}",
-      "previousValue": null,
-      "at": "...",
-      "skill": "pr-creator",
-      "success": true
-    },
-    {
-      "field": "Status",
-      "value": "In Review",
-      "previousValue": "In Progress",
-      "at": "...",
-      "skill": "pr-creator",
-      "success": true
-    }
-  ]
-}
+// Register PR - automatically transitions state and queues Notion sync
+await client.setPRCreated(ticketId, prUrl);
 ```
 
-If updates fail, log with `success: false` and continue.
+This call:
+1. Updates the ticket state to `PR_CREATED`
+2. Stores the PR URL
+3. Queues automatic Notion sync (Status → "In Review", PR URL added)
+4. Records the event timestamp for metrics
 
 ### 10. Output
 
@@ -218,18 +207,6 @@ Your choice:
 
 If user chooses to wait, invoke ci-checker skill automatically.
 
-### 12. Save State
-
-Update `status.json`:
-
-```json
-{
-  "status": "pr-created",
-  "prUrl": "{url}",
-  "prNumber": "{number}"
-}
-```
-
 ## Guidelines
 
 - Keep description SHORT - no essays
@@ -238,36 +215,7 @@ Update `status.json`:
 - Don't add reviewers - let maintainers assign
 - Assignee should always be `@me`
 
-## API Mode: Register PR with Pipeline
-
-When using the distributed pipeline API, register the PR after creation:
-
-```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'unknown-agent',
-});
-
-// Get ticket context if needed
-const ticket = await client.getTicket(ticketId);
-
-// After PR is created via gh CLI
-const prUrl = 'https://github.com/org/repo/pull/123';
-
-// Register PR with pipeline - automatically transitions to PR_CREATED state
-await client.setPRCreated(ticketId, prUrl);
-
-// Notion sync happens automatically via the sync queue
-// No need to call queueSync() manually - setPRCreated handles it
-```
-
-This call:
-1. Updates the ticket state to `PR_CREATED`
-2. Stores the PR URL
-3. Queues automatic Notion sync (Status → "In Review", PR URL added)
-4. Records the event timestamp for metrics
+## API Client Reference
 
 ### Available Methods
 

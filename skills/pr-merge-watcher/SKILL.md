@@ -5,14 +5,14 @@ description: Checks for merged PRs and updates Notion to Done. Use daily or on-d
 
 # PR Merge Watcher
 
-Scans open pipeline runs for merged PRs and updates Notion status to Done. Handles the common case where the agent is closed before PR merge.
+Scans open pipeline tickets for merged PRs and updates Notion status to Done. Handles the common case where the agent is closed before PR merge.
 
 ## Configuration
 
 ```bash
-# Uses PIPELINE_DIR env var with fallback
-PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
-RUNS_DIR="$PIPELINE_DIR/runs"
+# Required - API endpoint for distributed pipeline
+PIPELINE_API_URL="http://localhost:3000"
+AGENT_ID="pr-merge-watcher"
 ```
 
 ## When to Use
@@ -23,20 +23,24 @@ RUNS_DIR="$PIPELINE_DIR/runs"
 
 ## Workflow
 
-### 1. Find Open Runs
+### 1. Find Tickets with Open PRs
 
-Scan for runs in "pr-created" or "in-review" status:
+Query the API for tickets in PR_CREATED state:
 
-```bash
-find "$RUNS_DIR" -name "status.json" -exec jq -c \
-  'select(.status | test("pr-created|in-review|ci-passed")) |
-   {id: .ticketId, status: .status, prNumber: .prNumber, prUrl: .prUrl}' {} \; \
-  2>/dev/null | grep -v '^$'
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID ?? 'pr-merge-watcher',
+});
+
+const { tickets } = await client.listTickets({ state: 'PR_CREATED', limit: 100 });
 ```
 
 ### 2. Check PR Merge Status
 
-For each open run with a PR:
+For each ticket with a PR:
 
 ```bash
 PR_NUMBER=123
@@ -46,48 +50,26 @@ gh pr view $PR_NUMBER --json state,mergedAt --jq '{state, mergedAt}'
 Possible states:
 
 - `OPEN` - PR still open, skip
-- `MERGED` - PR merged, update Notion
+- `MERGED` - PR merged, update via API
 - `CLOSED` - PR closed without merge, mark as abandoned
 
-### 3. Update Notion for Merged PRs
+### 3. Update State for Merged PRs
 
-**⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules.**
+For each merged PR, transition state and queue Notion update:
 
-For each merged PR:
-
-```bash
-# Get ticket page ID from status.json
-PAGE_ID=$(jq -r '.notionPageId' "$RUNS_DIR/$TICKET_ID/status.json")
-
-# Update via Notion MCP
-# Status: In Review → Done
-```
-
-Log the write:
-
-```json
-{
-  "notionWrites": [
-    {
-      "field": "Status",
-      "value": "Done",
-      "previousValue": "In Review",
-      "at": "...",
-      "skill": "pr-merge-watcher",
-      "success": true
-    }
-  ]
+```typescript
+if (prState === 'MERGED') {
+  // Transition to DONE
+  await client.transitionState(ticket.id, 'DONE', 'pr-merged');
+  
+  // Queue Notion update (may be automatic depending on server config)
+  await client.queueSync(ticket.id, 'update_notion', { status: 'Done' });
 }
 ```
 
-### 4. Update Local Status
+**⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules.**
 
-```bash
-jq '.status = "done" | .completedAt = now | .mergedAt = .prMergedAt' \
-  "$RUNS_DIR/$TICKET_ID/status.json" > tmp && mv tmp "$RUNS_DIR/$TICKET_ID/status.json"
-```
-
-### 5. Handle Closed (Not Merged)
+### 4. Handle Closed (Not Merged)
 
 If PR was closed without merging:
 
@@ -106,7 +88,7 @@ Options:
 Your choice:
 ```
 
-### 6. Generate Report
+### 5. Generate Report
 
 ```markdown
 # PR Merge Watcher Report
@@ -218,52 +200,7 @@ If ticket page no longer exists:
 - Scheduled cron job
 - GitHub webhook (advanced)
 
-**Status Transitions:**
-
-- `in-review` + PR merged → `done`
-- `in-review` + PR closed → `abandoned`
-
-## API Mode
-
-In distributed mode, use `@pipeline/client` instead of scanning local `runs/` directories.
-
-### Environment Variables
-
-```bash
-PIPELINE_API_URL="http://localhost:3000"  # API server URL
-AGENT_ID="pr-merge-watcher"               # Identifies this agent in logs
-```
-
-### Finding PRs to Check
-
-Replace local file scanning with API call:
-
-```typescript
-import { PipelineClient } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'pr-merge-watcher',
-});
-
-// Get all tickets with PRs awaiting merge
-const { tickets } = await client.listTickets({ state: 'PR_CREATED', limit: 100 });
-
-for (const ticket of tickets) {
-  // Check PR status via gh CLI
-  const prState = await checkPRStatus(ticket.prNumber);
-  
-  if (prState === 'MERGED') {
-    // Transition to DONE
-    await client.transitionState(ticket.id, 'DONE', 'pr-merged');
-    
-    // Queue Notion update (may be automatic depending on server config)
-    await client.queueSync(ticket.id, 'update_notion', { status: 'Done' });
-  }
-}
-```
-
-### State Transitions
+**State Transitions:**
 
 | Current State | PR Status | New State | Reason      |
 | ------------- | --------- | --------- | ----------- |
@@ -271,9 +208,9 @@ for (const ticket of tickets) {
 | PR_CREATED    | CLOSED    | ABANDONED | pr-closed   |
 | PR_CREATED    | OPEN      | (no change) | -         |
 
-### Notion Sync
+## Notion Sync
 
-In API mode, Notion updates happen via the sync queue:
+Notion updates happen via the sync queue:
 
 - `queueSync()` schedules the update
 - Server processes queue asynchronously
@@ -281,24 +218,25 @@ In API mode, Notion updates happen via the sync queue:
 
 For immediate updates, check if your server auto-queues Notion syncs on state transitions.
 
-### Backward Compatibility
+## Error Handling
 
-The skill supports both modes:
+```typescript
+import { PipelineAPIError } from '@pipeline/client';
 
-1. **Local mode (default):** Scans `$RUNS_DIR/*/status.json` files
-2. **API mode:** Uses `@pipeline/client` when `PIPELINE_API_URL` is set
-
-```bash
-# Local mode
-/skill pr-merge-watcher
-
-# API mode
-PIPELINE_API_URL=http://localhost:3000 /skill pr-merge-watcher
+try {
+  const { tickets } = await client.listTickets({ state: 'PR_CREATED' });
+} catch (error) {
+  if (error instanceof PipelineAPIError) {
+    console.error(`API Error ${error.status}: ${error.message}`);
+  }
+  throw error;
+}
 ```
 
-## Output Artifacts
+### Missing Configuration
 
-| File                 | Location                       | Description                 |
-| -------------------- | ------------------------------ | --------------------------- |
-| status.json          | `$RUNS_DIR/{ticket-id}/status.json` | Updated with done/abandoned |
-| merge-watcher-log.md | `$RUNS_DIR/merge-watcher-log.md`    | Historical report           |
+```
+❌ Missing required environment variables.
+
+PIPELINE_API_URL and AGENT_ID must be set.
+```

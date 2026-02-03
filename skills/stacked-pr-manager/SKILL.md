@@ -148,18 +148,6 @@ gt create -m "refactor: migrate usages [3/3]"
 gt submit --stack
 ```
 
-## Tracking in Pipeline
-
-Update status.json with stack info:
-
-```bash
-jq '.stack = {
-  "tool": "graphite",
-  "branches": ["branch-1", "branch-2", "branch-3"],
-  "submittedAt": now
-}' "$RUN_DIR/status.json" > tmp && mv tmp "$RUN_DIR/status.json"
-```
-
 ## Common Issues
 
 ### Merge Conflicts During Restack
@@ -195,46 +183,39 @@ gt sync --restack
 
 Use Graphite's dashboard at https://app.graphite.dev for stack visualization.
 
-## Output Artifacts
-
-| File        | Location                       | Description         |
-| ----------- | ------------------------------ | ------------------- |
-| status.json | `runs/{ticket-id}/status.json` | Stack tracking info |
-
 ## Resources
 
 - [Graphite CLI Docs](https://graphite.dev/docs/graphite-cli)
 - [Graphite Stacking Guide](https://graphite.dev/docs/stacking-guide)
 
-## API Mode
+## Configuration
 
-API integration is **optional** for this skill—stack management is local workflow, though stack info could be stored in ticket metadata.
-
-### Environment Variables
+Required environment variables:
 
 ```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint
-AGENT_ID="stacked-pr-manager"             # Agent identifier
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="stacked-pr-manager"             # Agent identifier (required)
 ```
 
-### Usage
+## API Integration
+
+Fetch ticket context via the Pipeline API:
 
 ```typescript
 import { PipelineClient } from '@pipeline/client';
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL ?? 'http://localhost:3000',
-  agentId: process.env.AGENT_ID ?? 'stacked-pr-manager',
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
 });
 
 // Fetch ticket for context
 const ticket = await client.getTicket(ticketId);
-// Stack info could be stored in ticket.metadata.stack
+// Stack info is stored in ticket.metadata.stack
 ```
 
-### What Stays Local
+## What Stays Local
 
 - Graphite CLI operations (`gt create`, `gt submit`, `gt sync`)
 - Stack visualization and navigation
 - Rebase and conflict resolution
-- `status.json` stack tracking
