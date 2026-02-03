@@ -1,0 +1,412 @@
+openapi: 3.1.0
+info:
+  title: Ticket Pipeline API
+  description: REST API for managing ticket-to-PR pipeline state
+  version: 1.0.0
+  contact:
+    name: Pipeline Team
+
+servers:
+  - url: https://api-gateway-856475788601.us-central1.run.app/v1
+    description: Production
+  - url: http://localhost:3000/v1
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      operationId: healthCheck
+      summary: Health check
+      tags: [System]
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /tickets:
+    get:
+      operationId: listTickets
+      summary: List tickets with optional filters
+      tags: [Tickets]
+      parameters:
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketState'
+        - name: agent_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: List of tickets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketListResponse'
+
+    post:
+      operationId: createTicket
+      summary: Create a new ticket
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicketRequest'
+      responses:
+        '201':
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /tickets/{id}:
+    get:
+      operationId: getTicket
+      summary: Get ticket by ID
+      tags: [Tickets]
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200':
+          description: Ticket found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tickets/by-notion/{notionPageId}:
+    get:
+      operationId: findByNotionId
+      summary: Find ticket by Notion page ID
+      tags: [Tickets]
+      parameters:
+        - name: notionPageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ticket found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tickets/by-github/{repo}/{issueId}:
+    get:
+      operationId: findByGitHubIssue
+      summary: Find ticket by GitHub issue
+      tags: [Tickets]
+      parameters:
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Repository in owner/repo format
+        - name: issueId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Ticket found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tickets/{id}/transition:
+    post:
+      operationId: transitionState
+      summary: Transition ticket to a new state
+      tags: [Tickets]
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionStateRequest'
+      responses:
+        '200':
+          description: State transitioned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tickets/{id}/pr:
+    post:
+      operationId: setPRCreated
+      summary: Set PR URL on ticket
+      tags: [Tickets]
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPRRequest'
+      responses:
+        '200':
+          description: PR URL set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /sync/queue:
+    post:
+      operationId: queueSync
+      summary: Queue a sync request (Notion/GitHub)
+      tags: [Sync]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueSyncRequest'
+      responses:
+        '200':
+          description: Sync request queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueSyncResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: API key or GCP identity token
+
+  parameters:
+    TicketId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        timestamp:
+          type: string
+          format: date-time
+
+    TicketState:
+      type: string
+      enum:
+        - INTAKE
+        - RESEARCH
+        - PLANNING
+        - IMPLEMENTING
+        - QUALITY_GATES
+        - REVIEW
+        - FINAL_QA
+        - PR_CREATED
+        - MERGED
+        - DONE
+        - BLOCKED
+        - FAILED
+
+    Ticket:
+      type: object
+      required: [id, state, source, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        notion_page_id:
+          type: ['string', 'null']
+        github_issue_url:
+          type: ['string', 'null']
+        github_issue_id:
+          type: ['integer', 'null']
+        github_issue_repo:
+          type: ['string', 'null']
+        title:
+          type: ['string', 'null']
+        state:
+          $ref: '#/components/schemas/TicketState'
+        source:
+          type: string
+          enum: [notion, github]
+        pr_url:
+          type: ['string', 'null']
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateTicketRequest:
+      type: object
+      properties:
+        notion_page_id:
+          type: string
+          minLength: 1
+        github_issue_url:
+          type: string
+          format: uri
+        title:
+          type: string
+        source:
+          type: string
+          enum: [notion, github]
+          default: notion
+        metadata:
+          type: object
+          additionalProperties: true
+
+    TransitionStateRequest:
+      type: object
+      required: [to_state]
+      properties:
+        to_state:
+          $ref: '#/components/schemas/TicketState'
+        reason:
+          type: string
+
+    SetPRRequest:
+      type: object
+      required: [pr_url]
+      properties:
+        pr_url:
+          type: string
+          format: uri
+
+    QueueSyncRequest:
+      type: object
+      required: [ticket_id, action]
+      properties:
+        ticket_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [update_status, update_pr_url, mark_done]
+        payload:
+          type: object
+          properties:
+            status:
+              type: string
+            prUrl:
+              type: string
+        priority:
+          type: string
+          enum: [high, normal, low]
+          default: normal
+
+    QueueSyncResponse:
+      type: object
+      required: [queued, message_id, ticket_id, action, priority]
+      properties:
+        queued:
+          type: boolean
+        message_id:
+          type: string
+        ticket_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        priority:
+          type: string
+
+    TicketListResponse:
+      type: object
+      required: [tickets, total, limit, offset]
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string

@@ -263,6 +263,9 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 
 ## Documentation
 
+- [API-First Design](docs/api-first-design.md) — Contract-first workflow, OpenAPI spec, type generation
+- [OpenAPI Spec](apps/api-gateway/openapi.yaml) — Full API specification (source of truth)
+- [Client SDK Reference](packages/pipeline-client/README.md) — TypeScript client usage
 - [Operations Runbook](docs/runbook.md) — Deployment, rollback, alerts, maintenance, scaling
 - [Architecture Design](docs/distributed-architecture.md) — Full system design, state machine, monitoring
 - [Development Guide](docs/development.md) — Local setup, running tests, adding workers, debugging

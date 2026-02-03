@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "openapi:validate": "redocly lint openapi.yaml",
+    "openapi:types": "openapi-typescript openapi.yaml -o src/generated/api-types.ts",
+    "openapi:docs": "redocly build-docs openapi.yaml -o docs/api.html"
   },
   "dependencies": {
     "@google-cloud/pubsub": "^4.10.0",
@@ -25,8 +28,10 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@redocly/cli": "^1.34.0",
     "@types/node": "^22.15.3",
     "@types/pg": "^8.11.13",
+    "openapi-typescript": "^7.6.1",
     "tsx": "^4.19.4",
     "typescript": "^5.7.3",
     "vitest": "^2.1.9"
