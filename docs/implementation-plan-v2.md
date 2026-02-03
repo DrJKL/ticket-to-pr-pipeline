@@ -33,34 +33,36 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 ### High Priority
 
-| Item | Description | Effort |
-|------|-------------|--------|
-| **Outbox Publisher** | Process `sync_outbox` table to trigger Notion updates reliably | Medium |
-| **Pub/Sub Topics** | Create `pr-check-requests`, `notion-sync-requests` in GCP | Low |
-| **Slack Notifications** | Alert on PR merge, failures, blocked tickets | Medium |
+| Item | Description | Effort | Status |
+|------|-------------|--------|--------|
+| **Outbox Publisher** | Process `sync_outbox` table to trigger Notion updates reliably | Medium | Pending |
+| **Pub/Sub Topics** | `pr-check-requests`, `notion-sync-requests`, `dead-letter-queue` | Low | ✅ Deployed |
+| **Slack Notifications** | Alert on PR merge, failures, blocked tickets (outbound, not just reading threads) | Medium | Pending |
+| **Old Machine Migration** | Migrate remaining machines from JSON to API. See [migration-from-json.md](./migration-from-json.md) | Low | Pending |
 
 ### Medium Priority
 
-| Item | Description | Effort |
-|------|-------------|--------|
-| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage | Low |
-| **Dashboard UI** | Web interface for pipeline status visualization | High |
-| **Multi-Agent Locking** | Ticket assignment/locking for parallel agents | Medium |
+| Item | Description | Effort | Status |
+|------|-------------|--------|--------|
+| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage for trend analysis | Low | Pending |
+| **Dashboard UI** | Web interface for pipeline status visualization | High | Pending |
+| **Multi-Agent Locking** | Ticket assignment/locking to prevent conflicts with parallel agents | Medium | Pending |
 
 ### Low Priority (Security)
 
-| Item | Description | Effort |
-|------|-------------|--------|
-| **API Key Auth** | Authenticate agents via API keys | Medium |
-| **Rate Limiting** | Per-agent rate limits | Low |
-| **Request Signing** | Webhook verification (if webhooks added) | Low |
-| **Audit Logging** | Track all API mutations | Medium |
+| Item | Description | Effort | Status |
+|------|-------------|--------|--------|
+| **API Key Auth** | Authenticate agents via API keys | Medium | Pending |
+| **Rate Limiting** | Per-agent rate limits | Low | Pending |
+| **Request Signing** | Webhook verification (if webhooks added later) | Low | Pending |
+| **Audit Logging** | Track all API mutations with actor/timestamp | Medium | Pending |
 
 ### Design Considerations
 
-| Item | Description |
-|------|-------------|
-| **Expanded State Machine** | Consider representing more agent phases as explicit states (e.g., `QUALITY_GATES`, `CODE_REVIEW`, `FINAL_QA`) |
+| Item | Description | Status |
+|------|-------------|--------|
+| **Expanded State Machine** | Represent more agent phases as explicit states (e.g., `QUALITY_GATES`, `CODE_REVIEW`, `FINAL_QA`) | Under discussion |
+| **Skill-to-State Mapping** | Map each skill invocation to a state transition for better observability | Under discussion |
 
 ---
 
