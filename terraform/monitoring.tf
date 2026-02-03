@@ -2,7 +2,7 @@
 
 # Webhook notification channel (for Slack incoming webhooks)
 resource "google_monitoring_notification_channel" "slack_webhook" {
-  display_name = "Pipeline Slack Alerts"
+  display_name = "Pipeline Slack Alerts (${var.environment})"
   type         = "webhook_tokenauth"
 
   labels = {
@@ -13,13 +13,13 @@ resource "google_monitoring_notification_channel" "slack_webhook" {
 }
 
 data "google_secret_manager_secret_version" "slack_webhook" {
-  secret  = "slack-webhook-url-dev"
+  secret  = "slack-webhook-url-${var.environment}"
   project = var.project_id
 }
 
 # Alert: Cloud Run service errors (5xx responses)
 resource "google_monitoring_alert_policy" "cloud_run_errors" {
-  display_name = "Cloud Run 5xx Error Rate"
+  display_name = "Cloud Run 5xx Error Rate (${var.environment})"
   combiner     = "OR"
 
   conditions {
@@ -58,7 +58,7 @@ resource "google_monitoring_alert_policy" "cloud_run_errors" {
 
 # Alert: Cloud Run service latency
 resource "google_monitoring_alert_policy" "cloud_run_latency" {
-  display_name = "Cloud Run High Latency"
+  display_name = "Cloud Run High Latency (${var.environment})"
   combiner     = "OR"
 
   conditions {
@@ -98,7 +98,7 @@ resource "google_monitoring_alert_policy" "cloud_run_latency" {
 
 # Alert: Pub/Sub DLQ messages (indicates failures)
 resource "google_monitoring_alert_policy" "pubsub_dlq" {
-  display_name = "Pub/Sub Dead Letter Queue Messages"
+  display_name = "Pub/Sub Dead Letter Queue Messages (${var.environment})"
   combiner     = "OR"
 
   conditions {
@@ -137,7 +137,7 @@ resource "google_monitoring_alert_policy" "pubsub_dlq" {
 
 # Alert: Cloud SQL connection failures
 resource "google_monitoring_alert_policy" "cloudsql_connections" {
-  display_name = "Cloud SQL Connection Issues"
+  display_name = "Cloud SQL Connection Issues (${var.environment})"
   combiner     = "OR"
 
   conditions {
@@ -199,7 +199,7 @@ resource "google_logging_metric" "sync_failures" {
 
 # Alert on sync failures
 resource "google_monitoring_alert_policy" "sync_failures" {
-  display_name = "Pipeline Sync Failures"
+  display_name = "Pipeline Sync Failures (${var.environment})"
   combiner     = "OR"
 
   conditions {
@@ -239,7 +239,7 @@ resource "google_monitoring_alert_policy" "sync_failures" {
 # Dashboard
 resource "google_monitoring_dashboard" "pipeline" {
   dashboard_json = jsonencode({
-    displayName = "Ticket Pipeline"
+    displayName = "Ticket Pipeline (${var.environment})"
     gridLayout = {
       columns = 2
       widgets = [

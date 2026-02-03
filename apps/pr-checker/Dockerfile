@@ -1,49 +1,51 @@
-FROM node:20-slim AS base
+FROM node:20-alpine AS builder
+
+WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
-WORKDIR /app
-
-FROM base AS deps
-
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/pr-checker/package.json ./apps/pr-checker/
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY tsconfig.base.json ./
 COPY packages/db/package.json ./packages/db/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/logger/package.json ./packages/logger/
+COPY apps/pr-checker/package.json ./apps/pr-checker/
 
 RUN pnpm install --frozen-lockfile
 
-FROM base AS builder
+COPY packages/db/ ./packages/db/
+COPY packages/shared/ ./packages/shared/
+COPY packages/logger/ ./packages/logger/
+COPY apps/pr-checker/ ./apps/pr-checker/
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/pr-checker/node_modules ./apps/pr-checker/node_modules
-COPY --from=deps /app/packages/db/node_modules ./packages/db/node_modules
-COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
+RUN pnpm --filter @pipeline/logger build
+RUN pnpm --filter @pipeline/shared build
+RUN pnpm --filter @pipeline/db build
+RUN pnpm --filter @pipeline/pr-checker build
 
-COPY tsconfig.base.json ./
-COPY apps/pr-checker ./apps/pr-checker
-COPY packages/db ./packages/db
-COPY packages/shared ./packages/shared
-
-WORKDIR /app/packages/db
-RUN pnpm build
-
-WORKDIR /app/apps/pr-checker
-RUN pnpm build
-
-FROM base AS runner
+FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-COPY --from=builder /app/apps/pr-checker/dist ./dist
-COPY --from=builder /app/apps/pr-checker/package.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/db/dist ./node_modules/@pipeline/db/dist
-COPY --from=builder /app/packages/db/package.json ./node_modules/@pipeline/db/
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+COPY --from=builder /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json ./
+COPY --from=builder /app/packages/db/package.json ./packages/db/
+COPY --from=builder /app/packages/db/dist ./packages/db/dist
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/logger/package.json ./packages/logger/
+COPY --from=builder /app/packages/logger/dist ./packages/logger/dist
+COPY --from=builder /app/apps/pr-checker/package.json ./apps/pr-checker/
+COPY --from=builder /app/apps/pr-checker/dist ./apps/pr-checker/dist
+
+RUN pnpm install --frozen-lockfile --prod
 
 ENV NODE_ENV=production
 ENV PORT=8080
 
 EXPOSE 8080
 
-CMD ["node", "dist/index.js"]
+USER node
+
+CMD ["node", "apps/pr-checker/dist/index.js"]
