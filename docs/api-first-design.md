@@ -103,3 +103,17 @@ packages/pipeline-client/
 - [OpenAPI Specification](https://spec.openapis.org/oas/v3.1.0)
 - [Redocly CLI Docs](https://redocly.com/docs/cli/)
 - [openapi-typescript](https://openapi-ts.dev/)
+
+## Security Roadmap
+
+### Current State
+
+- **Internal use only** — No authentication required
+- Acceptable for trusted agent-to-gateway communication within the pipeline
+
+### Future Enhancements
+
+- **API key authentication** — Unique keys per agent for identity and access control
+- **Rate limiting** — Per-agent request limits to prevent runaway loops
+- **Request signing** — HMAC signatures for webhook payloads to verify authenticity
+- **Audit logging** — Track all API requests with agent identity, timestamps, and actions

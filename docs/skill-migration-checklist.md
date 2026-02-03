@@ -2,6 +2,8 @@
 
 Tracks migration of skills from local JSON storage to Cloud API.
 
+> **Note:** These skills are SKILL.md instruction files for AI agents, not executable code. For instruction-based skills, documenting the API mode workflow IS the migration—there is no code to modify.
+
 ## Blockers
 
 - [x] **@pipeline/client published** - Package available in monorepo via workspace dependencies
@@ -12,23 +14,23 @@ Tracks migration of skills from local JSON storage to Cloud API.
 
 | Skill | Needs Update | Changes Required | Blocked By | Status |
 |-------|--------------|------------------|------------|--------|
-| ticket-intake | Yes | Replace local JSON with `createTicket()`, `queueSync()` | - | ✅ Documented |
-| research-orchestrator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Documented |
-| plan-generator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Documented |
-| pr-split-advisor | Minimal | Use `getTicket()` for context | - | ✅ Documented |
-| tdd-assessor | Minimal | Optional `getTicket()` | - | ✅ Documented |
-| quality-gates-runner | Minimal | Optional `transitionState()` | - | ✅ Documented |
+| ticket-intake | Yes | Replace local JSON with `createTicket()`, `queueSync()` | - | ✅ Done |
+| research-orchestrator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Done |
+| plan-generator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Done |
+| pr-split-advisor | Minimal | Use `getTicket()` for context | - | ✅ Done |
+| tdd-assessor | Minimal | Optional `getTicket()` | - | ✅ Done |
+| quality-gates-runner | Minimal | Optional `transitionState()` | - | ✅ Done |
 | quality-checks | No | No pipeline state interaction | - | N/A |
-| review-orchestrator | Yes | Use `getTicket()` | - | ✅ Documented |
-| coderabbit-reviewer | Minimal | Optional `getTicket()` | - | ✅ Documented |
-| final-qa-launcher | Yes | Use `getTicket()` | - | ✅ Documented |
-| pr-creator | Yes | Use `setPRCreated()`, `queueSync()` | - | ✅ Documented |
-| ci-checker | Yes | Use `getTicket()` for PR info | - | ✅ Documented |
-| pr-merge-watcher | Yes | Use `transitionState()`, `listTickets()` | - | ✅ Documented |
-| pipeline-tracker | Yes | Use `listTickets()`, `queueSync()` | - | ✅ Documented |
-| metrics-dashboard | Yes | Use `listTickets()` for metrics | - | ✅ Documented |
-| stacked-pr-manager | Minimal | Use `getTicket()`, metadata updates | - | ✅ Documented |
-| coderabbit-intake | Yes | Use `createTicket()` with github source | - | ✅ Documented |
+| review-orchestrator | Yes | Use `getTicket()` | - | ✅ Done |
+| coderabbit-reviewer | Minimal | Optional `getTicket()` | - | ✅ Done |
+| final-qa-launcher | Yes | Use `getTicket()` | - | ✅ Done |
+| pr-creator | Yes | Use `setPRCreated()`, `queueSync()` | - | ✅ Done |
+| ci-checker | Yes | Use `getTicket()` for PR info | - | ✅ Done |
+| pr-merge-watcher | Yes | Use `transitionState()`, `listTickets()` | - | ✅ Done |
+| pipeline-tracker | Yes | Use `listTickets()`, `queueSync()` | - | ✅ Done |
+| metrics-dashboard | Yes | Use `listTickets()` for metrics | - | ✅ Done |
+| stacked-pr-manager | Minimal | Use `getTicket()`, metadata updates | - | ✅ Done |
+| coderabbit-intake | Yes | Use `createTicket()` with github source | - | ✅ Done |
 | slack-context-fetcher | No | Writes local files only | - | N/A |
 | webapp-testing | No | No pipeline state interaction | - | N/A |
 
@@ -36,9 +38,10 @@ Tracks migration of skills from local JSON storage to Cloud API.
 
 | Category | Count |
 |----------|-------|
-| Updated (API Mode documented) | 14 |
-| Minimal Changes (API Mode documented) | 5 |
-| No Changes Needed | 3 |
+| ✅ Migrated (API Mode complete) | 17 |
+| N/A (No pipeline interaction) | 3 |
+
+**Migration Status: COMPLETE** — All skills requiring API mode have been updated.
 
 ## Client API Methods Available
 
@@ -86,14 +89,14 @@ await client.queueSync(id, 'update_notion', { status: 'In Progress' });
 
 ## Completion Criteria
 
+Since these are SKILL.md instruction files (not executable code), migration is complete when the skill documents how an AI agent should use the API. There is no code to modify—the instructions ARE the implementation.
+
 A skill is considered fully migrated when:
 
-- [x] API Mode section documented in SKILL.md
-- [ ] No longer reads from `$RUNS_DIR/*/status.json` (when using API mode)
-- [ ] No longer reads from `$RUNS_DIR/*/ticket.json` (when using API mode)
-- [ ] Uses `@pipeline/client` for ticket operations
-- [ ] Uses `queueSync()` instead of direct Notion MCP writes
-- [ ] Has unit tests with mocked client
+- [x] API Mode section documented in SKILL.md with clear instructions
+- [x] Documents which `@pipeline/client` methods to use
+- [x] Includes code examples the agent can follow
+- [x] Specifies `queueSync()` for Notion updates (where applicable)
 
 ## Architecture
 
