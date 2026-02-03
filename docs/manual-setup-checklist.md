@@ -584,6 +584,60 @@ gcloud auth application-default login
 
 ---
 
+## 7. Firebase Hosting Setup (Dashboard)
+
+### 7.1 Enable Firebase for GCP Project
+
+1. Go to [Firebase Console](https://console.firebase.google.com/)
+2. Click **"Add project"**
+3. Select your existing GCP project (`ticket-pipeline-486202` or your project ID)
+4. Accept the Firebase terms and click **"Continue"**
+5. Disable Google Analytics (optional) and click **"Add Firebase"**
+6. Wait for Firebase to be added to your project
+
+### 7.2 Create Firebase Hosting Site
+
+1. In Firebase Console, go to **Build** → **Hosting**
+2. Click **"Get started"**
+3. Skip the CLI setup steps (we use GitHub Actions)
+4. Your site URL will be: `https://ticket-pipeline-486202.web.app`
+
+### 7.3 Create Firebase Service Account for GitHub Actions
+
+1. Go to [GCP IAM & Admin](https://console.cloud.google.com/iam-admin/serviceaccounts)
+2. Click **"Create Service Account"**
+3. Fill in:
+   - **Name:** `github-firebase-deploy`
+   - **Description:** `Service account for GitHub Actions to deploy Firebase Hosting`
+4. Click **"Create and Continue"**
+5. Add roles:
+   - `Firebase Hosting Admin`
+   - `Service Account User`
+6. Click **"Continue"** → **"Done"**
+7. Click on the new service account
+8. Go to **Keys** tab → **Add Key** → **Create new key**
+9. Select **JSON** and click **"Create"**
+10. Save the downloaded JSON file securely
+
+### 7.4 Add Service Account to GitHub Secrets
+
+1. Go to your GitHub repository → **Settings** → **Secrets and variables** → **Actions**
+2. Click **"New repository secret"**
+3. Name: `FIREBASE_SERVICE_ACCOUNT`
+4. Value: Paste the entire contents of the JSON key file
+5. Click **"Add secret"**
+
+### 7.5 Deploy Dashboard
+
+The dashboard will auto-deploy on pushes to `main` that modify `apps/dashboard/`.
+
+To manually trigger a deploy:
+
+1. Go to **Actions** → **Deploy Dashboard** workflow
+2. Click **"Run workflow"** → **"Run workflow"**
+
+---
+
 ## Next Steps
 
 Once all checkboxes are complete, you're ready to start implementation:
