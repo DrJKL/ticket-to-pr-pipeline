@@ -22,6 +22,7 @@ Please copy and paste the thread content, or type "skip" to continue without it.
 **Prompt template**: `prompts/research/slack-thread.md`
 
 **Key extractions**:
+
 - Original request/problem statement
 - Decisions made in discussion
 - Alternative approaches considered
@@ -41,6 +42,7 @@ Use Notion:notion-fetch for each related page ID
 **Prompt template**: `prompts/research/notion-related.md`
 
 **Key extractions**:
+
 - Related ticket context
 - Prior decisions
 - Dependencies
@@ -48,25 +50,27 @@ Use Notion:notion-fetch for each related page ID
 
 ## Research Dispatch Matrix
 
-| Research Area      | Always | Condition for Notion        |
-| ------------------ | ------ | --------------------------- |
-| git-history        | ✓      | —                           |
-| github-prs-issues  | ✓      | —                           |
-| codebase-analysis  | ✓      | —                           |
-| slack-thread       | ✗      | `slackLink` exists          |
-| notion-related     | ✗      | `relatedTasks` has entries  |
-| external-research  | ✗      | New patterns/libraries      |
+| Research Area     | Always | Condition for Notion       |
+| ----------------- | ------ | -------------------------- |
+| git-history       | ✓      | —                          |
+| github-prs-issues | ✓      | —                          |
+| codebase-analysis | ✓      | —                          |
+| slack-thread      | ✗      | `slackLink` exists         |
+| notion-related    | ✗      | `relatedTasks` has entries |
+| external-research | ✗      | New patterns/libraries     |
 
 ## Slack URL Handling
 
 Convert Notion's Slack URL format for user:
 
 **Input** (stored in Notion):
+
 ```
 slackMessage://comfy-organization.slack.com/CHANNEL_ID/THREAD_TS/MESSAGE_TS
 ```
 
 **Output** (browser-clickable):
+
 ```
 https://comfy-organization.slack.com/archives/CHANNEL_ID/pMESSAGE_TS_NO_DOT
 ```
@@ -90,7 +94,8 @@ For Notion-sourced tickets, include these sections in `research-report.md`:
 
 {notion-related subagent output}
 
-**Linked Tickets**: 
+**Linked Tickets**:
+
 - [Ticket Title](notion-url) - Relationship/context
 
 **Dependencies Identified**: List any blocking or related work
@@ -107,6 +112,7 @@ This ticket references a Slack discussion:
 {converted_slack_url}
 
 **Options:**
+
 1. Paste the thread content below
 2. Type "skip" to continue without Slack context
 3. Type "later" to be reminded after other research completes
@@ -126,9 +132,11 @@ Fetching content via Notion MCP...
 ```
 
 If MCP fails:
+
 ```markdown
 ⚠️ Could not fetch related pages automatically.
 Please copy relevant content from:
+
 - {page_url_1}
 - {page_url_2}
 ```

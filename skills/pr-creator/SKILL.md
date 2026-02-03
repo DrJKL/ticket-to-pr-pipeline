@@ -146,20 +146,21 @@ gh pr create \
 After creating the PR, register it with the pipeline API:
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
-const prUrl = 'https://github.com/org/repo/pull/123';
+const prUrl = 'https://github.com/org/repo/pull/123'
 
 // Register PR - automatically transitions state and queues Notion sync
-await client.setPRCreated(ticketId, prUrl);
+await client.setPRCreated(ticketId, prUrl)
 ```
 
 This call:
+
 1. Updates the ticket state to `PR_CREATED`
 2. Stores the PR URL
 3. Queues automatic Notion sync (Status → "In Review", PR URL added)
@@ -219,22 +220,22 @@ If user chooses to wait, invoke ci-checker skill automatically.
 
 ### Available Methods
 
-| Method | Purpose |
-|--------|---------|
-| `getTicket(id)` | Fetch ticket context |
-| `setPRCreated(id, prUrl)` | Record PR URL, transition state, queue Notion sync |
-| `queueSync(id, action, payload)` | Manually queue a sync action (usually not needed) |
-| `transitionState(id, state, reason)` | Manually transition ticket state |
+| Method                               | Purpose                                            |
+| ------------------------------------ | -------------------------------------------------- |
+| `getTicket(id)`                      | Fetch ticket context                               |
+| `setPRCreated(id, prUrl)`            | Record PR URL, transition state, queue Notion sync |
+| `queueSync(id, action, payload)`     | Manually queue a sync action (usually not needed)  |
+| `transitionState(id, state, reason)` | Manually transition ticket state                   |
 
 ### Error Handling
 
 ```typescript
 try {
-  await client.setPRCreated(ticketId, prUrl);
+  await client.setPRCreated(ticketId, prUrl)
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API error: ${error.message} (status: ${error.status})`);
+    console.error(`API error: ${error.message} (status: ${error.status})`)
   }
-  throw error;
+  throw error
 }
 ```

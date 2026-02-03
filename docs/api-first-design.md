@@ -84,11 +84,11 @@ packages/pipeline-client/
 
 ## Tools
 
-| Tool | Purpose | Command |
-|------|---------|---------|
-| `@redocly/cli` | Lint and validate OpenAPI specs | `pnpm openapi:validate` |
-| `openapi-typescript` | Generate TypeScript types | `pnpm openapi:types` |
-| `redocly build-docs` | Generate HTML documentation | `pnpm openapi:docs` |
+| Tool                 | Purpose                         | Command                 |
+| -------------------- | ------------------------------- | ----------------------- |
+| `@redocly/cli`       | Lint and validate OpenAPI specs | `pnpm openapi:validate` |
+| `openapi-typescript` | Generate TypeScript types       | `pnpm openapi:types`    |
+| `redocly build-docs` | Generate HTML documentation     | `pnpm openapi:docs`     |
 
 ## Benefits
 

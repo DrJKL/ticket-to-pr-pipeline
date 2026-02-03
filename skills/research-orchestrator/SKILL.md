@@ -44,20 +44,21 @@ PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 Get ticket data via the Pipeline API:
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID ?? 'research-orchestrator',
-});
+})
 
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 
 // Or find by Notion page ID
-const ticket = await client.findByNotionId(notionPageId);
+const ticket = await client.findByNotionId(notionPageId)
 ```
 
 Extract core fields:
+
 - `source` - **Critical**: "notion" or "github"
 - `title` - Ticket title
 - `description` - Full description
@@ -69,16 +70,18 @@ Generate keywords from title and description for search queries.
 
 Based on `ticket.json.source`, load the appropriate strategy:
 
-| Source | Strategy File                    | Conditional Research              |
-| ------ | -------------------------------- | --------------------------------- |
-| notion | `source-strategies/notion.md`    | Slack threads, Notion related pages |
-| github | `source-strategies/github.md`    | Dosu analysis, issue metadata, referenced issues/PRs |
+| Source | Strategy File                 | Conditional Research                                 |
+| ------ | ----------------------------- | ---------------------------------------------------- |
+| notion | `source-strategies/notion.md` | Slack threads, Notion related pages                  |
+| github | `source-strategies/github.md` | Dosu analysis, issue metadata, referenced issues/PRs |
 
 **Notion-specific fields to check:**
+
 - `slackLink` - Slack thread URL
 - `relatedTasks` - Linked Notion pages
 
 **GitHub-specific fields to check:**
+
 - `dosuComment` - Dosu bot analysis
 - `referencedIssues` - Issues mentioned in body/comments
 - `referencedPRs` - PRs mentioned in body/comments
@@ -88,32 +91,32 @@ Based on `ticket.json.source`, load the appropriate strategy:
 
 **Universal research (always dispatch):**
 
-| Subagent           | Purpose                          | Prompt Template              |
-| ------------------ | -------------------------------- | ---------------------------- |
-| git-history        | Commits, blame, file history     | `prompts/research/git-history.md` |
-| github-prs-issues  | Related PRs and issues           | `prompts/research/github-prs-issues.md` |
-| codebase-analysis  | Patterns and affected files      | `prompts/research/codebase-analysis.md` |
+| Subagent          | Purpose                      | Prompt Template                         |
+| ----------------- | ---------------------------- | --------------------------------------- |
+| git-history       | Commits, blame, file history | `prompts/research/git-history.md`       |
+| github-prs-issues | Related PRs and issues       | `prompts/research/github-prs-issues.md` |
+| codebase-analysis | Patterns and affected files  | `prompts/research/codebase-analysis.md` |
 
 **Notion-conditional research:**
 
-| Subagent       | Condition                  | Prompt Template                    |
-| -------------- | -------------------------- | ---------------------------------- |
-| slack-thread   | `slackLink` exists         | `prompts/research/slack-thread.md` |
+| Subagent       | Condition                  | Prompt Template                      |
+| -------------- | -------------------------- | ------------------------------------ |
+| slack-thread   | `slackLink` exists         | `prompts/research/slack-thread.md`   |
 | notion-related | `relatedTasks` has entries | `prompts/research/notion-related.md` |
 
 **GitHub-conditional research:**
 
-| Subagent              | Condition                    | Prompt Template                         |
-| --------------------- | ---------------------------- | --------------------------------------- |
-| dosu-analysis         | `dosuComment` exists         | `prompts/research/dosu-analysis.md`     |
+| Subagent              | Condition                    | Prompt Template                             |
+| --------------------- | ---------------------------- | ------------------------------------------- |
+| dosu-analysis         | `dosuComment` exists         | `prompts/research/dosu-analysis.md`         |
 | github-issue-metadata | Always for GitHub            | `prompts/research/github-issue-metadata.md` |
-| referenced-items      | `referencedIssues/PRs` exist | `prompts/research/github-prs-issues.md` |
+| referenced-items      | `referencedIssues/PRs` exist | `prompts/research/github-prs-issues.md`     |
 
 **Optional for both:**
 
-| Subagent          | Condition                              |
-| ----------------- | -------------------------------------- |
-| external-research | New patterns/libraries/technologies    |
+| Subagent          | Condition                           |
+| ----------------- | ----------------------------------- |
+| external-research | New patterns/libraries/technologies |
 
 ### Step 4: Handle Source-Specific Context
 
@@ -213,17 +216,24 @@ Create `research-report.md` as a local working artifact:
 
 ## Source-Specific Research
 
-{Include sections based on source type - see source-strategies/*.md}
+{Include sections based on source type - see source-strategies/\*.md}
 
 ### For Notion:
+
 ## Slack Context
+
 ## Notion Related Pages
 
 ### For GitHub:
+
 ## Dosu Bot Analysis
+
 ## Issue Metadata
+
 ## Referenced Issues
+
 ## Referenced PRs
+
 ## Issue Discussion
 
 ---
@@ -246,7 +256,7 @@ Based on this research, recommended approach for planning phase:
 Transition the ticket to PLANNING state via the API:
 
 ```typescript
-await client.transitionState(ticketId, 'PLANNING', 'Research complete, ready for planning');
+await client.transitionState(ticketId, 'PLANNING', 'Research complete, ready for planning')
 ```
 
 ### Step 8: Output Summary
@@ -307,16 +317,16 @@ Supported sources: notion, github
 ### API Errors
 
 ```typescript
-import { PipelineAPIError } from '@pipeline/client';
+import { PipelineAPIError } from '@pipeline/client'
 
 try {
-  const ticket = await client.getTicket(ticketId);
+  const ticket = await client.getTicket(ticketId)
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API Error ${error.status}: ${error.message}`);
+    console.error(`API Error ${error.status}: ${error.message}`)
     // Handle specific status codes (404 = not found, 409 = invalid transition, etc.)
   }
-  throw error;
+  throw error
 }
 ```
 

@@ -83,3 +83,30 @@ resource "google_pubsub_subscription" "dead_letter_queue" {
 
   labels = local.labels
 }
+
+resource "google_pubsub_topic" "outbox_publisher_trigger" {
+  name   = "outbox-publisher-trigger-${local.env_suffix}"
+  labels = local.labels
+}
+
+resource "google_pubsub_subscription" "outbox_publisher_trigger" {
+  name  = "outbox-publisher-trigger-sub-${local.env_suffix}"
+  topic = google_pubsub_topic.outbox_publisher_trigger.id
+
+  ack_deadline_seconds = 30
+
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.pr_checker.uri}/publish-outbox"
+
+    oidc_token {
+      service_account_email = google_service_account.pr_checker.email
+    }
+  }
+
+  retry_policy {
+    minimum_backoff = "10s"
+    maximum_backoff = "60s"
+  }
+
+  labels = local.labels
+}

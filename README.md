@@ -12,14 +12,14 @@ A distributed, AI-powered pipeline that transforms tickets into production-ready
 
 ## Quick Links
 
-| Resource | URL |
-|----------|-----|
-| **API Gateway (Production)** | <https://api-gateway-856475788601.us-central1.run.app> |
-| **GCP Console** | [Cloud Run Services](https://console.cloud.google.com/run?project=ticket-pipeline-486202) |
-| **Cloud SQL** | [pipeline-db-dev](https://console.cloud.google.com/sql/instances/pipeline-db-dev?project=ticket-pipeline-486202) |
-| **Cloud Logging** | [Logs Explorer](https://console.cloud.google.com/logs/query?project=ticket-pipeline-486202) |
-| **Pub/Sub Topics** | [Topics](https://console.cloud.google.com/cloudpubsub/topic/list?project=ticket-pipeline-486202) |
-| **Secret Manager** | [Secrets](https://console.cloud.google.com/security/secret-manager?project=ticket-pipeline-486202) |
+| Resource                     | URL                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **API Gateway (Production)** | <https://api-gateway-856475788601.us-central1.run.app>                                                           |
+| **GCP Console**              | [Cloud Run Services](https://console.cloud.google.com/run?project=ticket-pipeline-486202)                        |
+| **Cloud SQL**                | [pipeline-db-dev](https://console.cloud.google.com/sql/instances/pipeline-db-dev?project=ticket-pipeline-486202) |
+| **Cloud Logging**            | [Logs Explorer](https://console.cloud.google.com/logs/query?project=ticket-pipeline-486202)                      |
+| **Pub/Sub Topics**           | [Topics](https://console.cloud.google.com/cloudpubsub/topic/list?project=ticket-pipeline-486202)                 |
+| **Secret Manager**           | [Secrets](https://console.cloud.google.com/security/secret-manager?project=ticket-pipeline-486202)               |
 
 ### Client SDK
 
@@ -32,15 +32,15 @@ See [packages/pipeline-client/README.md](packages/pipeline-client/README.md) for
 
 ### API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/tickets` | List all tickets (with optional filters) |
-| `GET` | `/tickets/:id` | Get ticket by ID |
-| `GET` | `/tickets/notion/:notionId` | Find ticket by Notion page ID |
-| `POST` | `/tickets` | Create a new ticket |
-| `POST` | `/tickets/:id/transition` | Transition ticket state |
-| `POST` | `/tickets/:id/pr` | Set PR URL on ticket |
-| `POST` | `/sync/queue` | Queue a sync request (Notion/GitHub) |
+| Method | Endpoint                    | Description                              |
+| ------ | --------------------------- | ---------------------------------------- |
+| `GET`  | `/tickets`                  | List all tickets (with optional filters) |
+| `GET`  | `/tickets/:id`              | Get ticket by ID                         |
+| `GET`  | `/tickets/notion/:notionId` | Find ticket by Notion page ID            |
+| `POST` | `/tickets`                  | Create a new ticket                      |
+| `POST` | `/tickets/:id/transition`   | Transition ticket state                  |
+| `POST` | `/tickets/:id/pr`           | Set PR URL on ticket                     |
+| `POST` | `/sync/queue`               | Queue a sync request (Notion/GitHub)     |
 
 ---
 
@@ -105,14 +105,14 @@ flowchart TB
 
 ### Key Components
 
-| Component | Purpose |
-|-----------|---------|
-| **API Gateway** | REST API for agents to read/write ticket state |
-| **Cloud SQL** | PostgreSQL database for tickets, state history, sync queues |
-| **Redis** | Distributed locks, rate limiting, caching |
-| **pr-checker** | Polls GitHub for PR merge status, queues Notion updates |
-| **notion-sync** | Updates Notion pages with pipeline state |
-| **retry-worker** | Handles failed messages with exponential backoff |
+| Component        | Purpose                                                     |
+| ---------------- | ----------------------------------------------------------- |
+| **API Gateway**  | REST API for agents to read/write ticket state              |
+| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues |
+| **Redis**        | Distributed locks, rate limiting, caching                   |
+| **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates     |
+| **notion-sync**  | Updates Notion pages with pipeline state                    |
+| **retry-worker** | Handles failed messages with exponential backoff            |
 
 ---
 
@@ -209,33 +209,33 @@ ticket-to-pr-pipeline/
 
 ### Required for Local Development
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `postgres://pipeline:devpassword@localhost:5432/pipeline` |
-| `REDIS_URL` | Redis connection string | `redis://localhost:6379` |
-| `PIPELINE_API_KEY` | API key for agent authentication | `dev-api-key-12345` |
-| `NOTION_API_KEY` | Notion integration secret | `secret_xxx` |
-| `GITHUB_TOKEN` | GitHub personal access token | `ghp_xxx` |
-| `VM_ID` | Unique identifier for this agent | `local-dev` |
+| Variable           | Description                      | Example                                                   |
+| ------------------ | -------------------------------- | --------------------------------------------------------- |
+| `DATABASE_URL`     | PostgreSQL connection string     | `postgres://pipeline:devpassword@localhost:5432/pipeline` |
+| `REDIS_URL`        | Redis connection string          | `redis://localhost:6379`                                  |
+| `PIPELINE_API_KEY` | API key for agent authentication | `dev-api-key-12345`                                       |
+| `NOTION_API_KEY`   | Notion integration secret        | `secret_xxx`                                              |
+| `GITHUB_TOKEN`     | GitHub personal access token     | `ghp_xxx`                                                 |
+| `VM_ID`            | Unique identifier for this agent | `local-dev`                                               |
 
 ### Production (GCP)
 
-| Variable | Description | Source |
-|----------|-------------|--------|
-| `DATABASE_URL` | Cloud SQL connection | Secret Manager |
-| `REDIS_URL` | Memorystore connection | Secret Manager |
-| `PIPELINE_API_KEY` | API authentication | Secret Manager |
-| `NOTION_API_KEY` | Notion API key | Secret Manager |
-| `GITHUB_TOKEN` | GitHub token | Secret Manager |
-| `PUBSUB_PROJECT_ID` | GCP project for Pub/Sub | Environment |
+| Variable            | Description             | Source         |
+| ------------------- | ----------------------- | -------------- |
+| `DATABASE_URL`      | Cloud SQL connection    | Secret Manager |
+| `REDIS_URL`         | Memorystore connection  | Secret Manager |
+| `PIPELINE_API_KEY`  | API authentication      | Secret Manager |
+| `NOTION_API_KEY`    | Notion API key          | Secret Manager |
+| `GITHUB_TOKEN`      | GitHub token            | Secret Manager |
+| `PUBSUB_PROJECT_ID` | GCP project for Pub/Sub | Environment    |
 
 ### Optional
 
-| Variable | Description | Default |
-|----------|-------------|---------|
+| Variable               | Description                    | Default |
+| ---------------------- | ------------------------------ | ------- |
 | `PUBSUB_EMULATOR_HOST` | Pub/Sub emulator for local dev | Not set |
-| `LOG_LEVEL` | Logging verbosity | `info` |
-| `PORT` | HTTP server port | `8080` |
+| `LOG_LEVEL`            | Logging verbosity              | `info`  |
+| `PORT`                 | HTTP server port               | `8080`  |
 
 ---
 
@@ -243,21 +243,21 @@ ticket-to-pr-pipeline/
 
 The pipeline executes skills sequentially with human checkpoints (🔵) between phases:
 
-| Step | Skill | Purpose | Human Checkpoint |
-|------|-------|---------|------------------|
-| 1 | `ticket-intake` | Parse ticket URL (Notion or GitHub) | Review ticket summary |
-| 2 | `slack-context-fetcher` | Fetch Slack thread content | — |
-| 3 | `research-orchestrator` | Dispatch research subagents | Review research report |
-| 4 | `plan-generator` | Create implementation plan | Approve plan |
-| 5 | `pr-split-advisor` | Recommend PR splitting strategy | Choose split strategy |
-| 6 | `tdd-assessor` | Evaluate TDD benefit | Approve TDD approach |
-| 7 | `quality-gates-runner` | Run lint, typecheck, tests | — |
-| 8 | `review-orchestrator` | Dispatch reviewers | Triage comments |
-| 9 | `final-qa-launcher` | Start dev server, QA checklist | Manual verification |
-| 10 | `pr-creator` | Generate description, create PR | — |
-| 11 | `ci-checker` | Monitor CI, guide fixes | — |
-| — | `pipeline-tracker` | Sync status throughout | — |
-| — | `pr-merge-watcher` | Update Notion when merged | — |
+| Step | Skill                   | Purpose                             | Human Checkpoint       |
+| ---- | ----------------------- | ----------------------------------- | ---------------------- |
+| 1    | `ticket-intake`         | Parse ticket URL (Notion or GitHub) | Review ticket summary  |
+| 2    | `slack-context-fetcher` | Fetch Slack thread content          | —                      |
+| 3    | `research-orchestrator` | Dispatch research subagents         | Review research report |
+| 4    | `plan-generator`        | Create implementation plan          | Approve plan           |
+| 5    | `pr-split-advisor`      | Recommend PR splitting strategy     | Choose split strategy  |
+| 6    | `tdd-assessor`          | Evaluate TDD benefit                | Approve TDD approach   |
+| 7    | `quality-gates-runner`  | Run lint, typecheck, tests          | —                      |
+| 8    | `review-orchestrator`   | Dispatch reviewers                  | Triage comments        |
+| 9    | `final-qa-launcher`     | Start dev server, QA checklist      | Manual verification    |
+| 10   | `pr-creator`            | Generate description, create PR     | —                      |
+| 11   | `ci-checker`            | Monitor CI, guide fixes             | —                      |
+| —    | `pipeline-tracker`      | Sync status throughout              | —                      |
+| —    | `pr-merge-watcher`      | Update Notion when merged           | —                      |
 
 ---
 

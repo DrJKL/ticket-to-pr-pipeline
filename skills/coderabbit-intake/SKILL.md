@@ -1,6 +1,6 @@
 ---
 name: coderabbit-intake
-description: "Fast-track CodeRabbit issues to PRs. Finds newest unclaimed coderabbit issue, assesses complexity, claims it, and outputs implementation context. Use when asked to do coderabbit issues, pick up a coderabbit ticket, or work on coderabbit-created issues."
+description: 'Fast-track CodeRabbit issues to PRs. Finds newest unclaimed coderabbit issue, assesses complexity, claims it, and outputs implementation context. Use when asked to do coderabbit issues, pick up a coderabbit ticket, or work on coderabbit-created issues.'
 ---
 
 # CodeRabbit Intake
@@ -50,6 +50,7 @@ gh issue list --repo "$REPO" \
 ```
 
 If no issues found:
+
 ```
 ✅ No unclaimed CodeRabbit issues in $REPO.
 ```
@@ -65,6 +66,7 @@ gh issue view $NUMBER --repo "$REPO" --json title,body,labels,url,createdAt
 Parse the issue body and determine complexity:
 
 **Complex indicators** (suggest full pipeline):
+
 - 5+ files mentioned across different directories
 - Keywords: "centralize", "audit", "throughout codebase", "refactor all", "create new system", "implement store", "add rollback"
 - Vague scope without specific file references
@@ -72,6 +74,7 @@ Parse the issue body and determine complexity:
 - New architecture/patterns required
 
 **Simple indicators** (terminal branch OK):
+
 - 1-3 specific files listed
 - Keywords: "fix type", "rename", "update", "align with", "follow pattern", "localize", "replace"
 - Clear single transformation (e.g., "replace X with Y")
@@ -97,10 +100,10 @@ $ASSESSMENT_REASONING
 **Choose approach:**
 
 **(a) Full Pipeline** — Use `ticket-intake` for research, planning, and structured implementation
-    → Load: `ticket-intake` with issue URL
+→ Load: `ticket-intake` with issue URL
 
 **(b) Terminal Branch** — Implement directly, quality-checks, PR
-    → Continue below
+→ Continue below
 ```
 
 Wait for user input.
@@ -156,21 +159,24 @@ $ANY_CODE_SNIPPETS_FROM_ISSUE
 
 1. **Implement** the changes described above
 2. **Run quality checks:**
-   ```
-   Load the quality-checks skill
-   ```
-3. **Create PR:**
-   ```bash
-   gh pr create --repo $REPO --fill --body "Fixes #$NUMBER
-
-   ## Summary
-   [Brief description]
-
-   ## Changes
-   - [Change 1]
-   - [Change 2]"
-   ```
 ```
+
+Load the quality-checks skill
+
+````
+3. **Create PR:**
+```bash
+gh pr create --repo $REPO --fill --body "Fixes #$NUMBER
+
+## Summary
+[Brief description]
+
+## Changes
+- [Change 1]
+- [Change 2]"
+````
+
+````
 
 ### Step 8: Hand Off to Full Pipeline (if chosen)
 
@@ -181,7 +187,7 @@ Handing off to full pipeline...
 
 Load the `ticket-intake` skill with:
 $ISSUE_URL
-```
+````
 
 ## Parsing CodeRabbit Issue Body
 
@@ -189,21 +195,26 @@ CodeRabbit issues follow a consistent structure:
 
 ```markdown
 ## Context
+
 [Link to PR and comment]
 
 ## Issue / Problem / Goal
+
 [Description]
 
 ## Affected Files / File Location / Locations
+
 - `path/to/file.ts`
 
 ## References / Related
+
 - PR: #1234
 - Discussion: [link]
 - Requested by: @user
 ```
 
 Extract:
+
 - **Task**: From "Issue", "Problem", "Goal", "Task", "Requested Action" sections
 - **Files**: From "Affected Files", "File Location", "Locations" sections
 - **PR Reference**: URLs matching `github.com/.*/pull/\d+`
@@ -248,6 +259,7 @@ Run: gh auth login
 ## Integration with Issue Triage
 
 During issue-triage sessions, CodeRabbit issues should be **skipped** (not individually triaged):
+
 - Author is `coderabbitai[bot]` or `app/coderabbitai`
 - These are auto-generated refactoring suggestions
 - Handle them in batches using this skill, not during triage
@@ -255,6 +267,7 @@ During issue-triage sessions, CodeRabbit issues should be **skipped** (not indiv
 ### Batch Handling Suggestions
 
 When many CodeRabbit issues accumulate (20+), suggest to maintainers:
+
 1. **Batch-close low-priority**: Close refactoring issues that aren't urgent
 2. **Tech debt document**: Convert to a tracking document instead of individual issues
 3. **Good first issue**: Tag actionable ones with `good first issue` for contributors

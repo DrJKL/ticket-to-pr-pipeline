@@ -12,19 +12,21 @@ gh issue transfer <issue-number> <target-repo>
 
 ### ComfyUI Ecosystem
 
-| Issue Type | Transfer To | Signals |
-|------------|-------------|---------|
-| Backend/Python | `Comfy-Org/ComfyUI` | Model loading, Python errors, execution engine, API |
-| Manager (legacy) | `Comfy-Org/ComfyUI-Manager` | ComfyUI-Manager custom node, legacy install |
-| Desktop app | `Comfy-Org/desktop` | Electron, desktop-specific, installer |
+| Issue Type       | Transfer To                 | Signals                                             |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| Backend/Python   | `Comfy-Org/ComfyUI`         | Model loading, Python errors, execution engine, API |
+| Manager (legacy) | `Comfy-Org/ComfyUI-Manager` | ComfyUI-Manager custom node, legacy install         |
+| Desktop app      | `Comfy-Org/desktop`         | Electron, desktop-specific, installer               |
 
 ### Manager Disambiguation
 
 The Manager exists in two forms:
+
 - **Integrated Manager** (Desktop): Frontend issue → keep in frontend repo
 - **Legacy Manager** (custom node): Transfer to `Comfy-Org/ComfyUI-Manager`
 
 **How to tell:**
+
 - User on Desktop app → integrated (frontend issue)
 - User mentions "ComfyUI-Manager custom node" → legacy (transfer)
 - User mentions manual pip install → likely legacy (transfer)
@@ -52,6 +54,7 @@ gh issue transfer 8200 Comfy-Org/desktop
 ## Signals by Target
 
 ### → Comfy-Org/ComfyUI (Backend)
+
 - Stack traces with Python
 - Model loading errors
 - Execution/queue errors
@@ -60,12 +63,14 @@ gh issue transfer 8200 Comfy-Org/desktop
 - ComfyUI server errors
 
 ### → Comfy-Org/ComfyUI-Manager (Legacy)
+
 - Manager installation issues
 - Custom node installation via Manager
 - Manager UI issues (not Desktop integrated)
 - "ComfyUI-Manager" mentioned explicitly
 
 ### → Comfy-Org/desktop
+
 - Electron errors
 - Desktop app installation
 - macOS/Windows-specific app issues

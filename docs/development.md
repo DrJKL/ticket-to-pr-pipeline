@@ -15,14 +15,14 @@ Guide for setting up local development, running tests, adding new workers, and d
 
 ## Prerequisites
 
-| Tool | Version | Installation |
-|------|---------|--------------|
-| Node.js | 20+ | [nodejs.org](https://nodejs.org) or `nvm install 20` |
-| pnpm | 9+ | `npm install -g pnpm@9` |
-| Docker | 24+ | [docker.com](https://www.docker.com/get-started) |
-| Docker Compose | 2.20+ | Included with Docker Desktop |
-| gcloud CLI | Latest | [cloud.google.com/sdk](https://cloud.google.com/sdk/docs/install) (for production deployment) |
-| dbmate | Latest | `brew install dbmate` or [github.com/amacneil/dbmate](https://github.com/amacneil/dbmate) |
+| Tool           | Version | Installation                                                                                  |
+| -------------- | ------- | --------------------------------------------------------------------------------------------- |
+| Node.js        | 20+     | [nodejs.org](https://nodejs.org) or `nvm install 20`                                          |
+| pnpm           | 9+      | `npm install -g pnpm@9`                                                                       |
+| Docker         | 24+     | [docker.com](https://www.docker.com/get-started)                                              |
+| Docker Compose | 2.20+   | Included with Docker Desktop                                                                  |
+| gcloud CLI     | Latest  | [cloud.google.com/sdk](https://cloud.google.com/sdk/docs/install) (for production deployment) |
+| dbmate         | Latest  | `brew install dbmate` or [github.com/amacneil/dbmate](https://github.com/amacneil/dbmate)     |
 
 ---
 
@@ -188,17 +188,17 @@ mkdir -p apps/my-worker/src
 Create `apps/my-worker/src/index.ts`:
 
 ```typescript
-import { createLogger } from '@pipeline/logger';
-import { createHealthServer } from '@pipeline/shared/health';
-import { TicketRepository } from '@pipeline/db';
+import { createLogger } from '@pipeline/logger'
+import { createHealthServer } from '@pipeline/shared/health'
+import { TicketRepository } from '@pipeline/db'
 
-const logger = createLogger({ service: 'my-worker' });
+const logger = createLogger({ service: 'my-worker' })
 
 async function main() {
   const repo = new TicketRepository({
     databaseUrl: process.env.DATABASE_URL!,
     agentId: process.env.VM_ID || 'my-worker',
-  });
+  })
 
   // Start health server
   const healthServer = createHealthServer({
@@ -206,18 +206,18 @@ async function main() {
     checks: {
       database: () => repo.healthCheck(),
     },
-  });
+  })
 
-  await healthServer.start();
-  logger.info('Worker started');
+  await healthServer.start()
+  logger.info('Worker started')
 
   // Your worker logic here
 }
 
 main().catch((err) => {
-  logger.error({ err }, 'Worker failed to start');
-  process.exit(1);
-});
+  logger.error({ err }, 'Worker failed to start')
+  process.exit(1)
+})
 ```
 
 ### 3. Add Package Configuration
@@ -291,7 +291,7 @@ resource "google_cloud_run_v2_service" "my_worker" {
 
     containers {
       image = "${local.artifact_registry}/my-worker:latest"
-      
+
       ports {
         container_port = 8080
       }
@@ -427,6 +427,7 @@ Add to `.vscode/launch.json`:
 ### Trace a Request
 
 1. **Get request ID from logs**:
+
    ```bash
    grep "requestId" logs.txt | head -1
    ```
@@ -438,13 +439,13 @@ Add to `.vscode/launch.json`:
 
 ### Common Issues
 
-| Issue | Cause | Solution |
-|-------|-------|----------|
-| `ECONNREFUSED` to database | Postgres not running | `docker compose up -d postgres` |
-| `ECONNREFUSED` to Redis | Redis not running | `docker compose up -d redis` |
-| Migration fails | Wrong DATABASE_URL | Check connection string in `.env` |
-| 401 Unauthorized | Wrong API key | Check `PIPELINE_API_KEY` matches header |
-| Pub/Sub timeout | Emulator not running | `docker compose up -d pubsub-emulator` |
+| Issue                      | Cause                | Solution                                |
+| -------------------------- | -------------------- | --------------------------------------- |
+| `ECONNREFUSED` to database | Postgres not running | `docker compose up -d postgres`         |
+| `ECONNREFUSED` to Redis    | Redis not running    | `docker compose up -d redis`            |
+| Migration fails            | Wrong DATABASE_URL   | Check connection string in `.env`       |
+| 401 Unauthorized           | Wrong API key        | Check `PIPELINE_API_KEY` matches header |
+| Pub/Sub timeout            | Emulator not running | `docker compose up -d pubsub-emulator`  |
 
 ---
 
@@ -463,10 +464,10 @@ Always use structured logging:
 
 ```typescript
 // Good
-logger.info({ ticketId, action: 'created' }, 'Ticket created');
+logger.info({ ticketId, action: 'created' }, 'Ticket created')
 
 // Bad
-logger.info(`Ticket ${ticketId} created`);
+logger.info(`Ticket ${ticketId} created`)
 ```
 
 ### Error Handling
@@ -475,10 +476,10 @@ Wrap external API calls with error context:
 
 ```typescript
 try {
-  await notionClient.updatePage(pageId, properties);
+  await notionClient.updatePage(pageId, properties)
 } catch (err) {
-  logger.error({ err, pageId }, 'Failed to update Notion page');
-  throw new SyncError('NOTION_UPDATE_FAILED', { pageId, cause: err });
+  logger.error({ err, pageId }, 'Failed to update Notion page')
+  throw new SyncError('NOTION_UPDATE_FAILED', { pageId, cause: err })
 }
 ```
 

@@ -102,6 +102,7 @@ cat triage-state/comfyui-frontend.json | jq
 ### During Session
 
 Track:
+
 - Issues processed
 - Actions taken (version checks, labels, closes, transfers)
 - Issues pending verification response
@@ -136,6 +137,7 @@ gh issue list --repo Comfy-Org/ComfyUI_frontend --state open \
 ## Triage Comment Patterns
 
 Use consistent patterns so they can be detected:
+
 - `Version check:` — Requesting version verification
 - `This was reported on v` — Noting old version
 - `Could you verify` — Requesting user confirmation
@@ -154,6 +156,7 @@ Track issues awaiting user response:
 ```
 
 Check periodically:
+
 ```bash
 # Issues with verification request but no response
 gh issue view 7426 --json comments --jq '.comments[-1].author.login'

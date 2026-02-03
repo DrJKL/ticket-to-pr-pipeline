@@ -29,7 +29,7 @@ COPY --from=builder /app/packages/logger/dist ./packages/logger/dist
 COPY --from=builder /app/apps/retry-worker/package.json ./apps/retry-worker/
 COPY --from=builder /app/apps/retry-worker/dist ./apps/retry-worker/dist
 
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 ENV NODE_ENV=production
 ENV PORT=8080

@@ -1,41 +1,41 @@
-import { PubSub, Topic } from '@google-cloud/pubsub';
-import { createLogger } from '@pipeline/logger';
+import { PubSub, Topic } from '@google-cloud/pubsub'
+import { createLogger } from '@pipeline/logger'
 
-const logger = createLogger({ service: 'api-gateway' });
+const logger = createLogger({ service: 'api-gateway' })
 
-let pubsub: PubSub | null = null;
-let syncTopic: Topic | null = null;
+let pubsub: PubSub | null = null
+let syncTopic: Topic | null = null
 
-const TOPIC_NAME = 'notion-sync-requests';
+const TOPIC_NAME = 'notion-sync-requests'
 
 function getPubSub(): PubSub {
   if (!pubsub) {
-    pubsub = new PubSub();
+    pubsub = new PubSub()
   }
-  return pubsub;
+  return pubsub
 }
 
 function getSyncTopic(): Topic {
   if (!syncTopic) {
-    syncTopic = getPubSub().topic(TOPIC_NAME);
+    syncTopic = getPubSub().topic(TOPIC_NAME)
   }
-  return syncTopic;
+  return syncTopic
 }
 
 export interface SyncPayload {
-  status?: string;
-  prUrl?: string;
+  status?: string
+  prUrl?: string
 }
 
 export interface SyncRequest {
-  ticketId: string;
-  notionPageId: string;
-  action: 'update_status' | 'update_pr_url' | 'mark_done';
-  payload: SyncPayload;
-  idempotencyKey: string;
-  priority: 'high' | 'normal' | 'low';
-  requestedAt: string;
-  requestedBy?: string;
+  ticketId: string
+  notionPageId: string
+  action: 'update_status' | 'update_pr_url' | 'mark_done'
+  payload: SyncPayload
+  idempotencyKey: string
+  priority: 'high' | 'normal' | 'low'
+  requestedAt: string
+  requestedBy?: string
 }
 
 export async function queueSync(
@@ -46,9 +46,9 @@ export async function queueSync(
   priority: 'high' | 'normal' | 'low',
   agentId: string | null
 ): Promise<string> {
-  const topic = getSyncTopic();
+  const topic = getSyncTopic()
 
-  const idempotencyKey = `${ticketId}-${action}-${Date.now()}`;
+  const idempotencyKey = `${ticketId}-${action}-${Date.now()}`
 
   const message: SyncRequest = {
     ticketId,
@@ -59,7 +59,7 @@ export async function queueSync(
     priority,
     requestedAt: new Date().toISOString(),
     requestedBy: agentId || undefined,
-  };
+  }
 
   const messageId = await topic.publishMessage({
     json: message,
@@ -68,17 +68,17 @@ export async function queueSync(
       ticketId,
       action,
     },
-  });
+  })
 
-  logger.info({ ticketId, action, messageId }, 'Published sync request');
+  logger.info({ ticketId, action, messageId }, 'Published sync request')
 
-  return messageId;
+  return messageId
 }
 
 export async function closePubSub(): Promise<void> {
   if (pubsub) {
-    await pubsub.close();
-    pubsub = null;
-    syncTopic = null;
+    await pubsub.close()
+    pubsub = null
+    syncTopic = null
   }
 }

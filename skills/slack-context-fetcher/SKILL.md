@@ -88,24 +88,24 @@ echo "$SLACK_CONTEXT" > "$RUN_DIR/slack-context.md"
 ```
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID,
-});
+})
 
 // Update ticket metadata with Slack thread info
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 await client.updateTicket(ticketId, {
   metadata: {
     ...ticket.metadata,
     slackThreads: [
       ...(ticket.metadata?.slackThreads || []),
-      { url: threadUrl, fetched: new Date().toISOString(), messages: messageCount }
-    ]
-  }
-});
+      { url: threadUrl, fetched: new Date().toISOString(), messages: messageCount },
+    ],
+  },
+})
 ```
 
 ## Integration with ticket-intake
@@ -128,7 +128,7 @@ During ticket-intake, if Slack URLs detected:
 
 ## Output Artifacts
 
-| Artifact         | Location                            | Description                  |
-| ---------------- | ----------------------------------- | ---------------------------- |
-| slack-context.md | `runs/{ticket-id}/slack-context.md` | Thread content (local file)  |
-| Ticket metadata  | Pipeline API                        | Updated via API with refs    |
+| Artifact         | Location                            | Description                 |
+| ---------------- | ----------------------------------- | --------------------------- |
+| slack-context.md | `runs/{ticket-id}/slack-context.md` | Thread content (local file) |
+| Ticket metadata  | Pipeline API                        | Updated via API with refs   |

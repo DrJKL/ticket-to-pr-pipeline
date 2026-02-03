@@ -1,6 +1,6 @@
 ---
 name: issue-triage
-description: "Triages GitHub issue backlogs systematically. Categorizes, verifies relevance, requests context, escalates, and suggests repo improvements. Use when processing issues, cleaning up backlogs, or asked to triage."
+description: 'Triages GitHub issue backlogs systematically. Categorizes, verifies relevance, requests context, escalates, and suggests repo improvements. Use when processing issues, cleaning up backlogs, or asked to triage.'
 ---
 
 # Issue Triage
@@ -20,20 +20,20 @@ Systematically process GitHub issue backlogs with intelligent categorization, re
 
 ## Contents
 
-| Document | Purpose |
-|----------|---------|
-| [SKILL.md](./SKILL.md) | This file - overview and quick reference |
-| [reference/decision-tree.md](./reference/decision-tree.md) | Full decision flowchart for issue handling |
-| [reference/categories.md](./reference/categories.md) | Issue categories, labels, and signals |
-| [reference/relevance-checks.md](./reference/relevance-checks.md) | How to verify if issues are still valid |
-| [reference/transfer-targets.md](./reference/transfer-targets.md) | Where to transfer misplaced issues |
-| [reference/skip-patterns.md](./reference/skip-patterns.md) | Issues to skip during triage |
-| [workflows/triage-session.md](./workflows/triage-session.md) | Step-by-step triage session workflow |
-| [workflows/self-evolution.md](./workflows/self-evolution.md) | Pattern detection and improvement suggestions |
-| [workflows/escalation.md](./workflows/escalation.md) | When and how to escalate to humans |
-| [workflows/cross-machine-state.md](./workflows/cross-machine-state.md) | Track triage progress across sessions |
-| [templates/responses.md](./templates/responses.md) | Canned responses for common situations |
-| [templates/escalation-format.md](./templates/escalation-format.md) | Format for escalation reports |
+| Document                                                               | Purpose                                       |
+| ---------------------------------------------------------------------- | --------------------------------------------- |
+| [SKILL.md](./SKILL.md)                                                 | This file - overview and quick reference      |
+| [reference/decision-tree.md](./reference/decision-tree.md)             | Full decision flowchart for issue handling    |
+| [reference/categories.md](./reference/categories.md)                   | Issue categories, labels, and signals         |
+| [reference/relevance-checks.md](./reference/relevance-checks.md)       | How to verify if issues are still valid       |
+| [reference/transfer-targets.md](./reference/transfer-targets.md)       | Where to transfer misplaced issues            |
+| [reference/skip-patterns.md](./reference/skip-patterns.md)             | Issues to skip during triage                  |
+| [workflows/triage-session.md](./workflows/triage-session.md)           | Step-by-step triage session workflow          |
+| [workflows/self-evolution.md](./workflows/self-evolution.md)           | Pattern detection and improvement suggestions |
+| [workflows/escalation.md](./workflows/escalation.md)                   | When and how to escalate to humans            |
+| [workflows/cross-machine-state.md](./workflows/cross-machine-state.md) | Track triage progress across sessions         |
+| [templates/responses.md](./templates/responses.md)                     | Canned responses for common situations        |
+| [templates/escalation-format.md](./templates/escalation-format.md)     | Format for escalation reports                 |
 
 ## Core Principles
 
@@ -67,6 +67,7 @@ Uncertain?             → Escalate
 ## Skip Patterns
 
 Skip these issues entirely:
+
 - **CodeRabbit auto-issues**: author `coderabbitai[bot]`
 - **Issues with in-flight PRs**: Note the PR, skip triage
 - **Recently active with maintainers**: Being worked on
@@ -75,45 +76,51 @@ Skip these issues entirely:
 ## Version Staleness
 
 Request verification when reported version is >3 minor versions old:
+
 - Use comment patterns: "Version check:" and "This was reported on v"
 - Reference specific PRs that may have fixed the issue
 
 ## Transfer vs Close
 
 **Transfer** when issue belongs elsewhere:
+
 ```bash
 gh issue transfer <number> <target-repo>
 ```
 
 **Close as wontfix** when:
+
 - Working as designed
 - User misunderstanding
 - Workaround IS the permanent solution
 
 **Keep open** when:
+
 - Workaround is temporary
 - Underlying bug still exists
 - API improvement still needed
 
 ## Confidence Thresholds
 
-| Confidence | Action |
-|------------|--------|
-| >80% | Act automatically |
-| 50-80% | Act but flag for review |
-| <50% | Escalate, suggest but don't act |
+| Confidence | Action                          |
+| ---------- | ------------------------------- |
+| >80%       | Act automatically               |
+| 50-80%     | Act but flag for review         |
+| <50%       | Escalate, suggest but don't act |
 
 ## Dosu Bot Integration
 
 If Dosu has commented:
+
 1. Parse Dosu's analysis as starting context
-2. Use linked PRs/issues for cross-referencing  
+2. Use linked PRs/issues for cross-referencing
 3. Don't duplicate questions Dosu already asked
 4. Validate Dosu's code suggestions against current codebase (can be outdated)
 
 ## Key Commands
 
 Before starting, gather context:
+
 ```bash
 # List existing labels (verify before using)
 gh label list

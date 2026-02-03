@@ -1,13 +1,13 @@
-import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
-import { HTTPException } from 'hono/http-exception';
-import { createLogger } from '@pipeline/logger';
+import { Hono } from 'hono'
+import { zValidator } from '@hono/zod-validator'
+import { HTTPException } from 'hono/http-exception'
+import { createLogger } from '@pipeline/logger'
 import {
   CreateTicketSchema,
   TransitionStateSchema,
   SetPRCreatedSchema,
   ListTicketsQuerySchema,
-} from '../types/index.js';
+} from '../types/index.js'
 import {
   createTicket,
   getTicketById,
@@ -16,139 +16,139 @@ import {
   listTickets,
   transitionState,
   setPRCreated,
-} from '../services/ticket-service.js';
+} from '../services/ticket-service.js'
 
-const logger = createLogger({ service: 'api-gateway' });
+const logger = createLogger({ service: 'api-gateway' })
 
-const tickets = new Hono();
+const tickets = new Hono()
 
 tickets.post('/', zValidator('json', CreateTicketSchema), async (c) => {
-  const input = c.req.valid('json');
-  const { agentId } = c.get('auth');
+  const input = c.req.valid('json')
+  const { agentId } = c.get('auth')
 
   try {
-    const ticket = await createTicket(input, agentId);
-    return c.json(ticket, 201);
+    const ticket = await createTicket(input, agentId)
+    return c.json(ticket, 201)
   } catch (err) {
-    logger.error({ err }, 'Failed to create ticket');
-    throw new HTTPException(500, { message: 'Failed to create ticket' });
+    logger.error({ err }, 'Failed to create ticket')
+    throw new HTTPException(500, { message: 'Failed to create ticket' })
   }
-});
+})
 
 tickets.get('/', zValidator('query', ListTicketsQuerySchema), async (c) => {
-  const query = c.req.valid('query');
+  const query = c.req.valid('query')
 
   try {
-    const result = await listTickets(query);
+    const result = await listTickets(query)
     return c.json({
       tickets: result.tickets,
       total: result.total,
       limit: query.limit,
       offset: query.offset,
-    });
+    })
   } catch (err) {
-    logger.error({ err }, 'Failed to list tickets');
-    throw new HTTPException(500, { message: 'Failed to list tickets' });
+    logger.error({ err }, 'Failed to list tickets')
+    throw new HTTPException(500, { message: 'Failed to list tickets' })
   }
-});
+})
 
 tickets.get('/:id', async (c) => {
-  const id = c.req.param('id');
+  const id = c.req.param('id')
 
   try {
-    const ticket = await getTicketById(id);
+    const ticket = await getTicketById(id)
 
     if (!ticket) {
-      throw new HTTPException(404, { message: 'Ticket not found' });
+      throw new HTTPException(404, { message: 'Ticket not found' })
     }
 
-    return c.json(ticket);
+    return c.json(ticket)
   } catch (err) {
-    if (err instanceof HTTPException) throw err;
-    logger.error({ err, ticketId: id }, 'Failed to get ticket');
-    throw new HTTPException(500, { message: 'Failed to get ticket' });
+    if (err instanceof HTTPException) throw err
+    logger.error({ err, ticketId: id }, 'Failed to get ticket')
+    throw new HTTPException(500, { message: 'Failed to get ticket' })
   }
-});
+})
 
 tickets.get('/by-notion/:notionPageId', async (c) => {
-  const notionPageId = c.req.param('notionPageId');
+  const notionPageId = c.req.param('notionPageId')
 
   try {
-    const ticket = await findByNotionId(notionPageId);
+    const ticket = await findByNotionId(notionPageId)
 
     if (!ticket) {
-      throw new HTTPException(404, { message: 'Ticket not found' });
+      throw new HTTPException(404, { message: 'Ticket not found' })
     }
 
-    return c.json(ticket);
+    return c.json(ticket)
   } catch (err) {
-    if (err instanceof HTTPException) throw err;
-    logger.error({ err, notionPageId }, 'Failed to find ticket by Notion ID');
-    throw new HTTPException(500, { message: 'Failed to find ticket' });
+    if (err instanceof HTTPException) throw err
+    logger.error({ err, notionPageId }, 'Failed to find ticket by Notion ID')
+    throw new HTTPException(500, { message: 'Failed to find ticket' })
   }
-});
+})
 
 tickets.get('/by-github/:repo{.+}/:issueId', async (c) => {
-  const repo = c.req.param('repo');
-  const issueId = parseInt(c.req.param('issueId'), 10);
+  const repo = c.req.param('repo')
+  const issueId = parseInt(c.req.param('issueId'), 10)
 
   if (isNaN(issueId)) {
-    throw new HTTPException(400, { message: 'Invalid issue ID' });
+    throw new HTTPException(400, { message: 'Invalid issue ID' })
   }
 
   try {
-    const ticket = await findByGitHubIssue(repo, issueId);
+    const ticket = await findByGitHubIssue(repo, issueId)
 
     if (!ticket) {
-      throw new HTTPException(404, { message: 'Ticket not found' });
+      throw new HTTPException(404, { message: 'Ticket not found' })
     }
 
-    return c.json(ticket);
+    return c.json(ticket)
   } catch (err) {
-    if (err instanceof HTTPException) throw err;
-    logger.error({ err, repo, issueId }, 'Failed to find ticket by GitHub issue');
-    throw new HTTPException(500, { message: 'Failed to find ticket' });
+    if (err instanceof HTTPException) throw err
+    logger.error({ err, repo, issueId }, 'Failed to find ticket by GitHub issue')
+    throw new HTTPException(500, { message: 'Failed to find ticket' })
   }
-});
+})
 
 tickets.post('/:id/transition', zValidator('json', TransitionStateSchema), async (c) => {
-  const id = c.req.param('id');
-  const input = c.req.valid('json');
-  const { agentId } = c.get('auth');
+  const id = c.req.param('id')
+  const input = c.req.valid('json')
+  const { agentId } = c.get('auth')
 
   try {
-    const ticket = await transitionState(id, input.to_state, agentId, input.reason);
-    return c.json(ticket);
+    const ticket = await transitionState(id, input.to_state, agentId, input.reason)
+    return c.json(ticket)
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to transition state';
+    const message = err instanceof Error ? err.message : 'Failed to transition state'
 
     if (message.includes('Invalid state transition') || message.includes('not found')) {
-      throw new HTTPException(400, { message });
+      throw new HTTPException(400, { message })
     }
 
-    logger.error({ err, ticketId: id }, 'Failed to transition ticket state');
-    throw new HTTPException(500, { message: 'Failed to transition state' });
+    logger.error({ err, ticketId: id }, 'Failed to transition ticket state')
+    throw new HTTPException(500, { message: 'Failed to transition state' })
   }
-});
+})
 
 tickets.post('/:id/pr', zValidator('json', SetPRCreatedSchema), async (c) => {
-  const id = c.req.param('id');
-  const { pr_url } = c.req.valid('json');
-  const { agentId } = c.get('auth');
+  const id = c.req.param('id')
+  const { pr_url } = c.req.valid('json')
+  const { agentId } = c.get('auth')
 
   try {
-    const ticket = await setPRCreated(id, pr_url, agentId);
-    return c.json(ticket);
+    const ticket = await setPRCreated(id, pr_url, agentId)
+    return c.json(ticket)
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to set PR';
+    const message = err instanceof Error ? err.message : 'Failed to set PR'
 
     if (message.includes('Invalid') || message.includes('not found')) {
-      throw new HTTPException(400, { message });
+      throw new HTTPException(400, { message })
     }
 
-    logger.error({ err, ticketId: id }, 'Failed to set PR');
-    throw new HTTPException(500, { message: 'Failed to set PR' });
+    logger.error({ err, ticketId: id }, 'Failed to set PR')
+    throw new HTTPException(500, { message: 'Failed to set PR' })
   }
-});
+})
 
-export { tickets };
+export { tickets }

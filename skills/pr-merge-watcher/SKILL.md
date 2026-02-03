@@ -28,14 +28,14 @@ AGENT_ID="pr-merge-watcher"
 Query the API for tickets in PR_CREATED state:
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID ?? 'pr-merge-watcher',
-});
+})
 
-const { tickets } = await client.listTickets({ state: 'PR_CREATED', limit: 100 });
+const { tickets } = await client.listTickets({ state: 'PR_CREATED', limit: 100 })
 ```
 
 ### 2. Check PR Merge Status
@@ -60,10 +60,10 @@ For each merged PR, transition state and queue Notion update:
 ```typescript
 if (prState === 'MERGED') {
   // Transition to DONE
-  await client.transitionState(ticket.id, 'DONE', 'pr-merged');
-  
+  await client.transitionState(ticket.id, 'DONE', 'pr-merged')
+
   // Queue Notion update (may be automatic depending on server config)
-  await client.queueSync(ticket.id, 'update_notion', { status: 'Done' });
+  await client.queueSync(ticket.id, 'update_notion', { status: 'Done' })
 }
 ```
 
@@ -202,10 +202,10 @@ If ticket page no longer exists:
 
 **State Transitions:**
 
-| Current State | PR Status | New State | Reason      |
-| ------------- | --------- | --------- | ----------- |
-| PR_CREATED    | MERGED    | DONE      | pr-merged   |
-| PR_CREATED    | CLOSED    | ABANDONED | pr-closed   |
+| Current State | PR Status | New State   | Reason    |
+| ------------- | --------- | ----------- | --------- |
+| PR_CREATED    | MERGED    | DONE        | pr-merged |
+| PR_CREATED    | CLOSED    | ABANDONED   | pr-closed |
 | PR_CREATED    | OPEN      | (no change) | -         |
 
 ## Notion Sync
@@ -221,15 +221,15 @@ For immediate updates, check if your server auto-queues Notion syncs on state tr
 ## Error Handling
 
 ```typescript
-import { PipelineAPIError } from '@pipeline/client';
+import { PipelineAPIError } from '@pipeline/client'
 
 try {
-  const { tickets } = await client.listTickets({ state: 'PR_CREATED' });
+  const { tickets } = await client.listTickets({ state: 'PR_CREATED' })
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API Error ${error.status}: ${error.message}`);
+    console.error(`API Error ${error.status}: ${error.message}`)
   }
-  throw error;
+  throw error
 }
 ```
 

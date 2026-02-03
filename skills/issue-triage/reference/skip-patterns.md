@@ -9,16 +9,19 @@ Issues to skip during triage (don't process, just note and move on).
 **Author**: `coderabbitai[bot]`
 
 These are automated refactoring suggestions. They:
+
 - Are generated in bulk
 - Often low priority
 - Need batch handling, not individual triage
 
 **Detection**:
+
 ```bash
 gh issue list --author "coderabbitai[bot]" --state open
 ```
 
 **Handling options** (suggest to maintainers):
+
 - Batch-close low-priority ones
 - Convert to "tech debt" tracking document
 - Add "good first issue" to actionable ones
@@ -28,6 +31,7 @@ gh issue list --author "coderabbitai[bot]" --state open
 If an open PR addresses the issue, skip triage.
 
 **Detection**:
+
 ```bash
 gh pr list --state open --search "fixes #<number>"
 gh pr list --state open --search "closes #<number>"
@@ -46,6 +50,7 @@ Someone owns it and is (presumably) working on it.
 Recent activity from maintainers indicates ongoing work.
 
 **Signals**:
+
 - Maintainer comment in last 7 days
 - `in-progress` or similar label
 - Part of active milestone/project
@@ -75,8 +80,8 @@ gh issue list --state open --label "Potential Bug" --limit 50 \
 
 When you encounter many skippable issues, suggest improvements:
 
-| Pattern | Suggestion |
-|---------|------------|
-| 20+ CodeRabbit issues | Recommend batch closure or "tech debt" doc |
-| Many assigned but stale | Recommend checking assignment staleness |
-| Many with same in-flight PR | Recommend PR labels referencing issues |
+| Pattern                     | Suggestion                                 |
+| --------------------------- | ------------------------------------------ |
+| 20+ CodeRabbit issues       | Recommend batch closure or "tech debt" doc |
+| Many assigned but stale     | Recommend checking assignment staleness    |
+| Many with same in-flight PR | Recommend PR labels referencing issues     |

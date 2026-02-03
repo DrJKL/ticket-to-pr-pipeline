@@ -183,6 +183,7 @@ This section covers response procedures for each alert configured in `terraform/
 **Response Steps:**
 
 1. **Identify affected service** via Cloud Monitoring or Slack alert:
+
    ```bash
    gcloud logging read \
      'resource.type="cloud_run_revision" AND severity>=ERROR' \
@@ -190,6 +191,7 @@ This section covers response procedures for each alert configured in `terraform/
    ```
 
 2. **Check recent deployments**:
+
    ```bash
    gcloud run revisions list --service=<service-name> --region=us-central1 --limit=5
    ```
@@ -214,6 +216,7 @@ This section covers response procedures for each alert configured in `terraform/
 **Response Steps:**
 
 1. **Identify slow endpoints** via Cloud Logging:
+
    ```bash
    gcloud logging read \
      'resource.type="cloud_run_revision" AND httpRequest.latency>"5s"' \
@@ -221,6 +224,7 @@ This section covers response procedures for each alert configured in `terraform/
    ```
 
 2. **Check database query performance**:
+
    ```sql
    SELECT query, calls, mean_exec_time, total_exec_time
    FROM pg_stat_statements
@@ -229,11 +233,13 @@ This section covers response procedures for each alert configured in `terraform/
    ```
 
 3. **Check for connection pool exhaustion**:
+
    ```sql
    SELECT count(*), state FROM pg_stat_activity GROUP BY state;
    ```
 
 4. **If external API slow** → Check rate limiting in Redis:
+
    ```bash
    redis-cli -h <redis-host> GET notion:backoff
    ```
@@ -251,12 +257,14 @@ This section covers response procedures for each alert configured in `terraform/
 **Response Steps:**
 
 1. **Check DLQ message count**:
+
    ```bash
    gcloud pubsub subscriptions list --filter="name~dlq" \
      --format="table(name,ackDeadlineSeconds,messageRetentionDuration)"
    ```
 
 2. **Review failed messages** in retry-worker logs:
+
    ```bash
    gcloud logging read \
      'resource.type="cloud_run_revision" AND resource.labels.service_name="retry-worker" AND severity>=WARNING' \
@@ -285,27 +293,31 @@ This section covers response procedures for each alert configured in `terraform/
 **Response Steps:**
 
 1. **Check Cloud SQL instance status**:
+
    ```bash
    gcloud sql instances describe pipeline-db --project=ticket-pipeline-486202 \
      --format="value(state,settings.activationPolicy)"
    ```
 
 2. **Verify instance isn't stopped** (activation policy):
+
    ```bash
    gcloud sql instances patch pipeline-db --activation-policy=ALWAYS
    ```
 
 3. **Check connection count and kill stuck connections**:
+
    ```sql
    SELECT usename, application_name, state, query_start, query
    FROM pg_stat_activity WHERE state != 'idle';
-   
+
    SELECT pg_terminate_backend(pid)
    FROM pg_stat_activity
    WHERE state = 'active' AND query_start < now() - interval '10 minutes';
    ```
 
 4. **If pool exhausted → Restart all services**:
+
    ```bash
    for svc in api-gateway pr-checker notion-sync retry-worker; do
      gcloud run services update $svc --region=us-central1 --project=ticket-pipeline-486202
@@ -325,6 +337,7 @@ This section covers response procedures for each alert configured in `terraform/
 **Response Steps:**
 
 1. **Identify failing service** (notion-sync or pr-checker):
+
    ```bash
    gcloud logging read \
      'resource.type="cloud_run_revision" AND jsonPayload.error IS NOT NULL' \
@@ -332,11 +345,13 @@ This section covers response procedures for each alert configured in `terraform/
    ```
 
 2. **Check for rate limiting** in Redis:
+
    ```bash
    redis-cli -h <redis-host> GET notion:rate_limit:tokens
    ```
 
 3. **Review specific ticket failures**:
+
    ```sql
    SELECT id, title, state, notion_sync_error, updated_at
    FROM tickets WHERE notion_sync_error IS NOT NULL
@@ -419,11 +434,11 @@ WHERE state = 'active'
 ### Table Size Check
 
 ```sql
-SELECT 
-  schemaname, 
-  tablename, 
+SELECT
+  schemaname,
+  tablename,
   pg_size_pretty(pg_total_relation_size(schemaname || '.' || tablename)) as size
-FROM pg_tables 
+FROM pg_tables
 WHERE schemaname = 'public'
 ORDER BY pg_total_relation_size(schemaname || '.' || tablename) DESC;
 ```
@@ -434,12 +449,12 @@ ORDER BY pg_total_relation_size(schemaname || '.' || tablename) DESC;
 
 ### When to Scale
 
-| Symptom | Metric | Action |
-|---------|--------|--------|
-| High latency | P95 > 3s | Increase min instances |
-| Request throttling | 429 responses | Increase max instances |
-| Memory pressure | Memory utilization > 80% | Increase memory limits |
-| Queue backlog | Undelivered messages > 100 | Scale workers |
+| Symptom            | Metric                     | Action                 |
+| ------------------ | -------------------------- | ---------------------- |
+| High latency       | P95 > 3s                   | Increase min instances |
+| Request throttling | 429 responses              | Increase max instances |
+| Memory pressure    | Memory utilization > 80%   | Increase memory limits |
+| Queue backlog      | Undelivered messages > 100 | Scale workers          |
 
 ### Scaling Cloud Run Services
 
@@ -468,12 +483,12 @@ gcloud sql instances patch pipeline-db --storage-size=50GB
 
 ### Scaling Recommendations by Service
 
-| Service | Default | High Load | Notes |
-|---------|---------|-----------|-------|
-| api-gateway | 0-10 instances | 2-20 instances | Set min=2 for production |
-| notion-sync | 0-5 instances | 1-10 instances | Bound by Notion rate limits |
-| pr-checker | 0-5 instances | 0-5 instances | Runs on schedule |
-| retry-worker | 0-3 instances | 0-5 instances | Scale during incident recovery |
+| Service      | Default        | High Load      | Notes                          |
+| ------------ | -------------- | -------------- | ------------------------------ |
+| api-gateway  | 0-10 instances | 2-20 instances | Set min=2 for production       |
+| notion-sync  | 0-5 instances  | 1-10 instances | Bound by Notion rate limits    |
+| pr-checker   | 0-5 instances  | 0-5 instances  | Runs on schedule               |
+| retry-worker | 0-3 instances  | 0-5 instances  | Scale during incident recovery |
 
 ---
 
@@ -485,7 +500,7 @@ gcloud sql instances patch pipeline-db --storage-size=50GB
 # Liveness check
 curl -f https://api-gateway-<hash>.run.app/health/live
 
-# Readiness check  
+# Readiness check
 curl -f https://api-gateway-<hash>.run.app/health/ready
 
 # Full health check with dependency status
@@ -508,7 +523,7 @@ done
 ### Database Health
 
 ```sql
-SELECT 
+SELECT
   pg_is_in_recovery() as is_replica,
   pg_postmaster_start_time() as started_at,
   (SELECT count(*) FROM pg_stat_activity) as connections;
@@ -538,8 +553,9 @@ ORDER BY state_changed_at;
 ```
 
 **Resolution**: Manually transition state if agent crashed:
+
 ```sql
-UPDATE tickets 
+UPDATE tickets
 SET state = 'BLOCKED', previous_state = state, state_changed_at = NOW()
 WHERE id = '<ticket-id>';
 ```
@@ -549,6 +565,7 @@ WHERE id = '<ticket-id>';
 **Symptoms**: Ticket state changed but Notion page wasn't updated
 
 1. **Check sync queue**:
+
    ```sql
    SELECT * FROM sync_queue WHERE ticket_id = '<ticket-id>' ORDER BY created_at DESC LIMIT 5;
    ```
@@ -573,6 +590,7 @@ WHERE id = '<ticket-id>';
 **Symptoms**: Notion or GitHub API returning 429 errors
 
 1. **Check rate limit state in Redis**:
+
    ```bash
    redis-cli -h <redis-host> GET notion:rate_limit:tokens
    redis-cli -h <redis-host> TTL notion:backoff
@@ -587,12 +605,12 @@ WHERE id = '<ticket-id>';
 
 ## Emergency Contacts
 
-| Role | Contact |
-|------|---------|
+| Role             | Contact                  |
+| ---------------- | ------------------------ |
 | On-call Engineer | Check PagerDuty schedule |
-| Platform Lead | @platform-lead |
-| GCP Support | GCP Console → Support |
-| Notion Support | support@notion.so |
+| Platform Lead    | @platform-lead           |
+| GCP Support      | GCP Console → Support    |
+| Notion Support   | support@notion.so        |
 
 ---
 
@@ -607,14 +625,17 @@ WHERE id = '<ticket-id>';
 **Resolved**: YYYY-MM-DD HH:MM UTC
 
 ### Summary
+
 Brief description of the incident.
 
 ### Impact
+
 - Users affected:
 - Services affected:
 - Duration:
 
 ### Timeline
+
 - HH:MM - Alert triggered
 - HH:MM - Investigation started
 - HH:MM - Root cause identified
@@ -622,12 +643,15 @@ Brief description of the incident.
 - HH:MM - Resolution confirmed
 
 ### Root Cause
+
 Description of what caused the incident.
 
 ### Resolution
+
 What was done to resolve the incident.
 
 ### Action Items
+
 - [ ] Short-term fix
 - [ ] Long-term prevention
 - [ ] Documentation updates

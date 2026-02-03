@@ -32,24 +32,24 @@ gh issue view {number} --repo {owner}/{repo} --comments
 
 Map GitHub issue fields to normalized ticket.json:
 
-| GitHub Field   | ticket.json Field | Notes                            |
-| -------------- | ----------------- | -------------------------------- |
-| title          | title             | Direct mapping                   |
-| body           | description       | Issue body/description           |
-| state          | status            | Map: open → "Not Started"        |
-| labels         | labels            | Array of label names             |
-| assignees      | assignee          | First assignee login             |
-| author         | author            | Issue author login               |
-| milestone      | milestone         | Milestone title if present       |
-| comments       | comments          | Array of comment objects         |
-| linkedPRs      | linkedPRs         | PRs linked to this issue         |
+| GitHub Field | ticket.json Field | Notes                      |
+| ------------ | ----------------- | -------------------------- |
+| title        | title             | Direct mapping             |
+| body         | description       | Issue body/description     |
+| state        | status            | Map: open → "Not Started"  |
+| labels       | labels            | Array of label names       |
+| assignees    | assignee          | First assignee login       |
+| author       | author            | Issue author login         |
+| milestone    | milestone         | Milestone title if present |
+| comments     | comments          | Array of comment objects   |
+| linkedPRs    | linkedPRs         | PRs linked to this issue   |
 
 ### Priority Mapping
 
 Infer priority from labels:
 
 - `priority:critical`, `P0` → "Critical"
-- `priority:high`, `P1` → "High"  
+- `priority:high`, `P1` → "High"
 - `priority:medium`, `P2` → "Medium"
 - `priority:low`, `P3` → "Low"
 - No priority label → "Medium" (default)
@@ -102,7 +102,7 @@ Log any updates to `status.json`:
 {
   "source": "github",
   "githubOwner": "Comfy-Org",
-  "githubRepo": "ComfyUI_frontend", 
+  "githubRepo": "ComfyUI_frontend",
   "githubIssueNumber": 123,
   "githubIssueUrl": "https://github.com/Comfy-Org/ComfyUI_frontend/issues/123",
   "labels": ["bug", "area:ui", "priority:high"],
@@ -120,10 +120,12 @@ gh issue view {number} --repo {owner}/{repo} --comments | grep -A 100 "dosu"
 ```
 
 Look for comments from:
+
 - `dosu[bot]`
 - `dosu-bot`
 
 Extract Dosu analysis which typically includes:
+
 - Root cause analysis
 - Suggested files to modify
 - Related issues/PRs

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.nx/
+coverage/
+pnpm-lock.yaml
+*.min.js
+*.min.css
+terraform/.terraform/
+db/migrations/

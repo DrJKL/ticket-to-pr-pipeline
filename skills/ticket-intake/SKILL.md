@@ -9,10 +9,10 @@ Parses a ticket URL from supported sources (Notion or GitHub), extracts all rele
 
 ## Supported Sources
 
-| Source | URL Pattern                                    | Provider File       |
-| ------ | ---------------------------------------------- | ------------------- |
+| Source | URL Pattern                                         | Provider File         |
+| ------ | --------------------------------------------------- | --------------------- |
 | Notion | `https://notion.so/...` `https://www.notion.so/...` | `providers/notion.md` |
-| GitHub | `https://github.com/{owner}/{repo}/issues/{n}` | `providers/github.md` |
+| GitHub | `https://github.com/{owner}/{repo}/issues/{n}`      | `providers/github.md` |
 
 ## Quick Start
 
@@ -67,6 +67,7 @@ Read the appropriate provider file for source-specific instructions:
 - **GitHub**: `providers/github.md` - Uses `gh` CLI, handles Dosu comments
 
 Follow the provider's instructions for:
+
 - Fetching content
 - Extracting properties
 - Updating the source
@@ -95,31 +96,31 @@ All providers must extract normalized ticket data following `schema.md`:
 ### Step 4: Create Ticket via API
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
 // Create a new ticket
 const ticket = await client.createTicket({
-  notion_page_id: 'abc12345-...',  // Full Notion page UUID (for Notion tickets)
+  notion_page_id: 'abc12345-...', // Full Notion page UUID (for Notion tickets)
   title: 'Ticket title',
-  source: 'notion',  // or 'github'
+  source: 'notion', // or 'github'
   metadata: {
     description: 'Full description',
     priority: 'High',
     labels: ['bug', 'frontend'],
     acceptanceCriteria: ['Criterion 1', 'Criterion 2'],
   },
-});
+})
 
 // Transition to research phase
-await client.transitionState(ticket.id, 'RESEARCH', 'Intake complete, starting research');
+await client.transitionState(ticket.id, 'RESEARCH', 'Intake complete, starting research')
 
 // Queue a source update via the sync queue
-await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress' });
+await client.queueSync(ticket.id, 'UPDATE_NOTION_STATUS', { status: 'In Progress' })
 ```
 
 **Local working artifacts** can still be saved to `$PIPELINE_DIR/runs/{ticket-id}/` for files like `research-report.md`, `plan.md`, etc.
@@ -188,6 +189,7 @@ Received: [provided URL]
 ### Provider-Specific Errors
 
 See individual provider files for source-specific error handling:
+
 - `providers/notion.md` - Authentication, page not found
 - `providers/github.md` - Auth, rate limits, issue not found
 
@@ -214,15 +216,15 @@ Proceeding with available data...
 
 ### Available Methods
 
-| Method | Description |
-|--------|-------------|
-| `createTicket({ notion_page_id, title, source, metadata })` | Create a new ticket in the API |
-| `getTicket(id)` | Retrieve a ticket by ID |
-| `findByNotionId(notionPageId)` | Look up a ticket by its Notion page ID |
-| `listTickets({ state, agent_id, limit, offset })` | List tickets with optional filters |
-| `transitionState(id, state, reason)` | Move ticket to a new state (e.g., `'RESEARCH'`) |
-| `setPRCreated(id, prUrl)` | Mark ticket as having a PR created |
-| `queueSync(id, action, payload)` | Queue a sync action (e.g., Notion status update) |
+| Method                                                      | Description                                      |
+| ----------------------------------------------------------- | ------------------------------------------------ |
+| `createTicket({ notion_page_id, title, source, metadata })` | Create a new ticket in the API                   |
+| `getTicket(id)`                                             | Retrieve a ticket by ID                          |
+| `findByNotionId(notionPageId)`                              | Look up a ticket by its Notion page ID           |
+| `listTickets({ state, agent_id, limit, offset })`           | List tickets with optional filters               |
+| `transitionState(id, state, reason)`                        | Move ticket to a new state (e.g., `'RESEARCH'`)  |
+| `setPRCreated(id, prUrl)`                                   | Mark ticket as having a PR created               |
+| `queueSync(id, action, payload)`                            | Queue a sync action (e.g., Notion status update) |
 
 ### Error Handling
 

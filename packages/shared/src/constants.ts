@@ -7,11 +7,11 @@ export const STATE_TO_NOTION_STATUS: Record<string, string> = {
   PR_CREATED: 'In Review',
   DONE: 'Done',
   ABANDONED: 'Not Started',
-};
+}
 
 export const NOTION_STATUS_TO_STATE: Record<string, string> = {
   'Not Started': 'INTAKE',
   'In Progress': 'IMPLEMENTATION',
   'In Review': 'PR_CREATED',
-  'Done': 'DONE',
-};
+  Done: 'DONE',
+}

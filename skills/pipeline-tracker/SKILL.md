@@ -30,14 +30,14 @@ export AGENT_ID="pipeline-tracker"               # Identifies this agent in logs
 1. **Query tickets from API:**
 
    ```typescript
-   import { PipelineClient } from '@pipeline/client';
+   import { PipelineClient } from '@pipeline/client'
 
    const client = new PipelineClient({
      apiUrl: process.env.PIPELINE_API_URL!,
      agentId: process.env.AGENT_ID!,
-   });
+   })
 
-   const { tickets } = await client.listTickets({});
+   const { tickets } = await client.listTickets({})
    ```
 
 2. **Present dashboard:**
@@ -47,11 +47,11 @@ export AGENT_ID="pipeline-tracker"               # Identifies this agent in logs
 
    ## Active Tickets
 
-   | Ticket  | State      | PR   | Last Updated |
-   | ------- | ---------- | ---- | ------------ |
-   | {title} | 🟢 RESEARCH | -    | 2h ago       |
-   | {title} | 🟡 PR_CREATED | #123 | 1d ago    |
-   | {title} | 🔴 BLOCKED | -    | 3d ago       |
+   | Ticket  | State         | PR   | Last Updated |
+   | ------- | ------------- | ---- | ------------ |
+   | {title} | 🟢 RESEARCH   | -    | 2h ago       |
+   | {title} | 🟡 PR_CREATED | #123 | 1d ago       |
+   | {title} | 🔴 BLOCKED    | -    | 3d ago       |
 
    ## Details
 
@@ -86,7 +86,7 @@ Queue Notion updates for all tickets via the sync queue.
 1. **List tickets from API:**
 
    ```typescript
-   const { tickets } = await client.listTickets({});
+   const { tickets } = await client.listTickets({})
    ```
 
 2. **Map state to Notion Status:**
@@ -101,11 +101,11 @@ Queue Notion updates for all tickets via the sync queue.
 
    ```typescript
    for (const ticket of tickets) {
-     const notionStatus = mapStateToNotionStatus(ticket.state);
-     await client.queueSync(ticket.id, 'update_notion', { 
+     const notionStatus = mapStateToNotionStatus(ticket.state)
+     await client.queueSync(ticket.id, 'update_notion', {
        status: notionStatus,
-       prUrl: ticket.pr_url 
-     });
+       prUrl: ticket.pr_url,
+     })
    }
    ```
 
@@ -123,7 +123,7 @@ Resume a paused or stale ticket.
 1. **Fetch ticket from API:**
 
    ```typescript
-   const ticket = await client.getTicket(ticketId);
+   const ticket = await client.getTicket(ticketId)
    ```
 
 2. **Determine next skill based on state:**
@@ -169,7 +169,7 @@ Check for merged PRs and update to Done. This handles the common case where you 
 1. **Find tickets in review state:**
 
    ```typescript
-   const { tickets } = await client.listTickets({ state: 'PR_CREATED' });
+   const { tickets } = await client.listTickets({ state: 'PR_CREATED' })
    ```
 
 2. **Check each PR's merge status:**
@@ -181,7 +181,7 @@ Check for merged PRs and update to Done. This handles the common case where you 
 3. **For merged PRs, transition to DONE:**
 
    ```typescript
-   await client.transitionState(ticketId, 'DONE', 'PR merged');
+   await client.transitionState(ticketId, 'DONE', 'PR merged')
    ```
 
 4. **Report:**
@@ -210,31 +210,32 @@ Update now? (Y/n)
 
 ### Available Methods
 
-| Method | Description |
-|--------|-------------|
-| `listTickets({ state, agent_id, limit, offset })` | List tickets with optional filters |
-| `getTicket(id)` | Retrieve a ticket by ID |
-| `transitionState(id, state, reason)` | Move ticket to a new state |
-| `queueSync(id, action, payload)` | Queue a sync action (e.g., Notion status update) |
+| Method                                            | Description                                      |
+| ------------------------------------------------- | ------------------------------------------------ |
+| `listTickets({ state, agent_id, limit, offset })` | List tickets with optional filters               |
+| `getTicket(id)`                                   | Retrieve a ticket by ID                          |
+| `transitionState(id, state, reason)`              | Move ticket to a new state                       |
+| `queueSync(id, action, payload)`                  | Queue a sync action (e.g., Notion status update) |
 
 ### Listing Tickets
 
 ```typescript
 // List all tickets
-const { tickets, total } = await client.listTickets({});
+const { tickets, total } = await client.listTickets({})
 
 // Filter by state
-const prCreated = await client.listTickets({ state: 'PR_CREATED' });
-const research = await client.listTickets({ state: 'RESEARCH' });
+const prCreated = await client.listTickets({ state: 'PR_CREATED' })
+const research = await client.listTickets({ state: 'RESEARCH' })
 
 // Filter by agent
-const myTickets = await client.listTickets({ agent_id: 'my-agent' });
+const myTickets = await client.listTickets({ agent_id: 'my-agent' })
 
 // Pagination
-const page2 = await client.listTickets({ limit: 10, offset: 10 });
+const page2 = await client.listTickets({ limit: 10, offset: 10 })
 ```
 
 The `listTickets()` method returns:
+
 ```typescript
 {
   tickets: Ticket[];  // array of ticket objects
@@ -247,13 +248,13 @@ The `listTickets()` method returns:
 ### Error Handling
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 try {
-  const ticket = await client.getTicket('invalid-id');
+  const ticket = await client.getTicket('invalid-id')
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API error ${error.status}: ${error.message}`);
+    console.error(`API error ${error.status}: ${error.message}`)
   }
 }
 ```

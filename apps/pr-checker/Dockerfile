@@ -39,7 +39,7 @@ COPY --from=builder /app/packages/logger/dist ./packages/logger/dist
 COPY --from=builder /app/apps/pr-checker/package.json ./apps/pr-checker/
 COPY --from=builder /app/apps/pr-checker/dist ./apps/pr-checker/dist
 
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 ENV NODE_ENV=production
 ENV PORT=8080

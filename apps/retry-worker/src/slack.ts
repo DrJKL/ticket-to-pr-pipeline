@@ -1,12 +1,12 @@
-import { createLogger } from '@pipeline/logger';
+import { createLogger } from '@pipeline/logger'
 
-const logger = createLogger({ service: 'retry-worker' });
+const logger = createLogger({ service: 'retry-worker' })
 
 export interface SlackAlertMessage {
-  ticket_id: string;
-  action: string;
-  error: string;
-  retry_count: number;
+  ticket_id: string
+  action: string
+  error: string
+  retry_count: number
 }
 
 export async function sendSlackAlert(
@@ -46,18 +46,18 @@ export async function sendSlackAlert(
         ],
       },
     ],
-  };
+  }
 
   const response = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  });
+  })
 
   if (!response.ok) {
     logger.error(
       { status: response.status, statusText: response.statusText },
       'Failed to send Slack alert'
-    );
+    )
   }
 }

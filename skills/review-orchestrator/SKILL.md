@@ -48,18 +48,19 @@ If no changes or CodeRabbit missing, stop and inform user.
 Get ticket context from the API and collect local data:
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
-const ticket = await client.getTicket(ticketId);
-const ticketRequirements = ticket.description;
+const ticket = await client.getTicket(ticketId)
+const ticketRequirements = ticket.description
 ```
 
 Also collect:
+
 - List of changed files: `git diff --name-only HEAD~1`
 - Plan file if available locally
 
@@ -262,8 +263,8 @@ If CodeRabbit is unavailable:
 
 ## Local Working Artifacts
 
-| Artifact | Location | Notes |
-|----------|----------|-------|
+| Artifact        | Location             | Notes                           |
+| --------------- | -------------------- | ------------------------------- |
 | Review comments | `review-comments.md` | Full review output, stays local |
 
 ## Notes

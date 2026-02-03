@@ -1,29 +1,29 @@
-import { getPool } from '@pipeline/db';
-import type { Ticket, TicketState } from '@pipeline/shared';
-import type { CreateTicketInput, ListTicketsQuery } from '../types/index.js';
+import { getPool } from '@pipeline/db'
+import type { Ticket, TicketState } from '@pipeline/shared'
+import type { CreateTicketInput, ListTicketsQuery } from '../types/index.js'
 
 function parseGitHubIssueUrl(url: string): { repo: string; issueId: number } | null {
-  const match = url.match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/);
-  if (!match) return null;
-  return { repo: match[1], issueId: parseInt(match[2], 10) };
+  const match = url.match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/)
+  if (!match) return null
+  return { repo: match[1], issueId: parseInt(match[2], 10) }
 }
 
 export async function createTicket(
   input: CreateTicketInput,
   agentId: string | null
 ): Promise<Ticket> {
-  const pool = getPool();
+  const pool = getPool()
 
-  let githubIssueRepo: string | null = null;
-  let githubIssueId: number | null = null;
+  let githubIssueRepo: string | null = null
+  let githubIssueId: number | null = null
 
   if (input.github_issue_url) {
-    const parsed = parseGitHubIssueUrl(input.github_issue_url);
+    const parsed = parseGitHubIssueUrl(input.github_issue_url)
     if (!parsed) {
-      throw new Error('Invalid GitHub issue URL format');
+      throw new Error('Invalid GitHub issue URL format')
     }
-    githubIssueRepo = parsed.repo;
-    githubIssueId = parsed.issueId;
+    githubIssueRepo = parsed.repo
+    githubIssueId = parsed.issueId
   }
 
   if (input.notion_page_id) {
@@ -49,8 +49,8 @@ export async function createTicket(
         agentId,
         JSON.stringify(input.metadata || {}),
       ]
-    );
-    return result.rows[0];
+    )
+    return result.rows[0]
   }
 
   const result = await pool.query<Ticket>(
@@ -71,81 +71,78 @@ export async function createTicket(
       agentId,
       JSON.stringify(input.metadata || {}),
     ]
-  );
+  )
 
-  return result.rows[0];
+  return result.rows[0]
 }
 
 export async function getTicketById(id: string): Promise<Ticket | null> {
-  const pool = getPool();
+  const pool = getPool()
 
-  const result = await pool.query<Ticket>('SELECT * FROM tickets WHERE id = $1', [id]);
+  const result = await pool.query<Ticket>('SELECT * FROM tickets WHERE id = $1', [id])
 
-  return result.rows[0] || null;
+  return result.rows[0] || null
 }
 
 export async function findByNotionId(notionPageId: string): Promise<Ticket | null> {
-  const pool = getPool();
+  const pool = getPool()
 
   const result = await pool.query<Ticket>('SELECT * FROM tickets WHERE notion_page_id = $1', [
     notionPageId,
-  ]);
+  ])
 
-  return result.rows[0] || null;
+  return result.rows[0] || null
 }
 
-export async function findByGitHubIssue(
-  repo: string,
-  issueId: number
-): Promise<Ticket | null> {
-  const pool = getPool();
+export async function findByGitHubIssue(repo: string, issueId: number): Promise<Ticket | null> {
+  const pool = getPool()
 
   const result = await pool.query<Ticket>(
     'SELECT * FROM tickets WHERE github_issue_repo = $1 AND github_issue_id = $2',
     [repo, issueId]
-  );
+  )
 
-  return result.rows[0] || null;
+  return result.rows[0] || null
 }
 
 export async function listTickets(
   query: ListTicketsQuery
 ): Promise<{ tickets: Ticket[]; total: number }> {
-  const pool = getPool();
+  const pool = getPool()
 
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-  let paramIndex = 1;
+  const conditions: string[] = []
+  const params: unknown[] = []
+  let paramIndex = 1
 
   if (query.state) {
-    conditions.push(`state = $${paramIndex++}`);
-    params.push(query.state);
+    conditions.push(`state = $${paramIndex++}`)
+    params.push(query.state)
   }
 
   if (query.agent_id) {
-    conditions.push(`agent_vm_id = $${paramIndex++}`);
-    params.push(query.agent_id);
+    conditions.push(`agent_vm_id = $${paramIndex++}`)
+    params.push(query.agent_id)
   }
 
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   const countResult = await pool.query<{ count: string }>(
     `SELECT COUNT(*) FROM tickets ${whereClause}`,
     params
-  );
+  )
 
-  const total = parseInt(countResult.rows[0].count, 10);
+  const total = parseInt(countResult.rows[0].count, 10)
 
-  params.push(query.limit, query.offset);
+  params.push(query.limit, query.offset)
 
   const result = await pool.query<Ticket>(
     `SELECT * FROM tickets ${whereClause} 
      ORDER BY updated_at DESC 
      LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
     params
-  );
+  )
 
-  return { tickets: result.rows, total };
+  return { tickets: result.rows, total }
 }
 
 export async function transitionState(
@@ -154,18 +151,18 @@ export async function transitionState(
   agentId: string | null,
   reason?: string
 ): Promise<Ticket> {
-  const pool = getPool();
+  const pool = getPool()
 
   const result = await pool.query<Ticket>(
     `SELECT * FROM transition_state($1::uuid, $2::text, $3, $4)`,
     [id, toState, agentId, reason || null]
-  );
+  )
 
   if (result.rows.length === 0) {
-    throw new Error('Ticket not found or transition failed');
+    throw new Error('Ticket not found or transition failed')
   }
 
-  return result.rows[0];
+  return result.rows[0]
 }
 
 export async function setPRCreated(
@@ -173,15 +170,15 @@ export async function setPRCreated(
   prUrl: string,
   agentId: string | null
 ): Promise<Ticket> {
-  const prUrlMatch = prUrl.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);
+  const prUrlMatch = prUrl.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/)
 
   if (!prUrlMatch) {
-    throw new Error('Invalid GitHub PR URL format');
+    throw new Error('Invalid GitHub PR URL format')
   }
 
-  const [, repo, prNumber] = prUrlMatch;
+  const [, repo, prNumber] = prUrlMatch
 
-  const pool = getPool();
+  const pool = getPool()
 
   const result = await pool.query<Ticket>(
     `UPDATE tickets 
@@ -192,13 +189,13 @@ export async function setPRCreated(
      WHERE id = $4
      RETURNING *`,
     [prUrl, repo, parseInt(prNumber, 10), id]
-  );
+  )
 
   if (result.rows.length === 0) {
-    throw new Error('Ticket not found');
+    throw new Error('Ticket not found')
   }
 
-  const ticket = result.rows[0];
+  const _ticket = result.rows[0]
 
-  return transitionState(id, 'PR_CREATED', agentId, 'PR created');
+  return transitionState(id, 'PR_CREATED', agentId, 'PR created')
 }

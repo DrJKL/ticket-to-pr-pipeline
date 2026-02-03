@@ -32,18 +32,18 @@ PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 Get ticket data via the Pipeline API and read local research artifact:
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID ?? 'plan-generator',
-});
+})
 
 // Get ticket data from API
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 
 // Transition to PLANNING state
-await client.transitionState(ticketId, 'PLANNING', 'Starting plan generation');
+await client.transitionState(ticketId, 'PLANNING', 'Starting plan generation')
 
 // Read local research artifact
 // research-report.md in working directory
@@ -189,7 +189,7 @@ Your response:
 
 ```typescript
 // On approval
-await client.transitionState(ticketId, 'TASKING', 'Plan approved, ready for task generation');
+await client.transitionState(ticketId, 'TASKING', 'Plan approved, ready for task generation')
 ```
 
 ## Decision Point Guidelines
@@ -242,8 +242,8 @@ When revising, append to the plan:
 
 ## Output Artifacts
 
-| File    | Location   | Description             |
-| ------- | ---------- | ----------------------- |
+| File    | Location    | Description             |
+| ------- | ----------- | ----------------------- |
 | plan.md | `./plan.md` | The implementation plan |
 
 State transitions are recorded in the API.
@@ -255,16 +255,16 @@ After plan approval, invoke `plan-to-tasks` to convert the plan into implementat
 ## Error Handling
 
 ```typescript
-import { PipelineAPIError } from '@pipeline/client';
+import { PipelineAPIError } from '@pipeline/client'
 
 try {
-  const ticket = await client.getTicket(ticketId);
+  const ticket = await client.getTicket(ticketId)
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API Error ${error.status}: ${error.message}`);
+    console.error(`API Error ${error.status}: ${error.message}`)
     // Handle specific status codes (404 = not found, 409 = invalid transition, etc.)
   }
-  throw error;
+  throw error
 }
 ```
 

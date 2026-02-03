@@ -1,0 +1,31 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local env files
+.env.local
+.env.*.local
+
+# Firebase
+.firebase

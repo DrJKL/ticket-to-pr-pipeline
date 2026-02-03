@@ -17,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@google-cloud/storage": "^7.14.0",
     "@pipeline/shared": "workspace:*"
   },
   "devDependencies": {

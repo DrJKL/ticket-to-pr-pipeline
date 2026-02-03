@@ -3,7 +3,7 @@ export class PipelineAPIError extends Error {
     public status: number,
     message: string
   ) {
-    super(message);
-    this.name = 'PipelineAPIError';
+    super(message)
+    this.name = 'PipelineAPIError'
   }
 }

@@ -12,34 +12,34 @@ Tracks migration of skills from local JSON storage to Cloud API.
 
 ## Migration Status
 
-| Skill | Needs Update | Changes Required | Blocked By | Status |
-|-------|--------------|------------------|------------|--------|
-| ticket-intake | Yes | Replace local JSON with `createTicket()`, `queueSync()` | - | ✅ Done |
-| research-orchestrator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Done |
-| plan-generator | Yes | Use `getTicket()`, `transitionState()` | - | ✅ Done |
-| pr-split-advisor | Minimal | Use `getTicket()` for context | - | ✅ Done |
-| tdd-assessor | Minimal | Optional `getTicket()` | - | ✅ Done |
-| quality-gates-runner | Minimal | Optional `transitionState()` | - | ✅ Done |
-| quality-checks | No | No pipeline state interaction | - | N/A |
-| review-orchestrator | Yes | Use `getTicket()` | - | ✅ Done |
-| coderabbit-reviewer | Minimal | Optional `getTicket()` | - | ✅ Done |
-| final-qa-launcher | Yes | Use `getTicket()` | - | ✅ Done |
-| pr-creator | Yes | Use `setPRCreated()`, `queueSync()` | - | ✅ Done |
-| ci-checker | Yes | Use `getTicket()` for PR info | - | ✅ Done |
-| pr-merge-watcher | Yes | Use `transitionState()`, `listTickets()` | - | ✅ Done |
-| pipeline-tracker | Yes | Use `listTickets()`, `queueSync()` | - | ✅ Done |
-| metrics-dashboard | Yes | Use `listTickets()` for metrics | - | ✅ Done |
-| stacked-pr-manager | Minimal | Use `getTicket()`, metadata updates | - | ✅ Done |
-| coderabbit-intake | Yes | Use `createTicket()` with github source | - | ✅ Done |
-| slack-context-fetcher | No | Writes local files only | - | N/A |
-| webapp-testing | No | No pipeline state interaction | - | N/A |
+| Skill                 | Needs Update | Changes Required                                        | Blocked By | Status  |
+| --------------------- | ------------ | ------------------------------------------------------- | ---------- | ------- |
+| ticket-intake         | Yes          | Replace local JSON with `createTicket()`, `queueSync()` | -          | ✅ Done |
+| research-orchestrator | Yes          | Use `getTicket()`, `transitionState()`                  | -          | ✅ Done |
+| plan-generator        | Yes          | Use `getTicket()`, `transitionState()`                  | -          | ✅ Done |
+| pr-split-advisor      | Minimal      | Use `getTicket()` for context                           | -          | ✅ Done |
+| tdd-assessor          | Minimal      | Optional `getTicket()`                                  | -          | ✅ Done |
+| quality-gates-runner  | Minimal      | Optional `transitionState()`                            | -          | ✅ Done |
+| quality-checks        | No           | No pipeline state interaction                           | -          | N/A     |
+| review-orchestrator   | Yes          | Use `getTicket()`                                       | -          | ✅ Done |
+| coderabbit-reviewer   | Minimal      | Optional `getTicket()`                                  | -          | ✅ Done |
+| final-qa-launcher     | Yes          | Use `getTicket()`                                       | -          | ✅ Done |
+| pr-creator            | Yes          | Use `setPRCreated()`, `queueSync()`                     | -          | ✅ Done |
+| ci-checker            | Yes          | Use `getTicket()` for PR info                           | -          | ✅ Done |
+| pr-merge-watcher      | Yes          | Use `transitionState()`, `listTickets()`                | -          | ✅ Done |
+| pipeline-tracker      | Yes          | Use `listTickets()`, `queueSync()`                      | -          | ✅ Done |
+| metrics-dashboard     | Yes          | Use `listTickets()` for metrics                         | -          | ✅ Done |
+| stacked-pr-manager    | Minimal      | Use `getTicket()`, metadata updates                     | -          | ✅ Done |
+| coderabbit-intake     | Yes          | Use `createTicket()` with github source                 | -          | ✅ Done |
+| slack-context-fetcher | No           | Writes local files only                                 | -          | N/A     |
+| webapp-testing        | No           | No pipeline state interaction                           | -          | N/A     |
 
 ## Summary
 
-| Category | Count |
-|----------|-------|
-| ✅ Migrated (API Mode complete) | 17 |
-| N/A (No pipeline interaction) | 3 |
+| Category                        | Count |
+| ------------------------------- | ----- |
+| ✅ Migrated (API Mode complete) | 17    |
+| N/A (No pipeline interaction)   | 3     |
 
 **Migration Status: COMPLETE** — All skills requiring API mode have been updated.
 

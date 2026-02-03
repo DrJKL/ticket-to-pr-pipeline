@@ -12,22 +12,24 @@ Cloud Run Services → Cloud Logging → Cloud Monitoring → Alerts → Slack
 
 ## Alerts Configured
 
-| Alert | Trigger | Notification |
-|-------|---------|--------------|
-| Cloud Run 5xx Errors | >5 errors in 5 min | Slack |
-| Cloud Run Latency | P95 > 5s for 5 min | Slack |
-| Pub/Sub DLQ Messages | Any messages in DLQ | Slack |
-| Cloud SQL Connections | No connections for 5 min | Slack |
-| Sync Failures | >3 failures in 5 min | Slack |
+| Alert                 | Trigger                  | Notification |
+| --------------------- | ------------------------ | ------------ |
+| Cloud Run 5xx Errors  | >5 errors in 5 min       | Slack        |
+| Cloud Run Latency     | P95 > 5s for 5 min       | Slack        |
+| Pub/Sub DLQ Messages  | Any messages in DLQ      | Slack        |
+| Cloud SQL Connections | No connections for 5 min | Slack        |
+| Sync Failures         | >3 failures in 5 min     | Slack        |
 
 ## GCP Dashboard
 
 Access the dashboard at:
+
 ```
 https://console.cloud.google.com/monitoring/dashboards?project=ticket-pipeline-486202
 ```
 
 Dashboard includes:
+
 - Request count by service
 - P95 latency by service
 - Error rate
@@ -38,6 +40,7 @@ Dashboard includes:
 To connect Grafana Cloud to GCP Cloud Monitoring:
 
 1. **Create a GCP Service Account**
+
    ```bash
    gcloud iam service-accounts create grafana-cloud \
      --display-name="Grafana Cloud Monitoring" \
@@ -45,6 +48,7 @@ To connect Grafana Cloud to GCP Cloud Monitoring:
    ```
 
 2. **Grant Monitoring Viewer role**
+
    ```bash
    gcloud projects add-iam-policy-binding ticket-pipeline-486202 \
      --member="serviceAccount:grafana-cloud@ticket-pipeline-486202.iam.gserviceaccount.com" \
@@ -52,6 +56,7 @@ To connect Grafana Cloud to GCP Cloud Monitoring:
    ```
 
 3. **Create and download key**
+
    ```bash
    gcloud iam service-accounts keys create grafana-key.json \
      --iam-account=grafana-cloud@ticket-pipeline-486202.iam.gserviceaccount.com
@@ -68,12 +73,12 @@ To connect Grafana Cloud to GCP Cloud Monitoring:
 Services use the `@pipeline/logger` package for structured JSON logging:
 
 ```typescript
-import { createLogger } from '@pipeline/logger';
+import { createLogger } from '@pipeline/logger'
 
-const logger = createLogger({ service: 'my-service' });
+const logger = createLogger({ service: 'my-service' })
 
-logger.info({ ticketId: '123' }, 'Processing ticket');
-logger.error({ err }, 'Failed to process');
+logger.info({ ticketId: '123' }, 'Processing ticket')
+logger.error({ err }, 'Failed to process')
 ```
 
 On Cloud Run, logs are formatted for GCP Cloud Logging with proper severity levels.

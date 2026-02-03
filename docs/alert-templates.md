@@ -6,7 +6,7 @@ This document contains Slack message templates for pipeline alerts. These templa
 
 Triggered when a ticket reaches the maximum retry count and moves to the dead letter queue.
 
-```json
+````json
 {
   "blocks": [
     {
@@ -89,7 +89,7 @@ Triggered when a ticket reaches the maximum retry count and moves to the dead le
     }
   ]
 }
-```
+````
 
 ## High Error Rate
 
@@ -260,7 +260,7 @@ Triggered when the Notion sync queue depth exceeds the threshold.
 
 Triggered when database connectivity is degraded or failing.
 
-```json
+````json
 {
   "blocks": [
     {
@@ -350,7 +350,7 @@ Triggered when database connectivity is degraded or failing.
     }
   ]
 }
-```
+````
 
 ## Alert Configuration
 
@@ -411,11 +411,11 @@ Configure the Slack webhook in Grafana Contact Points:
 
 ### Template Variables
 
-| Variable | Description | Source |
-|----------|-------------|--------|
-| `{{ ticketId }}` | Ticket identifier | Log label |
-| `{{ environment }}` | dev/prod | Alert label |
-| `{{ service }}` | Service name | Log label |
-| `{{ grafanaLogsUrl }}` | Deep link to filtered logs | Generated |
-| `{{ dashboardUrl }}` | Link to relevant dashboard | Static config |
-| `{{ triggeredAt }}` | Alert trigger timestamp | Grafana |
+| Variable               | Description                | Source        |
+| ---------------------- | -------------------------- | ------------- |
+| `{{ ticketId }}`       | Ticket identifier          | Log label     |
+| `{{ environment }}`    | dev/prod                   | Alert label   |
+| `{{ service }}`        | Service name               | Log label     |
+| `{{ grafanaLogsUrl }}` | Deep link to filtered logs | Generated     |
+| `{{ dashboardUrl }}`   | Link to relevant dashboard | Static config |
+| `{{ triggeredAt }}`    | Alert trigger timestamp    | Grafana       |

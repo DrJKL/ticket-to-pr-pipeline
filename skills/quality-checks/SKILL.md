@@ -14,6 +14,7 @@ Run all quality gates with a single command. Outputs structured results optimize
 ```
 
 The script handles:
+
 - Node version detection and switching (nvm/fnm)
 - Dependency installation if needed
 - Running format → lint → typecheck in order
@@ -21,25 +22,28 @@ The script handles:
 
 ## Output Structure
 
-| File | Purpose | When to Read |
-|------|---------|--------------|
-| `summary.txt` | One-line status per check | Always (tiny) |
-| `failures.txt` | Extracted error details | Only if failed |
-| `<check>.log` | Full output | Only for deep debugging |
+| File           | Purpose                   | When to Read            |
+| -------------- | ------------------------- | ----------------------- |
+| `summary.txt`  | One-line status per check | Always (tiny)           |
+| `failures.txt` | Extracted error details   | Only if failed          |
+| `<check>.log`  | Full output               | Only for deep debugging |
 
 ## Usage Patterns
 
 ### Check current directory
+
 ```bash
 ~/.claude/skills/quality-checks/scripts/run-quality-checks.sh
 ```
 
 ### Check specific repo
+
 ```bash
 ~/.claude/skills/quality-checks/scripts/run-quality-checks.sh ~/repos/my-project
 ```
 
 ### Custom output location
+
 ```bash
 ~/.claude/skills/quality-checks/scripts/run-quality-checks.sh ~/repos/my-project /tmp/my-checks
 ```
@@ -58,6 +62,7 @@ The script handles:
 ## Environment Handling
 
 The script automatically:
+
 - Detects nvm or fnm and uses `.nvmrc` version
 - Installs Node version if missing
 - Runs `pnpm install` if node_modules outdated
@@ -66,12 +71,15 @@ The script automatically:
 ## Troubleshooting
 
 ### "No Node.js found"
+
 Install nvm: `curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash`
 
 ### "Failed to use Node X"
+
 ```bash
 source ~/.nvm/nvm.sh && nvm install 24
 ```
 
 ### Cache issues with oxlint/eslint
+
 The script runs from the repo directory, so caches work correctly.

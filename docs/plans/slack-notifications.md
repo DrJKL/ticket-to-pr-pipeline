@@ -29,12 +29,12 @@ Add outbound Slack notifications to the ticket-to-pr-pipeline for proactive aler
 
 ## Use Cases
 
-| Event | Target Audience | Urgency | Example |
-|-------|-----------------|---------|---------|
-| PR Merged | Team | Info | "✅ Ticket T-123 completed: 'Fix auth bug' merged" |
-| Max Retries Exceeded | Ops | Warning | "⚠️ Ticket T-456 failed after 5 retries" |
-| Ticket Blocked | Team | Info | "🚧 Ticket T-789 is now blocked: waiting on upstream" |
-| Sync Failure | Ops | Error | "❌ Notion sync failed for T-321" |
+| Event                | Target Audience | Urgency | Example                                               |
+| -------------------- | --------------- | ------- | ----------------------------------------------------- |
+| PR Merged            | Team            | Info    | "✅ Ticket T-123 completed: 'Fix auth bug' merged"    |
+| Max Retries Exceeded | Ops             | Warning | "⚠️ Ticket T-456 failed after 5 retries"              |
+| Ticket Blocked       | Team            | Info    | "🚧 Ticket T-789 is now blocked: waiting on upstream" |
+| Sync Failure         | Ops             | Error   | "❌ Notion sync failed for T-321"                     |
 
 ---
 
@@ -45,11 +45,13 @@ Add outbound Slack notifications to the ticket-to-pr-pipeline for proactive aler
 **Approach:** Extract `slack.ts` from `retry-worker` into `@pipeline/shared` and reuse across workers.
 
 **Pros:**
+
 - Minimal new infrastructure
 - Reuses existing webhook pattern
 - Single Slack module to maintain
 
 **Cons:**
+
 - Each worker needs SLACK_WEBHOOK_URL env var
 - Scatter notification logic across workers
 
@@ -58,6 +60,7 @@ Add outbound Slack notifications to the ticket-to-pr-pipeline for proactive aler
 **Approach:** Create a new worker that subscribes to a `slack-notifications` Pub/Sub topic. Other workers publish notification requests to this topic.
 
 **Pros:**
+
 - Centralized notification logic
 - Clean separation of concerns
 - Easy to add new notification types
@@ -65,6 +68,7 @@ Add outbound Slack notifications to the ticket-to-pr-pipeline for proactive aler
 - Decoupled from business logic workers
 
 **Cons:**
+
 - Additional infrastructure (Cloud Run service, Pub/Sub topic)
 - Slight latency for async notifications
 
@@ -73,10 +77,12 @@ Add outbound Slack notifications to the ticket-to-pr-pipeline for proactive aler
 **Approach:** Add Slack notifications as a side-effect within `notion-sync` for state transitions.
 
 **Pros:**
+
 - Already handles state-related events
 - No new service
 
 **Cons:**
+
 - Violates single responsibility
 - Couples notification logic to Notion sync
 - Not all events flow through notion-sync (e.g., blocked tickets)
@@ -104,6 +110,7 @@ The dedicated `slack-notifier` worker is recommended because:
 **Publisher:** `pr-checker` → inserts into notification outbox
 
 **Message:**
+
 ```json
 {
   "blocks": [
@@ -120,9 +127,7 @@ The dedicated `slack-notifier` worker is recommended because:
     },
     {
       "type": "context",
-      "elements": [
-        { "type": "mrkdwn", "text": "Merged at {{mergedAt}} | Cycle time: {{cycleTime}}" }
-      ]
+      "elements": [{ "type": "mrkdwn", "text": "Merged at {{mergedAt}} | Cycle time: {{cycleTime}}" }]
     }
   ]
 }
@@ -143,6 +148,7 @@ The dedicated `slack-notifier` worker is recommended because:
 **Publisher:** `api-gateway` or worker performing the transition
 
 **Message:**
+
 ```json
 {
   "blocks": [
@@ -178,7 +184,8 @@ The dedicated `slack-notifier` worker is recommended because:
 **Publisher:** `notion-sync` worker
 
 **Message:**
-```json
+
+````json
 {
   "blocks": [
     {
@@ -194,7 +201,7 @@ The dedicated `slack-notifier` worker is recommended because:
     }
   ]
 }
-```
+````
 
 ---
 
@@ -233,33 +240,29 @@ The dedicated `slack-notifier` worker is recommended because:
 **File:** `packages/slack/src/types.ts`
 
 ```typescript
-export type NotificationType = 
-  | 'PR_MERGED'
-  | 'MAX_RETRIES'
-  | 'TICKET_BLOCKED'
-  | 'SYNC_FAILURE';
+export type NotificationType = 'PR_MERGED' | 'MAX_RETRIES' | 'TICKET_BLOCKED' | 'SYNC_FAILURE'
 
 export interface SlackNotification {
-  type: NotificationType;
-  ticketId: string;
-  title?: string;
-  notionUrl?: string;
-  prUrl?: string;
-  prNumber?: number;
-  error?: string;
-  metadata?: Record<string, unknown>;
+  type: NotificationType
+  ticketId: string
+  title?: string
+  notionUrl?: string
+  prUrl?: string
+  prNumber?: number
+  error?: string
+  metadata?: Record<string, unknown>
 }
 
 export interface SlackBlock {
-  type: string;
-  text?: { type: string; text: string; emoji?: boolean };
-  fields?: Array<{ type: string; text: string }>;
-  elements?: Array<{ type: string; text?: { type: string; text: string }; url?: string; style?: string }>;
+  type: string
+  text?: { type: string; text: string; emoji?: boolean }
+  fields?: Array<{ type: string; text: string }>
+  elements?: Array<{ type: string; text?: { type: string; text: string }; url?: string; style?: string }>
 }
 
 export interface SlackMessage {
-  text: string;
-  blocks: SlackBlock[];
+  text: string
+  blocks: SlackBlock[]
 }
 ```
 
@@ -270,7 +273,7 @@ export interface SlackMessage {
 **File:** `packages/slack/src/formatters.ts`
 
 ```typescript
-import type { SlackNotification, SlackMessage } from './types.js';
+import type { SlackNotification, SlackMessage } from './types.js'
 
 export function formatPRMerged(notification: SlackNotification): SlackMessage {
   return {
@@ -288,7 +291,7 @@ export function formatPRMerged(notification: SlackNotification): SlackMessage {
         ],
       },
     ],
-  };
+  }
 }
 
 export function formatMaxRetries(notification: SlackNotification): SlackMessage {
@@ -307,7 +310,7 @@ export function formatMaxRetries(notification: SlackNotification): SlackMessage 
         ],
       },
     ],
-  };
+  }
 }
 
 export function formatTicketBlocked(notification: SlackNotification): SlackMessage {
@@ -326,7 +329,7 @@ export function formatTicketBlocked(notification: SlackNotification): SlackMessa
         ],
       },
     ],
-  };
+  }
 }
 
 export function formatSyncFailure(notification: SlackNotification): SlackMessage {
@@ -345,7 +348,7 @@ export function formatSyncFailure(notification: SlackNotification): SlackMessage
         ],
       },
     ],
-  };
+  }
 }
 ```
 
@@ -356,55 +359,55 @@ export function formatSyncFailure(notification: SlackNotification): SlackMessage
 **File:** `packages/slack/src/client.ts`
 
 ```typescript
-import type { SlackNotification, SlackMessage } from './types.js';
-import { formatPRMerged, formatMaxRetries, formatTicketBlocked, formatSyncFailure } from './formatters.js';
+import type { SlackNotification, SlackMessage } from './types.js'
+import { formatPRMerged, formatMaxRetries, formatTicketBlocked, formatSyncFailure } from './formatters.js'
 
 export interface SlackClientConfig {
-  webhookUrl: string;
-  logger?: { info: (msg: string) => void; error: (msg: string) => void };
+  webhookUrl: string
+  logger?: { info: (msg: string) => void; error: (msg: string) => void }
 }
 
 export class SlackClient {
-  private webhookUrl: string;
-  private logger: { info: (msg: string) => void; error: (msg: string) => void };
+  private webhookUrl: string
+  private logger: { info: (msg: string) => void; error: (msg: string) => void }
 
   constructor(config: SlackClientConfig) {
-    this.webhookUrl = config.webhookUrl;
-    this.logger = config.logger ?? console;
+    this.webhookUrl = config.webhookUrl
+    this.logger = config.logger ?? console
   }
 
   async send(notification: SlackNotification): Promise<boolean> {
-    const message = this.formatNotification(notification);
-    
+    const message = this.formatNotification(notification)
+
     try {
       const response = await fetch(this.webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(message),
-      });
+      })
 
       if (!response.ok) {
-        this.logger.error(`Slack webhook failed: ${response.status}`);
-        return false;
+        this.logger.error(`Slack webhook failed: ${response.status}`)
+        return false
       }
 
-      return true;
+      return true
     } catch (error) {
-      this.logger.error(`Slack webhook error: ${error}`);
-      return false;
+      this.logger.error(`Slack webhook error: ${error}`)
+      return false
     }
   }
 
   private formatNotification(notification: SlackNotification): SlackMessage {
     switch (notification.type) {
       case 'PR_MERGED':
-        return formatPRMerged(notification);
+        return formatPRMerged(notification)
       case 'MAX_RETRIES':
-        return formatMaxRetries(notification);
+        return formatMaxRetries(notification)
       case 'TICKET_BLOCKED':
-        return formatTicketBlocked(notification);
+        return formatTicketBlocked(notification)
       case 'SYNC_FAILURE':
-        return formatSyncFailure(notification);
+        return formatSyncFailure(notification)
     }
   }
 }
@@ -417,8 +420,8 @@ export class SlackClient {
 **File:** `packages/slack/src/formatters.test.ts`
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-import { formatPRMerged, formatTicketBlocked, formatMaxRetries, formatSyncFailure } from './formatters.js';
+import { describe, it, expect } from 'vitest'
+import { formatPRMerged, formatTicketBlocked, formatMaxRetries, formatSyncFailure } from './formatters.js'
 
 describe('formatPRMerged', () => {
   it('formats PR merged notification', () => {
@@ -429,13 +432,13 @@ describe('formatPRMerged', () => {
       notionUrl: 'https://notion.so/page',
       prUrl: 'https://github.com/org/repo/pull/42',
       prNumber: 42,
-    });
+    })
 
-    expect(result.text).toContain('PR Merged');
-    expect(result.blocks[0].text?.text).toBe('✅ PR Merged');
-    expect(result.blocks[1].fields?.[0].text).toContain('Fix auth bug');
-  });
-});
+    expect(result.text).toContain('PR Merged')
+    expect(result.blocks[0].text?.text).toBe('✅ PR Merged')
+    expect(result.blocks[1].fields?.[0].text).toContain('Fix auth bug')
+  })
+})
 
 describe('formatTicketBlocked', () => {
   it('formats blocked notification with reason', () => {
@@ -445,11 +448,11 @@ describe('formatTicketBlocked', () => {
       title: 'Implement feature X',
       notionUrl: 'https://notion.so/page',
       metadata: { blockReason: 'Waiting on design' },
-    });
+    })
 
-    expect(result.blocks[1].fields?.[1].text).toContain('Waiting on design');
-  });
-});
+    expect(result.blocks[1].fields?.[1].text).toContain('Waiting on design')
+  })
+})
 ```
 
 **Verify:** `pnpm test` passes
@@ -476,11 +479,11 @@ CREATE TABLE notification_outbox (
   retry_count INTEGER DEFAULT 0
 );
 
-CREATE INDEX idx_notification_outbox_pending 
-  ON notification_outbox(created_at) 
+CREATE INDEX idx_notification_outbox_pending
+  ON notification_outbox(created_at)
   WHERE published = FALSE;
 
-CREATE INDEX idx_notification_outbox_ticket 
+CREATE INDEX idx_notification_outbox_ticket
   ON notification_outbox(ticket_id);
 
 COMMENT ON TABLE notification_outbox IS 'Transactional outbox for Slack notifications';
@@ -502,12 +505,12 @@ DROP TABLE notification_outbox;
 Add after the `transitionTicket` call for merged PRs:
 
 ```typescript
-import { insertNotification } from './notification-outbox.js';
+import { insertNotification } from './notification-outbox.js'
 
 // In handlePRCheck, after transitionTicket for merged:
 if (status.merged) {
-  await transitionTicket(client, ticket.id, 'DONE', { mergedAt: status.mergedAt });
-  
+  await transitionTicket(client, ticket.id, 'DONE', { mergedAt: status.mergedAt })
+
   // Queue notification
   await insertNotification(client, {
     ticketId: ticket.id,
@@ -518,9 +521,9 @@ if (status.merged) {
       prNumber: ticket.github_pr_number,
       mergedAt: status.mergedAt,
     },
-  });
-  
-  transitioned++;
+  })
+
+  transitioned++
 }
 ```
 
@@ -531,25 +534,22 @@ if (status.merged) {
 **File:** `apps/pr-checker/src/notification-outbox.ts`
 
 ```typescript
-import type { PoolClient } from 'pg';
+import type { PoolClient } from 'pg'
 
 export interface NotificationRequest {
-  ticketId: string;
-  type: string;
-  payload: Record<string, unknown>;
+  ticketId: string
+  type: string
+  payload: Record<string, unknown>
 }
 
-export async function insertNotification(
-  client: PoolClient,
-  notification: NotificationRequest
-): Promise<string> {
+export async function insertNotification(client: PoolClient, notification: NotificationRequest): Promise<string> {
   const result = await client.query<{ id: string }>(
     `INSERT INTO notification_outbox (ticket_id, notification_type, payload)
      VALUES ($1, $2, $3)
      RETURNING id`,
     [notification.ticketId, notification.type, JSON.stringify(notification.payload)]
-  );
-  return result.rows[0].id;
+  )
+  return result.rows[0].id
 }
 ```
 
@@ -564,6 +564,7 @@ export async function insertNotification(
 **Directory:** `apps/slack-notifier/`
 
 **Files:**
+
 - `package.json`
 - `tsconfig.json`
 - `Dockerfile`
@@ -574,44 +575,44 @@ export async function insertNotification(
 **File:** `apps/slack-notifier/src/index.ts`
 
 ```typescript
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { Pool } from 'pg';
-import { createLogger } from '@pipeline/logger';
-import { SlackClient } from '@pipeline/slack';
-import { processNotifications } from './handler.js';
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { Pool } from 'pg'
+import { createLogger } from '@pipeline/logger'
+import { SlackClient } from '@pipeline/slack'
+import { processNotifications } from './handler.js'
 
-const logger = createLogger({ service: 'slack-notifier' });
-const app = new Hono();
+const logger = createLogger({ service: 'slack-notifier' })
+const app = new Hono()
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 5,
-});
+})
 
 const slackClient = new SlackClient({
   webhookUrl: process.env.SLACK_WEBHOOK_URL!,
-});
+})
 
 app.get('/health', async (c) => {
   try {
-    await pool.query('SELECT 1');
-    return c.json({ status: 'healthy' }, 200);
+    await pool.query('SELECT 1')
+    return c.json({ status: 'healthy' }, 200)
   } catch {
-    return c.json({ status: 'unhealthy' }, 503);
+    return c.json({ status: 'unhealthy' }, 503)
   }
-});
+})
 
 // Triggered by Cloud Scheduler
 app.post('/process', async (c) => {
-  const result = await processNotifications(pool, slackClient);
-  logger.info({ processed: result.processed, failed: result.failed }, 'Processed notifications');
-  return c.json(result);
-});
+  const result = await processNotifications(pool, slackClient)
+  logger.info({ processed: result.processed, failed: result.failed }, 'Processed notifications')
+  return c.json(result)
+})
 
-const port = parseInt(process.env.PORT ?? '8080', 10);
-serve({ fetch: app.fetch, port });
-logger.info({ port }, 'Slack-notifier started');
+const port = parseInt(process.env.PORT ?? '8080', 10)
+serve({ fetch: app.fetch, port })
+logger.info({ port }, 'Slack-notifier started')
 ```
 
 **Verify:** Worker starts and health endpoint responds
@@ -621,27 +622,27 @@ logger.info({ port }, 'Slack-notifier started');
 **File:** `apps/slack-notifier/src/handler.ts`
 
 ```typescript
-import type { Pool } from 'pg';
-import type { SlackClient } from '@pipeline/slack';
-import type { SlackNotification, NotificationType } from '@pipeline/slack';
-import { createLogger } from '@pipeline/logger';
+import type { Pool } from 'pg'
+import type { SlackClient } from '@pipeline/slack'
+import type { SlackNotification, NotificationType } from '@pipeline/slack'
+import { createLogger } from '@pipeline/logger'
 
-const logger = createLogger({ service: 'slack-notifier' });
+const logger = createLogger({ service: 'slack-notifier' })
 
 interface NotificationRow {
-  id: string;
-  ticket_id: string;
-  notification_type: NotificationType;
-  payload: Record<string, unknown>;
+  id: string
+  ticket_id: string
+  notification_type: NotificationType
+  payload: Record<string, unknown>
 }
 
 export async function processNotifications(
   pool: Pool,
   slackClient: SlackClient
 ): Promise<{ processed: number; failed: number }> {
-  const client = await pool.connect();
-  let processed = 0;
-  let failed = 0;
+  const client = await pool.connect()
+  let processed = 0
+  let failed = 0
 
   try {
     const result = await client.query<NotificationRow>(`
@@ -650,7 +651,7 @@ export async function processNotifications(
       WHERE published = FALSE
       ORDER BY created_at
       LIMIT 50
-    `);
+    `)
 
     for (const row of result.rows) {
       try {
@@ -658,9 +659,9 @@ export async function processNotifications(
           type: row.notification_type,
           ticketId: row.ticket_id,
           ...row.payload,
-        };
+        }
 
-        const success = await slackClient.send(notification);
+        const success = await slackClient.send(notification)
 
         if (success) {
           await client.query(
@@ -668,26 +669,26 @@ export async function processNotifications(
              SET published = TRUE, published_at = NOW()
              WHERE id = $1`,
             [row.id]
-          );
-          processed++;
+          )
+          processed++
         } else {
           await client.query(
             `UPDATE notification_outbox 
              SET retry_count = retry_count + 1, error = 'Webhook failed'
              WHERE id = $1`,
             [row.id]
-          );
-          failed++;
+          )
+          failed++
         }
       } catch (err) {
-        logger.error({ err, notificationId: row.id }, 'Failed to send notification');
-        failed++;
+        logger.error({ err, notificationId: row.id }, 'Failed to send notification')
+        failed++
       }
     }
 
-    return { processed, failed };
+    return { processed, failed }
   } finally {
-    client.release();
+    client.release()
   }
 }
 ```
@@ -787,7 +788,7 @@ if (newState === 'BLOCKED') {
       notionUrl: ticket.notionUrl,
       blockReason: metadata.reason,
     },
-  });
+  })
 }
 ```
 
@@ -796,11 +797,11 @@ if (newState === 'BLOCKED') {
 Replace existing `slack.ts` with `@pipeline/slack` import:
 
 ```typescript
-import { SlackClient } from '@pipeline/slack';
+import { SlackClient } from '@pipeline/slack'
 
 const slackClient = new SlackClient({
   webhookUrl: process.env.SLACK_WEBHOOK_URL!,
-});
+})
 
 // In handler:
 await slackClient.send({
@@ -808,7 +809,7 @@ await slackClient.send({
   ticketId: ticket_id,
   error: error,
   metadata: { retryCount: retryCount },
-});
+})
 ```
 
 ---
@@ -817,10 +818,10 @@ await slackClient.send({
 
 ### Environment Variables
 
-| Variable | Service | Description |
-|----------|---------|-------------|
-| `SLACK_WEBHOOK_URL` | slack-notifier, retry-worker | Incoming webhook URL from Slack |
-| `DATABASE_URL` | slack-notifier | Connection string for notification_outbox |
+| Variable            | Service                      | Description                               |
+| ------------------- | ---------------------------- | ----------------------------------------- |
+| `SLACK_WEBHOOK_URL` | slack-notifier, retry-worker | Incoming webhook URL from Slack           |
+| `DATABASE_URL`      | slack-notifier               | Connection string for notification_outbox |
 
 ### Slack App Setup
 
@@ -840,6 +841,7 @@ echo -n "https://hooks.slack.com/services/YOUR/WEBHOOK/URL" | \
 Secret already exists: `slack-webhook-url-{env}`
 
 IAM bindings needed for new service account:
+
 - `roles/secretmanager.secretAccessor` on `slack_webhook`
 - `roles/secretmanager.secretAccessor` on `database_url`
 
@@ -862,12 +864,14 @@ IAM bindings needed for new service account:
 ### Manual Testing
 
 1. Create test notification in outbox:
+
    ```sql
    INSERT INTO notification_outbox (ticket_id, notification_type, payload)
    VALUES ('test-123', 'PR_MERGED', '{"title": "Test", "prUrl": "https://github.com", "prNumber": 1}');
    ```
 
 2. Hit `/process` endpoint:
+
    ```bash
    curl -X POST http://localhost:8080/process
    ```

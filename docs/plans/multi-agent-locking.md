@@ -9,6 +9,7 @@ This document outlines the implementation strategy for preventing multiple agent
 ### Current State
 
 The pipeline currently has:
+
 - An `agent_vm_id` column on the `tickets` table (informational only, not enforced)
 - A `claim_sync_item` function using `FOR UPDATE SKIP LOCKED` for the sync queue
 - State transitions protected by row-level locks during the transaction
@@ -33,6 +34,7 @@ Agent A                          Agent B                         Database
 ```
 
 **Impact:**
+
 - Wasted compute time on Agent B (spun up, loaded context, failed)
 - Potential race conditions if both agents reach state transition simultaneously
 - No visibility into which agents are working on what
@@ -53,12 +55,12 @@ SELECT pg_try_advisory_lock(hashtext(ticket_id::text));
 SELECT pg_advisory_unlock(hashtext(ticket_id::text));
 ```
 
-| Pros | Cons |
-|------|------|
+| Pros                           | Cons                                            |
+| ------------------------------ | ----------------------------------------------- |
 | Lightweight, no schema changes | Session-scoped (breaks with connection pooling) |
-| Auto-released on disconnect | Requires careful connection management |
-| No storage overhead | Not visible in ticket data |
-| Works across tables | Harder to debug/monitor |
+| Auto-released on disconnect    | Requires careful connection management          |
+| No storage overhead            | Not visible in ticket data                      |
+| Works across tables            | Harder to debug/monitor                         |
 
 **Verdict:** ❌ Not recommended. Cloud SQL with pgBouncer or Cloud Run's ephemeral connections make session-scoped locks unreliable.
 
@@ -82,12 +84,12 @@ WHERE tickets.id = claim.id
 RETURNING *;
 ```
 
-| Pros | Cons |
-|------|------|
-| Native PostgreSQL, battle-tested | Lock only held during transaction |
-| Works with connection pooling | No protection after transaction commits |
+| Pros                              | Cons                                           |
+| --------------------------------- | ---------------------------------------------- |
+| Native PostgreSQL, battle-tested  | Lock only held during transaction              |
+| Works with connection pooling     | No protection after transaction commits        |
 | Already used in `claim_sync_item` | Relies on `agent_vm_id` + state for protection |
-| Zero additional infrastructure | Agent crash leaves ticket orphaned |
+| Zero additional infrastructure    | Agent crash leaves ticket orphaned             |
 
 **Verdict:** ⚠️ Good for initial claim, but needs lease mechanism for ongoing protection.
 
@@ -119,12 +121,12 @@ WHERE tickets.id = claim.id
 RETURNING *;
 ```
 
-| Pros | Cons |
-|------|------|
-| Works with connection pooling | Slightly more complex schema |
-| Self-healing (expired locks reclaimed) | Requires periodic heartbeat from agent |
-| Visible in database (debuggable) | Lease duration needs tuning |
-| Supports agent crash recovery | Clock skew risk (minimal with Cloud SQL) |
+| Pros                                   | Cons                                     |
+| -------------------------------------- | ---------------------------------------- |
+| Works with connection pooling          | Slightly more complex schema             |
+| Self-healing (expired locks reclaimed) | Requires periodic heartbeat from agent   |
+| Visible in database (debuggable)       | Lease duration needs tuning              |
+| Supports agent crash recovery          | Clock skew risk (minimal with Cloud SQL) |
 
 **Verdict:** ✅ Recommended. Combines atomic claiming with crash recovery.
 
@@ -276,11 +278,11 @@ BEGIN
   ORDER BY t.created_at
   FOR UPDATE SKIP LOCKED
   LIMIT 1;
-  
+
   IF v_ticket_id IS NULL THEN
     RETURN; -- No tickets available
   END IF;
-  
+
   -- Acquire the lock
   UPDATE tickets t
   SET locked_by = p_agent_id,
@@ -288,7 +290,7 @@ BEGIN
       lock_expires_at = NOW() + p_lease_duration,
       agent_vm_id = p_agent_id
   WHERE t.id = v_ticket_id;
-  
+
   -- Return the claimed ticket
   RETURN QUERY
   SELECT t.id, t.notion_page_id, t.title, t.state, t.metadata, t.lock_expires_at
@@ -318,11 +320,11 @@ BEGIN
     AND locked_by = p_agent_id
     AND lock_expires_at > NOW()
   RETURNING tickets.lock_expires_at INTO v_new_expires;
-  
+
   IF v_new_expires IS NOT NULL THEN
     RETURN QUERY SELECT TRUE, v_new_expires, NULL::TEXT;
   ELSE
-    RETURN QUERY SELECT FALSE, NULL::TIMESTAMPTZ, 
+    RETURN QUERY SELECT FALSE, NULL::TIMESTAMPTZ,
       'Lock not held or expired - ticket may have been reclaimed'::TEXT;
   END IF;
 END;
@@ -344,7 +346,7 @@ BEGIN
   WHERE id = p_ticket_id
     AND locked_by = p_agent_id
   RETURNING TRUE INTO v_released;
-  
+
   RETURN COALESCE(v_released, FALSE);
 END;
 $$ LANGUAGE plpgsql;
@@ -361,15 +363,16 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 
 ### New Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/v1/tickets/claim` | Atomically claim next available ticket |
-| `POST` | `/v1/tickets/:id/heartbeat` | Extend lock lease |
-| `POST` | `/v1/tickets/:id/release` | Explicitly release lock |
+| Method | Path                        | Description                            |
+| ------ | --------------------------- | -------------------------------------- |
+| `POST` | `/v1/tickets/claim`         | Atomically claim next available ticket |
+| `POST` | `/v1/tickets/:id/heartbeat` | Extend lock lease                      |
+| `POST` | `/v1/tickets/:id/release`   | Explicitly release lock                |
 
 ### `POST /v1/tickets/claim`
 
 **Request:**
+
 ```json
 {
   "preferred_states": ["INTAKE", "RESEARCH"],
@@ -378,6 +381,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ```
 
 **Response (200):**
+
 ```json
 {
   "ticket": {
@@ -400,6 +404,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ### `POST /v1/tickets/:id/heartbeat`
 
 **Request:**
+
 ```json
 {
   "extension_minutes": 30
@@ -407,6 +412,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ```
 
 **Response (200):**
+
 ```json
 {
   "renewed": true,
@@ -415,6 +421,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ```
 
 **Response (409 Conflict):**
+
 ```json
 {
   "error": "lock_lost",
@@ -426,6 +433,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ### `POST /v1/tickets/:id/release`
 
 **Request:**
+
 ```json
 {
   "reason": "work_complete"
@@ -433,6 +441,7 @@ DROP FUNCTION IF EXISTS claim_ticket(TEXT, TEXT[], INTERVAL);
 ```
 
 **Response (200):**
+
 ```json
 {
   "released": true
@@ -446,9 +455,9 @@ Update `transition_state` function to verify lock ownership:
 ```sql
 -- In transition_state function, add lock verification
 IF EXISTS (
-  SELECT 1 FROM tickets 
-  WHERE id = p_ticket_id 
-    AND locked_by IS NOT NULL 
+  SELECT 1 FROM tickets
+  WHERE id = p_ticket_id
+    AND locked_by IS NOT NULL
     AND locked_by != p_actor
     AND lock_expires_at > NOW()
 ) THEN
@@ -465,27 +474,27 @@ END IF;
 
 ```typescript
 export interface ClaimTicketRequest {
-  preferred_states?: TicketState[];
-  lease_duration_minutes?: number;
+  preferred_states?: TicketState[]
+  lease_duration_minutes?: number
 }
 
 export interface ClaimTicketResponse {
-  ticket: Ticket;
+  ticket: Ticket
   lock: {
-    acquired_at: string;
-    expires_at: string;
-    agent_id: string;
-  };
+    acquired_at: string
+    expires_at: string
+    agent_id: string
+  }
 }
 
 export interface HeartbeatResponse {
-  renewed: boolean;
-  expires_at: string;
+  renewed: boolean
+  expires_at: string
 }
 
 export class PipelineClient {
-  private heartbeatInterval: NodeJS.Timeout | null = null;
-  private currentLock: { ticketId: string; expiresAt: Date } | null = null;
+  private heartbeatInterval: NodeJS.Timeout | null = null
+  private currentLock: { ticketId: string; expiresAt: Date } | null = null
 
   /**
    * Claim the next available ticket with an exclusive lock.
@@ -496,19 +505,19 @@ export class PipelineClient {
       const response = await this.request<ClaimTicketResponse>('POST', '/v1/tickets/claim', {
         preferred_states: options.preferred_states ?? ['INTAKE'],
         lease_duration_minutes: options.lease_duration_minutes ?? 30,
-      });
-      
+      })
+
       this.currentLock = {
         ticketId: response.ticket.id,
         expiresAt: new Date(response.lock.expires_at),
-      };
-      
-      return response;
+      }
+
+      return response
     } catch (e) {
       if (e instanceof PipelineAPIError && e.status === 204) {
-        return null;
+        return null
       }
-      throw e;
+      throw e
     }
   }
 
@@ -517,17 +526,15 @@ export class PipelineClient {
    * Should be called periodically (e.g., every 5 minutes) during work.
    */
   async heartbeat(ticketId: string, extensionMinutes = 30): Promise<HeartbeatResponse> {
-    const response = await this.request<HeartbeatResponse>(
-      'POST',
-      `/v1/tickets/${ticketId}/heartbeat`,
-      { extension_minutes: extensionMinutes }
-    );
-    
+    const response = await this.request<HeartbeatResponse>('POST', `/v1/tickets/${ticketId}/heartbeat`, {
+      extension_minutes: extensionMinutes,
+    })
+
     if (response.renewed && this.currentLock?.ticketId === ticketId) {
-      this.currentLock.expiresAt = new Date(response.expires_at);
+      this.currentLock.expiresAt = new Date(response.expires_at)
     }
-    
-    return response;
+
+    return response
   }
 
   /**
@@ -535,16 +542,16 @@ export class PipelineClient {
    * Heartbeats every 5 minutes until stopped.
    */
   startAutoHeartbeat(ticketId: string, intervalMs = 5 * 60 * 1000): void {
-    this.stopAutoHeartbeat();
-    
+    this.stopAutoHeartbeat()
+
     this.heartbeatInterval = setInterval(async () => {
       try {
-        await this.heartbeat(ticketId);
+        await this.heartbeat(ticketId)
       } catch (e) {
-        console.error(`Heartbeat failed for ticket ${ticketId}:`, e);
-        this.stopAutoHeartbeat();
+        console.error(`Heartbeat failed for ticket ${ticketId}:`, e)
+        this.stopAutoHeartbeat()
       }
-    }, intervalMs);
+    }, intervalMs)
   }
 
   /**
@@ -552,8 +559,8 @@ export class PipelineClient {
    */
   stopAutoHeartbeat(): void {
     if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
+      clearInterval(this.heartbeatInterval)
+      this.heartbeatInterval = null
     }
   }
 
@@ -561,9 +568,9 @@ export class PipelineClient {
    * Release a lock explicitly.
    */
   async releaseLock(ticketId: string, reason = 'work_complete'): Promise<void> {
-    this.stopAutoHeartbeat();
-    await this.request('POST', `/v1/tickets/${ticketId}/release`, { reason });
-    this.currentLock = null;
+    this.stopAutoHeartbeat()
+    await this.request('POST', `/v1/tickets/${ticketId}/release`, { reason })
+    this.currentLock = null
   }
 }
 ```
@@ -571,27 +578,27 @@ export class PipelineClient {
 ### Usage Example
 
 ```typescript
-const client = new PipelineClient({ agentId: process.env.AGENT_ID });
+const client = new PipelineClient({ agentId: process.env.AGENT_ID })
 
 // Claim a ticket
-const claim = await client.claimTicket({ preferred_states: ['INTAKE'] });
+const claim = await client.claimTicket({ preferred_states: ['INTAKE'] })
 if (!claim) {
-  console.log('No tickets available');
-  process.exit(0);
+  console.log('No tickets available')
+  process.exit(0)
 }
 
 // Start automatic heartbeat
-client.startAutoHeartbeat(claim.ticket.id);
+client.startAutoHeartbeat(claim.ticket.id)
 
 try {
   // Do work...
-  await doResearch(claim.ticket);
-  
+  await doResearch(claim.ticket)
+
   // Transition state (lock auto-released on terminal states)
-  await client.transitionState(claim.ticket.id, 'RESEARCH', 'Research complete');
+  await client.transitionState(claim.ticket.id, 'RESEARCH', 'Research complete')
 } finally {
   // Always clean up
-  client.stopAutoHeartbeat();
+  client.stopAutoHeartbeat()
 }
 ```
 
@@ -606,6 +613,7 @@ try {
 **Resolution:** Lock expires after `lease_duration` (default 30 minutes). Next agent claim picks up the ticket.
 
 **Mitigation:**
+
 - Set lease duration based on typical work duration
 - Monitor for tickets stuck in locked state via `locked_at` age
 
@@ -614,6 +622,7 @@ try {
 **Problem:** Agent loses connectivity, can't heartbeat.
 
 **Resolution:** Lock expires, ticket becomes available. When agent reconnects:
+
 1. Heartbeat fails with 409
 2. Agent should abort work and log the conflict
 
@@ -628,6 +637,7 @@ try {
 **Problem:** Agent has stale ticket reference, tries state transition.
 
 **Resolution:** State transition checks lock ownership. Returns error:
+
 ```json
 {
   "error": "not_lock_holder",
@@ -644,66 +654,66 @@ try {
 ```typescript
 describe('claim_ticket function', () => {
   it('returns ticket when available', async () => {
-    await createTicket({ state: 'INTAKE' });
-    const result = await claimTicket('agent-1');
-    expect(result.locked_by).toBe('agent-1');
-    expect(result.lock_expires_at).toBeGreaterThan(new Date());
-  });
+    await createTicket({ state: 'INTAKE' })
+    const result = await claimTicket('agent-1')
+    expect(result.locked_by).toBe('agent-1')
+    expect(result.lock_expires_at).toBeGreaterThan(new Date())
+  })
 
   it('returns null when no tickets available', async () => {
-    const result = await claimTicket('agent-1');
-    expect(result).toBeNull();
-  });
+    const result = await claimTicket('agent-1')
+    expect(result).toBeNull()
+  })
 
   it('skips already-locked tickets', async () => {
-    const t1 = await createTicket({ state: 'INTAKE' });
-    await claimTicket('agent-1');
-    
-    const t2 = await createTicket({ state: 'INTAKE' });
-    const result = await claimTicket('agent-2');
-    
-    expect(result.id).toBe(t2.id);
-  });
+    const t1 = await createTicket({ state: 'INTAKE' })
+    await claimTicket('agent-1')
+
+    const t2 = await createTicket({ state: 'INTAKE' })
+    const result = await claimTicket('agent-2')
+
+    expect(result.id).toBe(t2.id)
+  })
 
   it('reclaims expired locks', async () => {
-    const ticket = await createTicket({ state: 'INTAKE' });
-    await claimTicket('agent-1', { lease_duration: '-1 minute' });
-    
-    const result = await claimTicket('agent-2');
-    expect(result.id).toBe(ticket.id);
-    expect(result.locked_by).toBe('agent-2');
-  });
-});
+    const ticket = await createTicket({ state: 'INTAKE' })
+    await claimTicket('agent-1', { lease_duration: '-1 minute' })
+
+    const result = await claimTicket('agent-2')
+    expect(result.id).toBe(ticket.id)
+    expect(result.locked_by).toBe('agent-2')
+  })
+})
 
 describe('heartbeat_ticket_lock function', () => {
   it('extends lock for owner', async () => {
-    const ticket = await createTicket({ state: 'INTAKE' });
-    await claimTicket('agent-1');
-    
-    const before = await getTicket(ticket.id);
-    await sleep(100);
-    await heartbeat(ticket.id, 'agent-1');
-    const after = await getTicket(ticket.id);
-    
-    expect(after.lock_expires_at).toBeGreaterThan(before.lock_expires_at);
-  });
+    const ticket = await createTicket({ state: 'INTAKE' })
+    await claimTicket('agent-1')
+
+    const before = await getTicket(ticket.id)
+    await sleep(100)
+    await heartbeat(ticket.id, 'agent-1')
+    const after = await getTicket(ticket.id)
+
+    expect(after.lock_expires_at).toBeGreaterThan(before.lock_expires_at)
+  })
 
   it('fails for non-owner', async () => {
-    const ticket = await createTicket({ state: 'INTAKE' });
-    await claimTicket('agent-1');
-    
-    const result = await heartbeat(ticket.id, 'agent-2');
-    expect(result.success).toBe(false);
-  });
+    const ticket = await createTicket({ state: 'INTAKE' })
+    await claimTicket('agent-1')
+
+    const result = await heartbeat(ticket.id, 'agent-2')
+    expect(result.success).toBe(false)
+  })
 
   it('fails for expired lock', async () => {
-    const ticket = await createTicket({ state: 'INTAKE' });
-    await claimTicket('agent-1', { lease_duration: '-1 minute' });
-    
-    const result = await heartbeat(ticket.id, 'agent-1');
-    expect(result.success).toBe(false);
-  });
-});
+    const ticket = await createTicket({ state: 'INTAKE' })
+    await claimTicket('agent-1', { lease_duration: '-1 minute' })
+
+    const result = await heartbeat(ticket.id, 'agent-1')
+    expect(result.success).toBe(false)
+  })
+})
 ```
 
 ### Integration Tests
@@ -713,25 +723,23 @@ describe('concurrent claiming', () => {
   it('handles 10 agents racing for 5 tickets', async () => {
     // Create 5 tickets
     for (let i = 0; i < 5; i++) {
-      await createTicket({ state: 'INTAKE', title: `Ticket ${i}` });
+      await createTicket({ state: 'INTAKE', title: `Ticket ${i}` })
     }
-    
+
     // 10 agents try to claim simultaneously
     const claims = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => 
-        client.claimTicket({ agentId: `agent-${i}` })
-      )
-    );
-    
-    const successful = claims.filter(c => c !== null);
-    const ticketIds = new Set(successful.map(c => c.ticket.id));
-    
+      Array.from({ length: 10 }, (_, i) => client.claimTicket({ agentId: `agent-${i}` }))
+    )
+
+    const successful = claims.filter((c) => c !== null)
+    const ticketIds = new Set(successful.map((c) => c.ticket.id))
+
     // Exactly 5 claims succeeded
-    expect(successful.length).toBe(5);
+    expect(successful.length).toBe(5)
     // All 5 are unique tickets
-    expect(ticketIds.size).toBe(5);
-  });
-});
+    expect(ticketIds.size).toBe(5)
+  })
+})
 ```
 
 ### Load Tests
@@ -747,13 +755,13 @@ k6 run --vus 50 --duration 30s ./tests/load/claim-test.js
 
 ### Metrics to Track
 
-| Metric | Description | Alert Threshold |
-|--------|-------------|-----------------|
-| `tickets_locked_total` | Tickets currently locked | > 20 for 10min |
-| `tickets_lock_expired_total` | Locks that expired (agent crash) | > 5 in 1hr |
-| `claim_success_rate` | Successful claims / total attempts | < 50% |
-| `heartbeat_failure_rate` | Failed heartbeats | > 10% |
-| `lock_hold_duration_seconds` | How long locks are held | P95 > 60min |
+| Metric                       | Description                        | Alert Threshold |
+| ---------------------------- | ---------------------------------- | --------------- |
+| `tickets_locked_total`       | Tickets currently locked           | > 20 for 10min  |
+| `tickets_lock_expired_total` | Locks that expired (agent crash)   | > 5 in 1hr      |
+| `claim_success_rate`         | Successful claims / total attempts | < 50%           |
+| `heartbeat_failure_rate`     | Failed heartbeats                  | > 10%           |
+| `lock_hold_duration_seconds` | How long locks are held            | P95 > 60min     |
 
 ### Dashboard Queries
 
@@ -784,29 +792,34 @@ ORDER BY locks_held DESC;
 ## Implementation Tasks
 
 ### Phase 1: Database Schema (Day 1)
+
 - [ ] Create migration `20260203000001_add_ticket_locking.sql`
 - [ ] Create migration `20260203000002_add_claim_ticket_function.sql`
 - [ ] Test migrations locally with `dbmate up`
 - [ ] Verify rollback with `dbmate down`
 
 ### Phase 2: API Gateway (Day 1-2)
+
 - [ ] Add claim service: `apps/api-gateway/src/services/claim-service.ts`
 - [ ] Add routes: `POST /claim`, `POST /:id/heartbeat`, `POST /:id/release`
 - [ ] Update transition_state to check lock ownership
 - [ ] Add integration tests for new endpoints
 
 ### Phase 3: Client Library (Day 2)
+
 - [ ] Add `claimTicket()`, `heartbeat()`, `releaseLock()` methods
 - [ ] Add auto-heartbeat with `startAutoHeartbeat()` / `stopAutoHeartbeat()`
 - [ ] Update existing skills to use claim flow
 - [ ] Publish new version of `@pipeline/client`
 
 ### Phase 4: Skill Migration (Day 3)
+
 - [ ] Update `ticket-intake` skill to use `claimTicket()`
 - [ ] Add heartbeat to long-running skills (`research-orchestrator`, `plan-generator`)
 - [ ] Test full pipeline with locking enabled
 
 ### Phase 5: Observability (Day 3-4)
+
 - [ ] Add Prometheus metrics for lock operations
 - [ ] Create Grafana dashboard for lock monitoring
 - [ ] Add alerts for stuck locks and high expiration rates
@@ -828,21 +841,27 @@ The old code paths (direct state transitions) continue to work—locking is addi
 ## Future Considerations
 
 ### Multi-Ticket Locking
+
 For skills that need to work on related tickets (e.g., parent + subtasks), consider:
+
 - Transaction-level locking of multiple tickets
 - Ordered locking to prevent deadlocks
 
 ### Priority-Based Claiming
+
 Add priority support for urgent tickets:
+
 ```sql
 WHERE t.state = ANY(p_preferred_states)
-ORDER BY 
+ORDER BY
   CASE WHEN t.metadata->>'priority' = 'urgent' THEN 0 ELSE 1 END,
   t.created_at
 ```
 
 ### Agent Affinity
+
 For caching benefits, prefer re-assigning to same agent:
+
 ```sql
 ORDER BY
   CASE WHEN t.agent_vm_id = p_agent_id THEN 0 ELSE 1 END,

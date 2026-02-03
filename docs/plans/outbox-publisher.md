@@ -39,6 +39,7 @@ The Outbox Publisher is responsible for reliably publishing pending sync events 
 ### The Gap
 
 **Message format mismatch**: The outbox publisher sends:
+
 ```typescript
 {
   ticketId: row.ticket_id,
@@ -49,6 +50,7 @@ The Outbox Publisher is responsible for reliably publishing pending sync events 
 ```
 
 The notion-sync handler expects:
+
 ```typescript
 {
   ticketId: string,
@@ -60,6 +62,7 @@ The notion-sync handler expects:
 ```
 
 **Key issues:**
+
 1. `notionPageId` is not included in the outbox message
 2. Action names differ (`UPDATE_NOTION_STATUS` vs `update_status`)
 3. `idempotencyKey` is not passed in the message (only stored in outbox)
@@ -72,11 +75,13 @@ The notion-sync handler expects:
 **How it works**: Keep the current approach where `publishPendingOutbox()` is called after each pr-checker invocation.
 
 **Pros:**
+
 - Already partially implemented
 - No new infrastructure needed
 - Publishes immediately after state changes
 
 **Cons:**
+
 - Only runs when pr-checker runs (every 4 hours via scheduler)
 - If pr-checker has no work, outbox isn't processed
 - Other services writing to outbox (future) wouldn't trigger publishing
@@ -91,13 +96,15 @@ The notion-sync handler expects:
 **How it works**: Create a dedicated Cloud Scheduler job that triggers outbox publishing on a fixed interval (e.g., every 1-2 minutes).
 
 **Architecture:**
+
 ```
-Cloud Scheduler (*/1 * * * *) 
-    → Pub/Sub topic (outbox-publisher-trigger) 
+Cloud Scheduler (*/1 * * * *)
+    → Pub/Sub topic (outbox-publisher-trigger)
     → Cloud Run (outbox-publisher service OR pr-checker /publish-outbox endpoint)
 ```
 
 **Pros:**
+
 - Runs independently of other workers
 - Configurable frequency
 - Minimal new infrastructure (just scheduler + topic)
@@ -105,6 +112,7 @@ Cloud Scheduler (*/1 * * * *)
 - Easy to monitor and alert on
 
 **Cons:**
+
 - Polling-based (up to 1-2 min delay)
 - Extra scheduler/subscription to maintain
 
@@ -117,10 +125,12 @@ Cloud Scheduler (*/1 * * * *)
 **How it works**: Use Postgres LISTEN/NOTIFY. A trigger fires on outbox INSERT, notifying a listener that publishes immediately.
 
 **Pros:**
+
 - Near real-time publishing
 - No polling overhead
 
 **Cons:**
+
 - Requires long-running connection to Postgres
 - Cloud Run's request-based model doesn't suit persistent connections
 - Would need Cloud Run Jobs or Compute Engine
@@ -135,10 +145,12 @@ Cloud Scheduler (*/1 * * * *)
 **How it works**: Remove the outbox and publish directly to Pub/Sub from pr-checker after state transitions.
 
 **Pros:**
+
 - Simpler architecture
 - Lower latency
 
 **Cons:**
+
 - Loses transactional guarantee (state transition commits, but Pub/Sub publish fails)
 - Loses audit trail
 - No retry mechanism if Pub/Sub is down
@@ -194,22 +206,22 @@ The outbox publisher will transform outbox rows into proper `SyncMessage` format
 
 ### Action Mapping
 
-| Outbox Action | SyncMessage Action | Payload Transformation |
-|---------------|-------------------|------------------------|
-| `UPDATE_NOTION_STATUS` | `update_status` | `{ state } → { status: mapState(state) }` |
-| `UPDATE_PR_URL` | `update_pr_url` | `{ prUrl } → { prUrl }` |
-| `MARK_DONE` | `mark_done` | `{}` |
+| Outbox Action          | SyncMessage Action | Payload Transformation                    |
+| ---------------------- | ------------------ | ----------------------------------------- |
+| `UPDATE_NOTION_STATUS` | `update_status`    | `{ state } → { status: mapState(state) }` |
+| `UPDATE_PR_URL`        | `update_pr_url`    | `{ prUrl } → { prUrl }`                   |
+| `MARK_DONE`            | `mark_done`        | `{}`                                      |
 
 ### State to Notion Status Mapping
 
-| Pipeline State | Notion Status |
-|----------------|---------------|
-| `TICKET_CREATED` | "To Do" |
-| `PLANNING` | "In Progress" |
-| `IMPLEMENTING` | "In Progress" |
-| `PR_CREATED` | "In Review" |
-| `DONE` | "Done" |
-| `ABANDONED` | "Cancelled" |
+| Pipeline State   | Notion Status |
+| ---------------- | ------------- |
+| `TICKET_CREATED` | "To Do"       |
+| `PLANNING`       | "In Progress" |
+| `IMPLEMENTING`   | "In Progress" |
+| `PR_CREATED`     | "In Review"   |
+| `DONE`           | "Done"        |
+| `ABANDONED`      | "Cancelled"   |
 
 ---
 
@@ -224,12 +236,12 @@ The outbox publisher will transform outbox rows into proper `SyncMessage` format
 ```typescript
 // Update the SELECT query to join with tickets
 const result = await client.query<{
-  id: string;
-  ticket_id: string;
-  action: string;
-  payload: Record<string, unknown>;
-  idempotency_key: string;
-  notion_page_id: string | null;
+  id: string
+  ticket_id: string
+  action: string
+  payload: Record<string, unknown>
+  idempotency_key: string
+  notion_page_id: string | null
 }>(`
   SELECT 
     o.id, 
@@ -243,7 +255,7 @@ const result = await client.query<{
   WHERE o.published = FALSE
   ORDER BY o.created_at
   LIMIT 100
-`);
+`)
 ```
 
 #### Task 1.2: Add action mapping function
@@ -252,13 +264,13 @@ const result = await client.query<{
 function mapOutboxAction(action: string): 'update_status' | 'update_pr_url' | 'mark_done' {
   switch (action) {
     case 'UPDATE_NOTION_STATUS':
-      return 'update_status';
+      return 'update_status'
     case 'UPDATE_PR_URL':
-      return 'update_pr_url';
+      return 'update_pr_url'
     case 'MARK_DONE':
-      return 'mark_done';
+      return 'mark_done'
     default:
-      throw new Error(`Unknown outbox action: ${action}`);
+      throw new Error(`Unknown outbox action: ${action}`)
   }
 }
 ```
@@ -268,14 +280,14 @@ function mapOutboxAction(action: string): 'update_status' | 'update_pr_url' | 'm
 ```typescript
 function mapStateToNotionStatus(state: string): string {
   const mapping: Record<string, string> = {
-    'TICKET_CREATED': 'To Do',
-    'PLANNING': 'In Progress',
-    'IMPLEMENTING': 'In Progress',
-    'PR_CREATED': 'In Review',
-    'DONE': 'Done',
-    'ABANDONED': 'Cancelled',
-  };
-  return mapping[state] ?? state;
+    TICKET_CREATED: 'To Do',
+    PLANNING: 'In Progress',
+    IMPLEMENTING: 'In Progress',
+    PR_CREATED: 'In Review',
+    DONE: 'Done',
+    ABANDONED: 'Cancelled',
+  }
+  return mapping[state] ?? state
 }
 ```
 
@@ -284,9 +296,8 @@ function mapStateToNotionStatus(state: string): string {
 ```typescript
 for (const row of result.rows) {
   if (!row.notion_page_id) {
-    logger.warn({ outboxId: row.id, ticketId: row.ticket_id }, 
-      'Skipping outbox item: ticket has no notion_page_id');
-    continue;
+    logger.warn({ outboxId: row.id, ticketId: row.ticket_id }, 'Skipping outbox item: ticket has no notion_page_id')
+    continue
   }
 
   try {
@@ -296,26 +307,23 @@ for (const row of result.rows) {
       action: mapOutboxAction(row.action),
       payload: transformPayload(row.action, row.payload),
       idempotencyKey: row.idempotency_key,
-    };
+    }
 
-    await topic.publishMessage({ json: message });
+    await topic.publishMessage({ json: message })
     // ... mark as published
   } catch (err) {
     // ... error handling
   }
 }
 
-function transformPayload(
-  action: string, 
-  payload: Record<string, unknown>
-): { status?: string; prUrl?: string } {
+function transformPayload(action: string, payload: Record<string, unknown>): { status?: string; prUrl?: string } {
   if (action === 'UPDATE_NOTION_STATUS' && payload.state) {
-    return { status: mapStateToNotionStatus(payload.state as string) };
+    return { status: mapStateToNotionStatus(payload.state as string) }
   }
   if (action === 'UPDATE_PR_URL' && payload.prUrl) {
-    return { prUrl: payload.prUrl as string };
+    return { prUrl: payload.prUrl as string }
   }
-  return {};
+  return {}
 }
 ```
 
@@ -323,14 +331,14 @@ function transformPayload(
 
 ```typescript
 interface SyncMessage {
-  ticketId: string;
-  notionPageId: string;
-  action: 'update_status' | 'update_pr_url' | 'mark_done';
+  ticketId: string
+  notionPageId: string
+  action: 'update_status' | 'update_pr_url' | 'mark_done'
   payload: {
-    status?: string;
-    prUrl?: string;
-  };
-  idempotencyKey: string;
+    status?: string
+    prUrl?: string
+  }
+  idempotencyKey: string
 }
 ```
 
@@ -345,20 +353,20 @@ interface SyncMessage {
 ```typescript
 app.post('/publish-outbox', async (c) => {
   try {
-    const pool = getPool();
-    const published = await publishPendingOutbox(pool);
-    
-    logger.info({ published }, 'Outbox publish completed');
-    
-    return c.json({ 
-      success: true, 
+    const pool = getPool()
+    const published = await publishPendingOutbox(pool)
+
+    logger.info({ published }, 'Outbox publish completed')
+
+    return c.json({
+      success: true,
       published,
-    });
+    })
   } catch (err) {
-    logger.error({ err }, 'Error publishing outbox');
-    return c.json({ error: 'Internal server error' }, 500);
+    logger.error({ err }, 'Error publishing outbox')
+    return c.json({ error: 'Internal server error' }, 500)
   }
-});
+})
 ```
 
 ---
@@ -429,11 +437,14 @@ resource "google_cloud_scheduler_job" "outbox_publisher" {
 
 ```typescript
 // Track publishing metrics
-logger.info({ 
-  published, 
-  pending: result.rows.length - published,
-  durationMs: Date.now() - startTime,
-}, 'Outbox publish cycle completed');
+logger.info(
+  {
+    published,
+    pending: result.rows.length - published,
+    durationMs: Date.now() - startTime,
+  },
+  'Outbox publish cycle completed'
+)
 ```
 
 #### Task 4.2: Create alert for stuck outbox items
@@ -447,7 +458,7 @@ resource "google_monitoring_alert_policy" "outbox_stuck" {
 
   conditions {
     display_name = "Unpublished outbox items > 5 min old"
-    
+
     condition_monitoring_query_language {
       query = <<-EOT
         fetch generic_task
@@ -477,11 +488,11 @@ const pendingResult = await client.query<{ count: string }>(`
   FROM sync_outbox 
   WHERE published = FALSE 
     AND created_at < NOW() - INTERVAL '5 minutes'
-`);
+`)
 
-const stuckCount = parseInt(pendingResult.rows[0]?.count ?? '0', 10);
+const stuckCount = parseInt(pendingResult.rows[0]?.count ?? '0', 10)
 if (stuckCount > 0) {
-  logger.warn({ stuckCount }, 'Found stuck outbox items older than 5 minutes');
+  logger.warn({ stuckCount }, 'Found stuck outbox items older than 5 minutes')
 }
 ```
 
@@ -494,39 +505,39 @@ if (stuckCount > 0) {
 **File**: `apps/pr-checker/src/outbox-publisher.test.ts`
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-import { mapOutboxAction, mapStateToNotionStatus, transformPayload } from './outbox-publisher';
+import { describe, it, expect } from 'vitest'
+import { mapOutboxAction, mapStateToNotionStatus, transformPayload } from './outbox-publisher'
 
 describe('mapOutboxAction', () => {
   it('maps UPDATE_NOTION_STATUS to update_status', () => {
-    expect(mapOutboxAction('UPDATE_NOTION_STATUS')).toBe('update_status');
-  });
+    expect(mapOutboxAction('UPDATE_NOTION_STATUS')).toBe('update_status')
+  })
 
   it('maps UPDATE_PR_URL to update_pr_url', () => {
-    expect(mapOutboxAction('UPDATE_PR_URL')).toBe('update_pr_url');
-  });
+    expect(mapOutboxAction('UPDATE_PR_URL')).toBe('update_pr_url')
+  })
 
   it('throws on unknown action', () => {
-    expect(() => mapOutboxAction('UNKNOWN')).toThrow();
-  });
-});
+    expect(() => mapOutboxAction('UNKNOWN')).toThrow()
+  })
+})
 
 describe('mapStateToNotionStatus', () => {
   it('maps DONE to Done', () => {
-    expect(mapStateToNotionStatus('DONE')).toBe('Done');
-  });
+    expect(mapStateToNotionStatus('DONE')).toBe('Done')
+  })
 
   it('maps PR_CREATED to In Review', () => {
-    expect(mapStateToNotionStatus('PR_CREATED')).toBe('In Review');
-  });
-});
+    expect(mapStateToNotionStatus('PR_CREATED')).toBe('In Review')
+  })
+})
 
 describe('transformPayload', () => {
   it('transforms UPDATE_NOTION_STATUS payload', () => {
-    const result = transformPayload('UPDATE_NOTION_STATUS', { state: 'DONE' });
-    expect(result).toEqual({ status: 'Done' });
-  });
-});
+    const result = transformPayload('UPDATE_NOTION_STATUS', { state: 'DONE' })
+    expect(result).toEqual({ status: 'Done' })
+  })
+})
 ```
 
 #### Task 5.2: Integration test for publish endpoint
@@ -534,29 +545,29 @@ describe('transformPayload', () => {
 **File**: `apps/pr-checker/src/outbox-publisher.integration.test.ts`
 
 ```typescript
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Pool } from 'pg';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { Pool } from 'pg'
 
 describe('publishPendingOutbox integration', () => {
-  let pool: Pool;
+  let pool: Pool
 
   beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
     // Insert test ticket and outbox item
-  });
+  })
 
   afterAll(async () => {
-    await pool.end();
-  });
+    await pool.end()
+  })
 
   it('publishes outbox items with correct message format', async () => {
     // Test implementation
-  });
+  })
 
   it('skips tickets without notion_page_id', async () => {
     // Test GitHub-sourced tickets are skipped
-  });
-});
+  })
+})
 ```
 
 #### Task 5.3: End-to-end test

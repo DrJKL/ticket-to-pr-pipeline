@@ -84,7 +84,7 @@ setup_node() {
         node_major=$(node -v | sed 's/v\([0-9]*\).*/\1/')
         if [[ -f "$REPO_DIR/.nvmrc" ]]; then
             local required_major
-            required_major=$(cat "$REPO_DIR/.nvmrc" | sed 's/v\?\([0-9]*\).*/\1/')
+            required_major=$(sed 's/v\?\([0-9]*\).*/\1/' < "$REPO_DIR/.nvmrc")
             if [[ "$node_major" != "$required_major" ]]; then
                 echo "ERROR: Node $required_major required, but system has $node_major. Install nvm or fnm." >&2
                 return 1

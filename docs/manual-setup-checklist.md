@@ -31,6 +31,7 @@ Complete these steps before starting implementation. Each section must be done i
 7. Click the notification bell, then click **"Select Project"** on the creation notification
 
 **Record this value:**
+
 ```
 GCP_PROJECT_ID=ticket-pipeline  # or whatever you named it
 ```
@@ -51,21 +52,22 @@ GCP_PROJECT_ID=ticket-pipeline  # or whatever you named it
 1. Go to [APIs & Services > Library](https://console.cloud.google.com/apis/library)
 2. For each API below, search for it, click on it, then click **"Enable"**:
 
-| Console Name | Search Term | API ID | Direct Link |
-|--------------|-------------|--------|-------------|
-| Cloud SQL | `Cloud SQL` | `sqladmin.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/sqladmin.googleapis.com) |
-| Cloud Pub/Sub API | `Pub/Sub` | `pubsub.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/pubsub.googleapis.com) |
-| Cloud Run Admin API | `Cloud Run` | `run.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/run.googleapis.com) |
-| Secret Manager API | `Secret Manager` | `secretmanager.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/secretmanager.googleapis.com) |
-| Cloud Scheduler API | `Cloud Scheduler` | `cloudscheduler.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/cloudscheduler.googleapis.com) |
-| Cloud Build API | `Cloud Build` | `cloudbuild.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/cloudbuild.googleapis.com) |
-| Artifact Registry API | `Artifact Registry` | `artifactregistry.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/artifactregistry.googleapis.com) |
-| Google Cloud Memorystore for Redis API | `Redis` or `Memorystore` | `redis.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/redis.googleapis.com) |
-| Compute Engine API | `Compute Engine` | `compute.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/compute.googleapis.com) |
+| Console Name                           | Search Term              | API ID                            | Direct Link                                                                             |
+| -------------------------------------- | ------------------------ | --------------------------------- | --------------------------------------------------------------------------------------- |
+| Cloud SQL                              | `Cloud SQL`              | `sqladmin.googleapis.com`         | [Enable](https://console.cloud.google.com/apis/library/sqladmin.googleapis.com)         |
+| Cloud Pub/Sub API                      | `Pub/Sub`                | `pubsub.googleapis.com`           | [Enable](https://console.cloud.google.com/apis/library/pubsub.googleapis.com)           |
+| Cloud Run Admin API                    | `Cloud Run`              | `run.googleapis.com`              | [Enable](https://console.cloud.google.com/apis/library/run.googleapis.com)              |
+| Secret Manager API                     | `Secret Manager`         | `secretmanager.googleapis.com`    | [Enable](https://console.cloud.google.com/apis/library/secretmanager.googleapis.com)    |
+| Cloud Scheduler API                    | `Cloud Scheduler`        | `cloudscheduler.googleapis.com`   | [Enable](https://console.cloud.google.com/apis/library/cloudscheduler.googleapis.com)   |
+| Cloud Build API                        | `Cloud Build`            | `cloudbuild.googleapis.com`       | [Enable](https://console.cloud.google.com/apis/library/cloudbuild.googleapis.com)       |
+| Artifact Registry API                  | `Artifact Registry`      | `artifactregistry.googleapis.com` | [Enable](https://console.cloud.google.com/apis/library/artifactregistry.googleapis.com) |
+| Google Cloud Memorystore for Redis API | `Redis` or `Memorystore` | `redis.googleapis.com`            | [Enable](https://console.cloud.google.com/apis/library/redis.googleapis.com)            |
+| Compute Engine API                     | `Compute Engine`         | `compute.googleapis.com`          | [Enable](https://console.cloud.google.com/apis/library/compute.googleapis.com)          |
 
 > **Tip:** Console names may vary slightly. When in doubt, use the direct links above or verify by checking the API ID in the URL after clicking.
 
 **Verification:**
+
 ```bash
 gcloud services list --enabled --project=YOUR_PROJECT_ID | grep -E "(sqladmin|pubsub|run|secretmanager|cloudscheduler|cloudbuild|artifactregistry|redis|compute)"
 ```
@@ -91,6 +93,7 @@ Expected output should show all 9 APIs.
 5. If prompted about public access prevention, click **"Confirm"**
 
 **Record this value:**
+
 ```
 TF_STATE_BUCKET=ticket-pipeline-tfstate-YOUR_PROJECT_ID
 ```
@@ -100,6 +103,7 @@ TF_STATE_BUCKET=ticket-pipeline-tfstate-YOUR_PROJECT_ID
 > Skip if already installed and authenticated.
 
 **Install:**
+
 ```bash
 # Ubuntu/Debian
 curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg
@@ -108,6 +112,7 @@ sudo apt-get update && sudo apt-get install google-cloud-cli
 ```
 
 **Authenticate:**
+
 ```bash
 gcloud auth login
 gcloud config set project YOUR_PROJECT_ID
@@ -115,6 +120,7 @@ gcloud auth application-default login
 ```
 
 **Verification:**
+
 ```bash
 gcloud config get-value project
 # Should output: YOUR_PROJECT_ID
@@ -134,6 +140,7 @@ gcloud config get-value project
 4. Click **"Create"**
 
 **Record this value:**
+
 ```
 ARTIFACT_REGISTRY=us-central1-docker.pkg.dev/YOUR_PROJECT_ID/pipeline-workers
 ```
@@ -151,21 +158,22 @@ ARTIFACT_REGISTRY=us-central1-docker.pkg.dev/YOUR_PROJECT_ID/pipeline-workers
 3. Fill in:
    - **Note:** `ticket-pipeline-pr-checker`
    - **Expiration:** 90 days (or custom)
-   
 4. **Scopes:** Check only:
-   - [x] `public_repo` (under the `repo` section) — *read access to public repos*
-   
+   - [x] `public_repo` (under the `repo` section) — _read access to public repos_
+
    > **Note:** If you need access to private repos, check the full `repo` scope instead. This requires more trust but enables private repo PR checking.
-   
+
 5. Click **"Generate token"**
 6. **COPY THE TOKEN IMMEDIATELY** - you cannot see it again
 
 **Record this value:**
+
 ```
 GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 **What this token can do:**
+
 - ✅ Check PR status on any public repo (Comfy-Org, personal, other orgs)
 - ✅ Stays with your account if you change jobs
 - ❌ Cannot access private repos (unless you selected full `repo` scope)
@@ -181,6 +189,7 @@ If you want webhook-triggered PR checks (recommended for immediate merge detecti
 2. Save this for later when configuring the webhook
 
 **Record this value:**
+
 ```
 GITHUB_WEBHOOK_SECRET=your_generated_hex_string
 ```
@@ -202,6 +211,7 @@ GITHUB_WEBHOOK_SECRET=your_generated_hex_string
 6. Click **"Show"** then **"Copy"**
 
 **Record this value:**
+
 ```
 NOTION_API_KEY=secret_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
@@ -214,11 +224,9 @@ On the same page, scroll to **Capabilities**:
    - [x] Read content
    - [x] Update content
    - [x] Insert content
-   
 2. **Comment Capabilities:**
    - [x] Read comments (optional)
    - [x] Insert comments (optional)
-   
 3. **User Capabilities:**
    - [ ] Read user information (not needed)
 
@@ -247,6 +255,7 @@ For each Notion database you want the pipeline to update:
 3. The database ID is the long string after the workspace name and before `?v=`
 
 **Record this value (for testing):**
+
 ```
 TEST_NOTION_DATABASE_ID=abc123def456...
 ```
@@ -254,12 +263,14 @@ TEST_NOTION_DATABASE_ID=abc123def456...
 ### 3.5 Verify Notion Status Property
 
 Ensure your database has a **Status** property with these options:
+
 - `Not Started`
 - `In Progress`
 - `In Review`
 - `Done`
 
 If your status property has different names, note them:
+
 ```
 NOTION_STATUS_NOT_STARTED=Not Started
 NOTION_STATUS_IN_PROGRESS=In Progress
@@ -291,6 +302,7 @@ NOTION_STATUS_DONE=Done
 6. Copy the **Webhook URL** that appears
 
 **Record this value:**
+
 ```
 SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
 ```
@@ -323,15 +335,18 @@ You should see the message appear in your Slack channel.
 ### 5.2 Note Your Stack URL
 
 After signup, you'll have a Grafana stack with a URL like:
+
 ```
 https://yourname.grafana.net/
 ```
 
 Find this by:
+
 1. Looking at the URL in your browser after login, OR
 2. Clicking on your stack name in the Grafana Cloud portal
 
 **Record this value:**
+
 ```
 GRAFANA_URL=https://yourname.grafana.net/
 ```
@@ -406,6 +421,7 @@ grep -q ".env.secrets" ~/repos/ticket-to-pr-pipeline/.gitignore || echo ".env.se
 ### 6.3 Install Additional CLI Tools
 
 **Terraform:**
+
 ```bash
 # Add HashiCorp GPG key and repo
 wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
@@ -414,12 +430,14 @@ sudo apt update && sudo apt install terraform
 ```
 
 **dbmate:**
+
 ```bash
 sudo curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/latest/download/dbmate-linux-amd64
 sudo chmod +x /usr/local/bin/dbmate
 ```
 
 **Verification:**
+
 ```bash
 terraform --version
 dbmate --version
@@ -449,31 +467,37 @@ node --version  # Should be v24.x
 Run through this checklist to ensure everything is set up:
 
 ### GCP
+
 - [ ] `gcloud config get-value project` returns your project ID
 - [ ] All 9 APIs are enabled (check with `gcloud services list --enabled`)
 - [ ] Terraform state bucket exists in Cloud Storage
 - [ ] Artifact Registry repository `pipeline-workers` exists
 
 ### GitHub
+
 - [ ] PAT is saved to `.env.secrets`
 - [ ] PAT has `Pull requests: Read` and `Contents: Read` permissions
 - [ ] (Optional) Webhook secret is generated and saved
 
 ### Notion
+
 - [ ] Integration is created and API key saved
 - [ ] Integration has read/update/insert content capabilities
 - [ ] At least one database is shared with the integration
 - [ ] Status property exists with correct values
 
 ### Slack
+
 - [ ] Webhook URL is saved to `.env.secrets`
 - [ ] Test message was received in Slack channel
 
 ### Grafana
+
 - [ ] Account created
 - [ ] Prometheus credentials saved
 
 ### Local Tools
+
 - [ ] `gcloud` CLI installed and authenticated
 - [ ] `terraform` installed
 - [ ] `dbmate` installed
@@ -534,10 +558,12 @@ After completing setup, here are your key values:
 ## Troubleshooting
 
 ### "Permission denied" when enabling APIs
+
 - Ensure you have Owner or Editor role on the project
 - Go to IAM & Admin > IAM and check your role
 
 ### gcloud auth issues
+
 ```bash
 gcloud auth revoke --all
 gcloud auth login
@@ -545,11 +571,13 @@ gcloud auth application-default login
 ```
 
 ### Notion integration not appearing in database sharing
+
 - Make sure you're in the same workspace as the integration
 - Try refreshing the page
 - Check integration is set to "Internal integration"
 
 ### Slack webhook test fails
+
 - Check the URL is correct (starts with `https://hooks.slack.com/services/YOUR/WEBHOOK/URL`)
 - Ensure the app is installed to your workspace
 - Check the channel still exists

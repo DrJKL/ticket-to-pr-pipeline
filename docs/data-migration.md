@@ -27,16 +27,16 @@ For each run directory, the migration script:
 
 ### Status Mapping
 
-| Old Status | New State |
-|------------|-----------|
-| intake | INTAKE |
-| research | RESEARCH |
-| planning | PLANNING |
+| Old Status   | New State      |
+| ------------ | -------------- |
+| intake       | INTAKE         |
+| research     | RESEARCH       |
+| planning     | PLANNING       |
 | implementing | IMPLEMENTATION |
-| pr-created | PR_CREATED |
-| done | DONE |
-| blocked | BLOCKED |
-| failed | FAILED |
+| pr-created   | PR_CREATED     |
+| done         | DONE           |
+| blocked      | BLOCKED        |
+| failed       | FAILED         |
 
 ## Running the Migration
 
@@ -107,6 +107,7 @@ This creates a timestamped backup and can optionally remove the original files.
 ### "PIPELINE_API_KEY environment variable is required"
 
 Set the API key before running:
+
 ```bash
 export PIPELINE_API_KEY=your-key-here
 ```
@@ -118,6 +119,7 @@ The run directory is missing required data. Check if the directory contains vali
 ### Connection refused
 
 Ensure the API is running:
+
 ```bash
 pnpm dev:infra  # Start Docker infrastructure
 # Then start the API server

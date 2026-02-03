@@ -13,6 +13,7 @@ These research areas are **only dispatched for GitHub tickets**:
 **Action**: Parse and structure Dosu's automated analysis
 
 Dosu bot typically provides:
+
 - Root cause analysis
 - Suggested files to modify
 - Related issues/PRs
@@ -22,6 +23,7 @@ Dosu bot typically provides:
 **Prompt template**: `prompts/research/dosu-analysis.md`
 
 **Key extractions**:
+
 - Confirmed affected files
 - Dosu's suggested approach
 - Related issues Dosu identified
@@ -40,6 +42,7 @@ gh issue view {number} --repo {owner}/{repo} --json labels,milestone,projectItem
 **Prompt template**: `prompts/research/github-issue-metadata.md`
 
 **Key extractions**:
+
 - Priority from labels
 - Milestone deadlines
 - Project board context
@@ -62,6 +65,7 @@ gh pr view {ref_number} --repo {owner}/{repo} --json title,body,state,files,revi
 **Prompt template**: `prompts/research/github-prs-issues.md` (reuse with focus)
 
 **Key extractions**:
+
 - Context from related issues
 - Patterns from related PRs
 - Review feedback from similar work
@@ -77,6 +81,7 @@ gh issue view {number} --repo {owner}/{repo} --comments
 ```
 
 **Key extractions**:
+
 - Clarifications from maintainers
 - User-reported workarounds
 - Reproduction steps
@@ -98,6 +103,7 @@ gh issue view {number} --repo {owner}/{repo} --comments
 ## Dosu Bot Detection
 
 Identify Dosu comments by author:
+
 - `dosu[bot]`
 - `dosu-bot`
 - Username containing `dosu`
@@ -106,16 +112,20 @@ Dosu analysis structure (typical):
 
 ```markdown
 ### Summary
+
 {brief summary}
 
 ### Relevant Files
+
 - `path/to/file1.ts`
 - `path/to/file2.ts`
 
 ### Suggested Fix
+
 {code or approach suggestion}
 
 ### Related Issues
+
 - #123 - Similar issue
 - #456 - Related feature
 ```
@@ -129,7 +139,8 @@ For GitHub-sourced tickets, include these sections in `research-report.md`:
 
 {dosu-analysis subagent output if available}
 
-**Suggested Files**: 
+**Suggested Files**:
+
 - `src/file1.ts` - Dosu's confidence: high
 - `src/file2.ts` - Dosu's confidence: medium
 
@@ -145,7 +156,9 @@ For GitHub-sourced tickets, include these sections in `research-report.md`:
 ## Referenced Issues
 
 {For each referenced issue}
+
 ### Issue #{number}: {title}
+
 - **Status**: Open/Closed
 - **Relevance**: Why this is related
 - **Key Context**: What we learn from this
@@ -153,7 +166,9 @@ For GitHub-sourced tickets, include these sections in `research-report.md`:
 ## Referenced PRs
 
 {For each referenced PR}
+
 ### PR #{number}: {title}
+
 - **Status**: Merged/Open/Closed
 - **Files Changed**: List relevant files
 - **Review Lessons**: Key feedback from reviews
@@ -161,12 +176,15 @@ For GitHub-sourced tickets, include these sections in `research-report.md`:
 ## Issue Discussion
 
 **Maintainer Clarifications**:
+
 - @maintainer: "Key clarification..."
 
 **Reported Workarounds**:
+
 - User reported: "Workaround description..."
 
 **Reproduction Details**:
+
 - Environment: ...
 - Steps: ...
 ```
@@ -183,7 +201,7 @@ gh issue view {number} --repo {owner}/{repo} --comments
 # Search related issues
 gh issue list --repo {owner}/{repo} --search "keyword" --state all --limit 10
 
-# Search related PRs  
+# Search related PRs
 gh pr list --repo {owner}/{repo} --search "keyword" --state all --limit 10
 
 # PR with reviews

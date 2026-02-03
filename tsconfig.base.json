@@ -19,7 +19,8 @@
     "paths": {
       "@pipeline/client": ["packages/pipeline-client/src/index.ts"],
       "@pipeline/db": ["packages/db/src/index.ts"],
-      "@pipeline/shared": ["packages/shared/src/index.ts"]
+      "@pipeline/shared": ["packages/shared/src/index.ts"],
+      "@pipeline/slack": ["packages/slack/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp", "dist"]

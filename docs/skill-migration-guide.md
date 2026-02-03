@@ -7,12 +7,12 @@ This guide documents how pipeline skills use the `@pipeline/client` library to i
 All pipeline skills use the distributed Cloud API for ticket and state management:
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID,
-});
+})
 ```
 
 ### Required Environment Variables
@@ -52,14 +52,14 @@ The `@pipeline/client` package is available in `packages/pipeline-client/`:
 
 From `@pipeline/client`, skills will use these methods:
 
-| Method | Purpose | Replaces |
-|--------|---------|----------|
-| `createTicket()` | Create new ticket in pipeline | Writing `ticket.json` and `status.json` |
-| `getTicket(id)` | Retrieve ticket state | Reading `status.json` |
-| `findByNotionId()` | Find ticket by Notion page ID | Scanning `runs/*/ticket.json` |
-| `transitionState()` | Move to new pipeline phase | Updating `status.json` status field |
-| `setPRCreated()` | Mark PR created with URL | Updating `status.json` with PR info |
-| `queueSync()` | Queue Notion/GitHub sync action | Direct Notion MCP writes |
+| Method              | Purpose                         | Replaces                                |
+| ------------------- | ------------------------------- | --------------------------------------- |
+| `createTicket()`    | Create new ticket in pipeline   | Writing `ticket.json` and `status.json` |
+| `getTicket(id)`     | Retrieve ticket state           | Reading `status.json`                   |
+| `findByNotionId()`  | Find ticket by Notion page ID   | Scanning `runs/*/ticket.json`           |
+| `transitionState()` | Move to new pipeline phase      | Updating `status.json` status field     |
+| `setPRCreated()`    | Mark PR created with URL        | Updating `status.json` with PR info     |
+| `queueSync()`       | Queue Notion/GitHub sync action | Direct Notion MCP writes                |
 
 ## Ticket States
 
@@ -75,22 +75,22 @@ type TicketState =
   | 'DONE'
   | 'BLOCKED'
   | 'ABANDONED'
-  | 'FAILED';
+  | 'FAILED'
 ```
 
 ### State Mapping from Current Skills
 
-| Current `status.json` value | API State |
-|----------------------------|-----------|
-| `research` | `RESEARCH` |
-| `planning` | `PLANNING` |
-| `tasking` | `PLANNING` |
-| `implementation`, `implementing` | `IMPLEMENTATION` |
-| `review`, `qa`, `pr-ready` | `IMPLEMENTATION` |
-| `pr-created`, `in-review`, `ci-passed` | `PR_CREATED` |
-| `done` | `DONE` |
-| `blocked` | `BLOCKED` |
-| `failed` | `FAILED` |
+| Current `status.json` value            | API State        |
+| -------------------------------------- | ---------------- |
+| `research`                             | `RESEARCH`       |
+| `planning`                             | `PLANNING`       |
+| `tasking`                              | `PLANNING`       |
+| `implementation`, `implementing`       | `IMPLEMENTATION` |
+| `review`, `qa`, `pr-ready`             | `IMPLEMENTATION` |
+| `pr-created`, `in-review`, `ci-passed` | `PR_CREATED`     |
+| `done`                                 | `DONE`           |
+| `blocked`                              | `BLOCKED`        |
+| `failed`                               | `FAILED`         |
 
 ---
 
@@ -142,14 +142,14 @@ const ticket = await client.createTicket({
 
 ```typescript
 // Before
-const ticket = JSON.parse(fs.readFileSync(`${RUN_DIR}/ticket.json`));
+const ticket = JSON.parse(fs.readFileSync(`${RUN_DIR}/ticket.json`))
 
 // After
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 // ticket.metadata contains additional fields
 
 // Transition state
-await client.transitionState(ticketId, 'RESEARCH', 'research-orchestrator-started');
+await client.transitionState(ticketId, 'RESEARCH', 'research-orchestrator-started')
 ```
 
 **API calls needed:**
@@ -173,10 +173,10 @@ await client.transitionState(ticketId, 'RESEARCH', 'research-orchestrator-starte
 
 ```typescript
 // Get ticket for context
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 
 // Transition to PLANNING
-await client.transitionState(ticketId, 'PLANNING', 'plan-generator-started');
+await client.transitionState(ticketId, 'PLANNING', 'plan-generator-started')
 
 // After plan approved, stay in PLANNING (no separate "tasking" state in API)
 ```
@@ -198,7 +198,7 @@ await client.transitionState(ticketId, 'PLANNING', 'plan-generator-started');
 **Required changes:**
 
 ```typescript
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 // Split strategy can be stored in ticket.metadata or kept local
 ```
 
@@ -239,7 +239,7 @@ const ticket = await client.getTicket(ticketId);
 
 ```typescript
 // After quality gates pass
-await client.transitionState(ticketId, 'IMPLEMENTATION', 'quality-gates-passed');
+await client.transitionState(ticketId, 'IMPLEMENTATION', 'quality-gates-passed')
 // Note: No separate "review" state; stays in IMPLEMENTATION
 ```
 
@@ -275,7 +275,7 @@ await client.transitionState(ticketId, 'IMPLEMENTATION', 'quality-gates-passed')
 **Required changes:**
 
 ```typescript
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 // Review results can be stored locally as working artifacts
 ```
 
@@ -311,7 +311,7 @@ const ticket = await client.getTicket(ticketId);
 **Required changes:**
 
 ```typescript
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 // Generate QA checklist from ticket.metadata and local plan.md
 
 // After QA approved - no direct API state change
@@ -336,14 +336,14 @@ const ticket = await client.getTicket(ticketId);
 
 ```typescript
 // After PR created
-await client.setPRCreated(ticketId, prUrl);
+await client.setPRCreated(ticketId, prUrl)
 
 // Notion sync happens automatically
 // Or explicitly queue:
 await client.queueSync(ticketId, 'update_notion', {
   status: 'In Review',
-  pr_url: prUrl
-});
+  pr_url: prUrl,
+})
 ```
 
 **API calls needed:**
@@ -363,8 +363,8 @@ await client.queueSync(ticketId, 'update_notion', {
 **Required changes:**
 
 ```typescript
-const ticket = await client.getTicket(ticketId);
-const prNumber = ticket.github_pr_number;
+const ticket = await client.getTicket(ticketId)
+const prNumber = ticket.github_pr_number
 
 // CI status can be stored locally or in metadata
 // No direct API state change for CI status
@@ -391,7 +391,7 @@ const prNumber = ticket.github_pr_number;
 // For now, would need to track ticket IDs externally
 
 // When PR merged:
-await client.transitionState(ticketId, 'DONE', 'pr-merged');
+await client.transitionState(ticketId, 'DONE', 'pr-merged')
 // Notion sync happens automatically
 ```
 
@@ -417,7 +417,7 @@ await client.transitionState(ticketId, 'DONE', 'pr-merged');
 // Would replace file scanning
 
 // For sync:
-await client.queueSync(ticketId, 'update_notion', { status: notionStatus });
+await client.queueSync(ticketId, 'update_notion', { status: notionStatus })
 ```
 
 **API calls needed:**
@@ -489,8 +489,8 @@ const ticket = await client.createTicket({
   notion_page_id: '', // Or use github_issue_id field
   title: issueTitle,
   source: 'github',
-  metadata: { github_issue_url, github_issue_number }
-});
+  metadata: { github_issue_url, github_issue_number },
+})
 ```
 
 **API calls needed:**
@@ -505,10 +505,10 @@ const ticket = await client.createTicket({
 
 These skills don't interact with pipeline state files:
 
-| Skill | Reason |
-|-------|--------|
+| Skill                   | Reason                                         |
+| ----------------------- | ---------------------------------------------- |
 | `slack-context-fetcher` | Writes to `slack-context.md`, not status files |
-| `webapp-testing` | Takes screenshots, no pipeline state |
+| `webapp-testing`        | Takes screenshots, no pipeline state           |
 
 ---
 
@@ -517,22 +517,22 @@ These skills don't interact with pipeline state files:
 ### Initializing the Client
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL ?? 'https://pipeline-api.example.com',
   agentId: process.env.AGENT_ID ?? 'unknown-agent',
-});
+})
 ```
 
 ### Finding a Ticket
 
 ```typescript
 // By internal ID (if known)
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 
 // By Notion page ID
-const ticket = await client.findByNotionId(notionPageId);
+const ticket = await client.findByNotionId(notionPageId)
 ```
 
 ### Transitioning State
@@ -542,23 +542,23 @@ await client.transitionState(
   ticketId,
   'RESEARCH', // target state
   'research-orchestrator-started' // trigger description
-);
+)
 ```
 
 ### Handling Errors
 
 ```typescript
-import { PipelineAPIError } from '@pipeline/client';
+import { PipelineAPIError } from '@pipeline/client'
 
 try {
-  await client.getTicket(id);
+  await client.getTicket(id)
 } catch (e) {
   if (e instanceof PipelineAPIError) {
     if (e.status === 404) {
       // Ticket not found
     }
   }
-  throw e;
+  throw e
 }
 ```
 
@@ -571,15 +571,15 @@ try {
 Each skill should have unit tests that mock the `PipelineClient`:
 
 ```typescript
-import { vi } from 'vitest';
-import { PipelineClient } from '@pipeline/client';
+import { vi } from 'vitest'
+import { PipelineClient } from '@pipeline/client'
 
 vi.mock('@pipeline/client', () => ({
   PipelineClient: vi.fn().mockImplementation(() => ({
     getTicket: vi.fn().mockResolvedValue({ id: 'test', state: 'INTAKE' }),
     transitionState: vi.fn().mockResolvedValue(undefined),
   })),
-}));
+}))
 ```
 
 ### Integration Tests
@@ -615,22 +615,22 @@ Recommended order based on dependencies:
 
 All required methods are now available in `@pipeline/client`:
 
-| Method | Purpose | Used By | Status |
-|--------|---------|---------|--------|
+| Method                 | Purpose                            | Used By                                               | Status       |
+| ---------------------- | ---------------------------------- | ----------------------------------------------------- | ------------ |
 | `listTickets(filters)` | List tickets by state, agent, etc. | pipeline-tracker, pr-merge-watcher, metrics-dashboard | ✅ Available |
-| `createTicket()` | Create new ticket | ticket-intake, coderabbit-intake | ✅ Available |
-| `getTicket()` | Get ticket by ID | All skills | ✅ Available |
-| `findByNotionId()` | Find ticket by Notion page ID | ticket-intake | ✅ Available |
-| `transitionState()` | Change ticket state | All skills | ✅ Available |
-| `setPRCreated()` | Record PR URL | pr-creator | ✅ Available |
-| `queueSync()` | Queue Notion/GitHub sync | ticket-intake, pr-creator, pipeline-tracker | ✅ Available |
+| `createTicket()`       | Create new ticket                  | ticket-intake, coderabbit-intake                      | ✅ Available |
+| `getTicket()`          | Get ticket by ID                   | All skills                                            | ✅ Available |
+| `findByNotionId()`     | Find ticket by Notion page ID      | ticket-intake                                         | ✅ Available |
+| `transitionState()`    | Change ticket state                | All skills                                            | ✅ Available |
+| `setPRCreated()`       | Record PR URL                      | pr-creator                                            | ✅ Available |
+| `queueSync()`          | Queue Notion/GitHub sync           | ticket-intake, pr-creator, pipeline-tracker           | ✅ Available |
 
 **Optional future additions:**
 
-| Method | Purpose | Notes |
-|--------|---------|-------|
-| `updateMetadata(id, metadata)` | Update ticket metadata | Can use ticket metadata field via createTicket |
-| `getMetrics()` | Aggregate metrics endpoint | Metrics can be calculated client-side from listTickets |
+| Method                         | Purpose                    | Notes                                                  |
+| ------------------------------ | -------------------------- | ------------------------------------------------------ |
+| `updateMetadata(id, metadata)` | Update ticket metadata     | Can use ticket metadata field via createTicket         |
+| `getMetrics()`                 | Aggregate metrics endpoint | Metrics can be calculated client-side from listTickets |
 
 ---
 
@@ -638,10 +638,10 @@ All required methods are now available in `@pipeline/client`:
 
 All 17 pipeline skills use the Cloud API:
 
-| Category | Skills |
-|----------|--------|
+| Category                 | Skills                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Full API integration** | ticket-intake, research-orchestrator, plan-generator, pr-creator, pr-merge-watcher, pipeline-tracker, metrics-dashboard, ci-checker, final-qa-launcher, review-orchestrator, coderabbit-intake |
-| **API for context** | pr-split-advisor, tdd-assessor, quality-gates-runner, stacked-pr-manager, coderabbit-reviewer |
-| **No API needed** | quality-checks, slack-context-fetcher, webapp-testing |
+| **API for context**      | pr-split-advisor, tdd-assessor, quality-gates-runner, stacked-pr-manager, coderabbit-reviewer                                                                                                  |
+| **No API needed**        | quality-checks, slack-context-fetcher, webapp-testing                                                                                                                                          |
 
 All skills require `PIPELINE_API_URL` and `AGENT_ID` environment variables to be set.

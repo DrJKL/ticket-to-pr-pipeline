@@ -159,3 +159,24 @@ resource "google_secret_manager_secret_iam_member" "retry_worker_slack_webhook" 
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.retry_worker.email}"
 }
+
+# Service account for metrics operations
+resource "google_service_account" "metrics_writer" {
+  account_id   = "metrics-writer-${local.env_suffix}"
+  display_name = "Metrics Writer Service Account"
+  description  = "Service account for writing metrics to Cloud Storage"
+}
+
+# Grant objectCreator to metrics writer (append-only writes)
+resource "google_storage_bucket_iam_member" "metrics_writer_creator" {
+  bucket = google_storage_bucket.metrics.name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.metrics_writer.email}"
+}
+
+# Grant objectViewer to metrics writer (read access)
+resource "google_storage_bucket_iam_member" "metrics_writer_viewer" {
+  bucket = google_storage_bucket.metrics.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.metrics_writer.email}"
+}

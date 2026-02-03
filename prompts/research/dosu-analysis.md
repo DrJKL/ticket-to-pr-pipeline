@@ -49,6 +49,7 @@ gh issue view {{ISSUE_NUMBER}} --repo {{REPOSITORY}} --json title,state,body
 ```
 
 Determine:
+
 - Is the issue still open?
 - Was it a similar problem?
 - What was the resolution (if closed)?
@@ -56,13 +57,14 @@ Determine:
 ### 4. Evaluate Dosu's Confidence
 
 Assess reliability based on:
+
 - How specific are the file suggestions?
 - Does the suggested fix make sense?
 - Do related issues actually relate?
 
 ## Output Format
 
-```markdown
+````markdown
 ## Dosu Bot Analysis Report
 
 ### Summary
@@ -77,18 +79,20 @@ Dosu analyzed this issue and provided {{HIGH|MEDIUM|LOW}} confidence guidance.
 
 ### Suggested Files
 
-| File | Dosu Confidence | Exists | Recent Changes | Our Assessment |
-| ---- | --------------- | ------ | -------------- | -------------- |
-| `path/to/file1.ts` | High | ✓ | 3 commits in 30 days | Likely relevant |
-| `path/to/file2.ts` | Medium | ✓ | None recent | May need review |
+| File               | Dosu Confidence | Exists | Recent Changes       | Our Assessment  |
+| ------------------ | --------------- | ------ | -------------------- | --------------- |
+| `path/to/file1.ts` | High            | ✓      | 3 commits in 30 days | Likely relevant |
+| `path/to/file2.ts` | Medium          | ✓      | None recent          | May need review |
 
 ### Dosu's Suggested Approach
 
 ```{language}
 {Dosu's code suggestion if any}
 ```
+````
 
-**Assessment**: 
+**Assessment**:
+
 - Pros: {what's good about this approach}
 - Cons: {potential issues}
 - Recommendation: {adopt / modify / ignore}
@@ -96,6 +100,7 @@ Dosu analyzed this issue and provided {{HIGH|MEDIUM|LOW}} confidence guidance.
 ### Related Issues (via Dosu)
 
 #### Issue #{number}: {title}
+
 - **Status**: Open/Closed
 - **Relevance**: {why Dosu linked this}
 - **Useful Context**: {what we learn from this issue}
@@ -106,6 +111,7 @@ Dosu analyzed this issue and provided {{HIGH|MEDIUM|LOW}} confidence guidance.
 **Overall Confidence**: {{HIGH|MEDIUM|LOW}}
 
 **Reasoning**:
+
 - File suggestions accuracy: {assessment}
 - Root cause validity: {assessment}
 - Related issue relevance: {assessment}
@@ -123,6 +129,7 @@ Based on Dosu's analysis:
 - {areas Dosu didn't cover}
 - {contradictions to resolve}
 - {missing context}
+
 ```
 
 ## Success Criteria
@@ -131,3 +138,4 @@ Based on Dosu's analysis:
 - Related issues checked for useful context
 - Clear assessment of Dosu's reliability
 - Actionable recommendations extracted
+```

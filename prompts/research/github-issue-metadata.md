@@ -24,14 +24,14 @@ gh issue view {{ISSUE_NUMBER}} --repo {{REPOSITORY}} --json labels,milestone,pro
 
 Categorize labels:
 
-| Category     | Example Labels                           | Extract           |
-| ------------ | ---------------------------------------- | ----------------- |
-| Priority     | P0, P1, priority:high, urgent, critical  | Priority level    |
-| Area         | area:ui, frontend, backend, api          | Affected area     |
-| Type         | bug, feature, enhancement, docs          | Work type         |
-| Status       | needs-triage, ready, in-progress         | Current state     |
-| Complexity   | good-first-issue, complex, large         | Effort estimate   |
-| Platform     | windows, linux, macos, browser           | Target platform   |
+| Category   | Example Labels                          | Extract         |
+| ---------- | --------------------------------------- | --------------- |
+| Priority   | P0, P1, priority:high, urgent, critical | Priority level  |
+| Area       | area:ui, frontend, backend, api         | Affected area   |
+| Type       | bug, feature, enhancement, docs         | Work type       |
+| Status     | needs-triage, ready, in-progress        | Current state   |
+| Complexity | good-first-issue, complex, large        | Effort estimate |
+| Platform   | windows, linux, macos, browser          | Target platform |
 
 ### 2. Milestone Context
 
@@ -41,6 +41,7 @@ gh api repos/{{OWNER}}/{{REPO}}/milestones --jq '.[] | select(.title == "{{MILES
 ```
 
 Extract:
+
 - Due date
 - Milestone description/goals
 - Other issues in milestone
@@ -54,6 +55,7 @@ gh issue view {{ISSUE_NUMBER}} --repo {{REPOSITORY}} --json projectItems
 ```
 
 Extract:
+
 - Which project(s) the issue is in
 - Current column/status
 - Custom field values
@@ -69,6 +71,7 @@ gh api repos/{{OWNER}}/{{REPO}}/collaborators/{{AUTHOR}}/permission 2>/dev/null 
 ```
 
 Determine:
+
 - Is author a maintainer/collaborator?
 - Author's issue history quality
 - Response expectations
@@ -81,6 +84,7 @@ gh api repos/{{OWNER}}/{{REPO}}/issues/{{ISSUE_NUMBER}}/timeline
 ```
 
 Check for:
+
 - Assignments/unassignments
 - Label changes
 - Milestone additions
@@ -97,6 +101,7 @@ Check for:
 **Inferred Priority**: {{CRITICAL|HIGH|MEDIUM|LOW}}
 
 **Signals**:
+
 - Labels: {priority-related labels found}
 - Milestone urgency: {if has milestone with near deadline}
 - Author type: {maintainer issues may be higher priority}
@@ -104,12 +109,12 @@ Check for:
 
 ### Labels Breakdown
 
-| Category   | Labels Found          | Implication                    |
-| ---------- | --------------------- | ------------------------------ |
-| Priority   | {labels}              | {what this means}              |
-| Area       | {labels}              | {affected components}          |
-| Type       | {labels}              | {bug fix / feature / etc}      |
-| Complexity | {labels}              | {effort expectation}           |
+| Category   | Labels Found | Implication               |
+| ---------- | ------------ | ------------------------- |
+| Priority   | {labels}     | {what this means}         |
+| Area       | {labels}     | {affected components}     |
+| Type       | {labels}     | {bug fix / feature / etc} |
+| Complexity | {labels}     | {effort expectation}      |
 
 ### Milestone Context
 
@@ -119,6 +124,7 @@ Check for:
 **Progress**: {X of Y issues closed}
 
 **Implications**:
+
 - {deadline pressure if any}
 - {related issues to coordinate with}
 
@@ -126,7 +132,8 @@ Check for:
 
 **Project**: {project name or "None"}
 **Status/Column**: {current status}
-**Custom Fields**: 
+**Custom Fields**:
+
 - {field}: {value}
 
 ### Author Context

@@ -10,11 +10,13 @@ Thanks for your interest in contributing to the Ticket-to-PR Pipeline.
 - pnpm 9+
 - Docker & Docker Compose
 - dbmate (for migrations): `brew install dbmate`
+- shellcheck (for shell linting): `brew install shellcheck` or `sudo apt install shellcheck`
+- terraform (for infrastructure): [Install Terraform](https://developer.hashicorp.com/terraform/downloads)
 
 ### Getting Started
 
 ```bash
-# Install dependencies
+# Install dependencies (also sets up pre-commit hooks via husky)
 pnpm install
 
 # Start local infrastructure
@@ -53,9 +55,30 @@ pnpm run typecheck
 # Format code
 pnpm run format
 
+# Run all quality checks (format, lint, typecheck)
+pnpm run check:all
+
 # View dependency graph
 pnpm run graph
 ```
+
+### Linting Commands
+
+| Command                   | Description                        |
+| ------------------------- | ---------------------------------- |
+| `pnpm lint`               | Run ESLint on TypeScript/Vue files |
+| `pnpm lint:fix`           | Run ESLint with auto-fix           |
+| `pnpm lint:css`           | Run Stylelint on CSS files         |
+| `pnpm lint:css:fix`       | Run Stylelint with auto-fix        |
+| `pnpm lint:shell`         | Run shellcheck on shell scripts    |
+| `pnpm lint:json`          | Validate JSON files                |
+| `pnpm lint:sql`           | Check SQL file formatting          |
+| `pnpm lint:sql:fix`       | Auto-format SQL files              |
+| `pnpm lint:terraform`     | Check Terraform formatting         |
+| `pnpm lint:terraform:fix` | Auto-format Terraform files        |
+| `pnpm format`             | Format all files with Prettier     |
+| `pnpm format:check`       | Check formatting without writing   |
+| `pnpm check:all`          | Run all checks (CI equivalent)     |
 
 ### Working with Specific Projects
 
@@ -158,13 +181,13 @@ mkdir -p apps/my-worker/src
 4. **Create main entry point** (`apps/my-worker/src/main.ts`):
 
 ```typescript
-import { createHealthServer } from '@pipeline/shared';
+import { createHealthServer } from '@pipeline/shared'
 
-const server = createHealthServer();
+const server = createHealthServer()
 
 server.listen(process.env.PORT || 8080, () => {
-  console.log('my-worker started');
-});
+  console.log('my-worker started')
+})
 ```
 
 5. **Add Dockerfile** (`apps/my-worker/Dockerfile`):
@@ -190,7 +213,7 @@ CMD ["node", "main.js"]
 resource "google_cloud_run_service" "my_worker" {
   name     = "my-worker-${var.environment}"
   location = var.region
-  
+
   template {
     spec {
       containers {
@@ -275,9 +298,41 @@ skills/my-skill/
 
 - Use TypeScript for all code
 - Follow existing patterns in the codebase
-- Run `pnpm run format` before committing
+- Pre-commit hooks will automatically run linters and formatters
 - Keep SKILL.md files under 500 lines
 - Include clear trigger phrases in skill descriptions
+
+### Pre-commit Hooks
+
+This project uses [Husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged) to run quality checks before each commit:
+
+- **TypeScript/Vue files**: ESLint + Prettier
+- **CSS files**: Stylelint + Prettier
+- **JSON/Markdown/YAML**: Prettier
+- **Shell scripts**: shellcheck
+- **SQL files**: sql-formatter check
+- **Terraform files**: terraform fmt check
+
+Pre-commit hooks are automatically installed when you run `pnpm install`.
+
+If you need to bypass hooks temporarily (not recommended):
+
+```bash
+git commit --no-verify -m "your message"
+```
+
+## CI Requirements
+
+All PRs must pass the following CI checks:
+
+1. **Lint & Format** - ESLint, Prettier, Stylelint, JSON validation
+2. **Shellcheck** - Shell script validation
+3. **Terraform** - Format check and validation
+4. **Typecheck** - TypeScript type checking
+5. **Unit Tests** - All unit tests pass
+6. **Integration Tests** - All integration tests pass
+
+Run `pnpm check:all` locally to verify before pushing.
 
 ## Pull Requests
 
@@ -286,5 +341,6 @@ skills/my-skill/
 - Ensure all tests pass: `pnpm run test`
 - Ensure linting passes: `pnpm run lint`
 - Ensure types check: `pnpm run typecheck`
+- Run `pnpm check:all` to verify all CI checks pass locally
 - Link to any relevant tickets in PR description
 - Request review from codeowners

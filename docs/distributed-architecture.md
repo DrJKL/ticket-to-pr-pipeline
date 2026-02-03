@@ -73,42 +73,42 @@ A scalable, distributed system for tracking ticket-to-PR pipelines across a flee
 
 ### State Definitions
 
-| State | Description | Notion Status | Entry Trigger |
-|-------|-------------|---------------|---------------|
-| `INTAKE` | Ticket parsed, run initialized | In Progress | `ticket-intake` skill |
-| `RESEARCH` | Gathering context via subagents | In Progress | Research started |
-| `PLANNING` | Creating implementation plan | In Progress | Research approved |
-| `IMPLEMENTATION` | Writing code, running tests | In Progress | Plan approved |
-| `PR_CREATED` | PR submitted, awaiting merge | In Review | PR URL captured |
-| `DONE` | PR merged, ticket complete | Done | PR merge detected |
-| `BLOCKED` | Waiting on external dependency | In Progress | Manual transition |
-| `ABANDONED` | Ticket cancelled or superseded | Not Started | Manual transition |
-| `FAILED` | Unrecoverable error | In Progress | Error threshold |
+| State            | Description                     | Notion Status | Entry Trigger         |
+| ---------------- | ------------------------------- | ------------- | --------------------- |
+| `INTAKE`         | Ticket parsed, run initialized  | In Progress   | `ticket-intake` skill |
+| `RESEARCH`       | Gathering context via subagents | In Progress   | Research started      |
+| `PLANNING`       | Creating implementation plan    | In Progress   | Research approved     |
+| `IMPLEMENTATION` | Writing code, running tests     | In Progress   | Plan approved         |
+| `PR_CREATED`     | PR submitted, awaiting merge    | In Review     | PR URL captured       |
+| `DONE`           | PR merged, ticket complete      | Done          | PR merge detected     |
+| `BLOCKED`        | Waiting on external dependency  | In Progress   | Manual transition     |
+| `ABANDONED`      | Ticket cancelled or superseded  | Not Started   | Manual transition     |
+| `FAILED`         | Unrecoverable error             | In Progress   | Error threshold       |
 
 ### Valid Transitions
 
 ```typescript
 const VALID_TRANSITIONS: Record<State, State[]> = {
-  INTAKE:         ['RESEARCH', 'BLOCKED', 'ABANDONED'],
-  RESEARCH:       ['PLANNING', 'BLOCKED', 'ABANDONED', 'FAILED'],
-  PLANNING:       ['IMPLEMENTATION', 'RESEARCH', 'BLOCKED', 'ABANDONED'],
+  INTAKE: ['RESEARCH', 'BLOCKED', 'ABANDONED'],
+  RESEARCH: ['PLANNING', 'BLOCKED', 'ABANDONED', 'FAILED'],
+  PLANNING: ['IMPLEMENTATION', 'RESEARCH', 'BLOCKED', 'ABANDONED'],
   IMPLEMENTATION: ['PR_CREATED', 'PLANNING', 'BLOCKED', 'ABANDONED', 'FAILED'],
-  PR_CREATED:     ['DONE', 'IMPLEMENTATION', 'ABANDONED', 'FAILED'],
-  DONE:           [],  // Terminal
-  BLOCKED:        ['INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION', 'ABANDONED'],
-  ABANDONED:      ['INTAKE'],  // Can resurrect abandoned tickets
-  FAILED:         ['INTAKE', 'RESEARCH'],  // Can retry from beginning or mid-pipeline
-};
+  PR_CREATED: ['DONE', 'IMPLEMENTATION', 'ABANDONED', 'FAILED'],
+  DONE: [], // Terminal
+  BLOCKED: ['INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION', 'ABANDONED'],
+  ABANDONED: ['INTAKE'], // Can resurrect abandoned tickets
+  FAILED: ['INTAKE', 'RESEARCH'], // Can retry from beginning or mid-pipeline
+}
 ```
 
 ### Notion Status Mapping
 
-| Pipeline State(s) | Notion Status | Sync Direction |
-|-------------------|---------------|----------------|
-| INTAKE, RESEARCH, PLANNING, IMPLEMENTATION, BLOCKED | In Progress | Pipeline → Notion |
-| PR_CREATED | In Review | Pipeline → Notion |
-| DONE | Done | Pipeline → Notion |
-| ABANDONED | Not Started | Pipeline → Notion |
+| Pipeline State(s)                                   | Notion Status | Sync Direction    |
+| --------------------------------------------------- | ------------- | ----------------- |
+| INTAKE, RESEARCH, PLANNING, IMPLEMENTATION, BLOCKED | In Progress   | Pipeline → Notion |
+| PR_CREATED                                          | In Review     | Pipeline → Notion |
+| DONE                                                | Done          | Pipeline → Notion |
+| ABANDONED                                           | Not Started   | Pipeline → Notion |
 
 ---
 
@@ -198,35 +198,35 @@ const VALID_TRANSITIONS: Record<State, State[]> = {
 -- ============================================================================
 CREATE TABLE tickets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    
+
     -- Identifiers
     notion_page_id TEXT NOT NULL UNIQUE,
     github_pr_url TEXT,
     github_pr_number INT,
     github_repo TEXT,  -- 'owner/repo' format
-    
+
     -- State machine
     state TEXT NOT NULL DEFAULT 'INTAKE'
-        CHECK (state IN ('INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION', 
+        CHECK (state IN ('INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION',
                          'PR_CREATED', 'DONE', 'BLOCKED', 'ABANDONED', 'FAILED')),
     previous_state TEXT,
     state_changed_at TIMESTAMPTZ DEFAULT NOW(),
-    
+
     -- Notion sync state
     notion_status TEXT,  -- Last known Notion status
     notion_synced_at TIMESTAMPTZ,
     notion_sync_error TEXT,
-    
+
     -- Metadata
     title TEXT,
     source TEXT DEFAULT 'notion' CHECK (source IN ('notion', 'github')),
     agent_vm_id TEXT,  -- Which VM is working on this
-    
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
-    
+
     -- Flexible metadata (slack links, labels, etc.)
     metadata JSONB DEFAULT '{}'
 );
@@ -237,13 +237,13 @@ CREATE TABLE tickets (
 CREATE TABLE state_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
-    
+
     from_state TEXT,
     to_state TEXT NOT NULL,
-    
+
     trigger TEXT,  -- What caused the transition
     actor TEXT,    -- 'agent:vm-1', 'worker:pr-checker', 'manual:user@email'
-    
+
     metadata JSONB DEFAULT '{}',
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -254,29 +254,29 @@ CREATE TABLE state_history (
 CREATE TABLE sync_queue (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
-    
+
     -- Action details
     action TEXT NOT NULL,  -- 'update_status', 'update_pr_url', 'mark_done'
     payload JSONB NOT NULL,
-    
+
     -- Processing state
     status TEXT DEFAULT 'PENDING'
         CHECK (status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'DEAD')),
-    
+
     -- Retry logic
     retry_count INT DEFAULT 0,
     max_retries INT DEFAULT 5,
     next_retry_at TIMESTAMPTZ DEFAULT NOW(),
-    
+
     -- Results
     error_message TEXT,
     processed_by TEXT,  -- Worker instance ID
-    
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
-    
+
     -- Idempotency
     idempotency_key TEXT UNIQUE
 );
@@ -287,15 +287,15 @@ CREATE TABLE sync_queue (
 CREATE TABLE sync_outbox (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
-    
+
     action TEXT NOT NULL,
     payload JSONB NOT NULL,
     idempotency_key TEXT UNIQUE,
-    
+
     -- Processing state
     published BOOLEAN DEFAULT FALSE,
     published_at TIMESTAMPTZ,
-    
+
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -308,17 +308,17 @@ CREATE TABLE sync_log (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_id UUID REFERENCES tickets(id) ON DELETE SET NULL,
     queue_item_id UUID REFERENCES sync_queue(id) ON DELETE SET NULL,
-    
+
     action TEXT NOT NULL,
     source TEXT NOT NULL,  -- 'agent', 'pr-checker', 'notion-sync', 'retry-worker'
-    
+
     request_payload JSONB,
     response_payload JSONB,
-    
+
     result TEXT NOT NULL CHECK (result IN ('success', 'error', 'skipped')),
     error_details TEXT,
     duration_ms INT,
-    
+
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -332,9 +332,9 @@ CREATE INDEX idx_tickets_updated ON tickets(updated_at DESC);
 
 CREATE INDEX idx_state_history_ticket ON state_history(ticket_id, created_at DESC);
 
-CREATE INDEX idx_sync_queue_pending ON sync_queue(status, next_retry_at) 
+CREATE INDEX idx_sync_queue_pending ON sync_queue(status, next_retry_at)
     WHERE status IN ('PENDING', 'FAILED');
-CREATE INDEX idx_sync_queue_processing ON sync_queue(status, started_at) 
+CREATE INDEX idx_sync_queue_processing ON sync_queue(status, started_at)
     WHERE status = 'PROCESSING';
 
 CREATE INDEX idx_sync_log_ticket ON sync_log(ticket_id, created_at DESC);
@@ -356,7 +356,7 @@ DECLARE
     v_valid_transitions TEXT[];
 BEGIN
     SELECT state INTO v_current_state FROM tickets WHERE id = p_ticket_id FOR UPDATE;
-    
+
     -- Define valid transitions
     v_valid_transitions := CASE v_current_state
         WHEN 'INTAKE' THEN ARRAY['RESEARCH', 'BLOCKED', 'ABANDONED']
@@ -368,11 +368,11 @@ BEGIN
         WHEN 'FAILED' THEN ARRAY['INTAKE']
         ELSE ARRAY[]::TEXT[]
     END;
-    
+
     IF NOT p_new_state = ANY(v_valid_transitions) THEN
         RAISE EXCEPTION 'Invalid transition: % -> %', v_current_state, p_new_state;
     END IF;
-    
+
     -- Update ticket
     UPDATE tickets SET
         previous_state = state,
@@ -381,11 +381,11 @@ BEGIN
         updated_at = NOW(),
         completed_at = CASE WHEN p_new_state = 'DONE' THEN NOW() ELSE completed_at END
     WHERE id = p_ticket_id;
-    
+
     -- Log transition
     INSERT INTO state_history (ticket_id, from_state, to_state, trigger, actor)
     VALUES (p_ticket_id, v_current_state, p_new_state, p_trigger, p_actor);
-    
+
     RETURN TRUE;
 END;
 $$ LANGUAGE plpgsql;
@@ -403,7 +403,7 @@ BEGIN
     ORDER BY created_at
     LIMIT 1
     FOR UPDATE SKIP LOCKED;
-    
+
     IF v_item_id IS NOT NULL THEN
         UPDATE sync_queue SET
             status = 'PROCESSING',
@@ -411,7 +411,7 @@ BEGIN
             processed_by = p_worker_id
         WHERE id = v_item_id;
     END IF;
-    
+
     RETURN v_item_id;
 END;
 $$ LANGUAGE plpgsql;
@@ -422,8 +422,8 @@ RETURNS BOOLEAN AS $$
 BEGIN
     -- Returns TRUE if this key hasn't been processed yet
     RETURN NOT EXISTS (
-        SELECT 1 FROM sync_queue 
-        WHERE idempotency_key = p_key 
+        SELECT 1 FROM sync_queue
+        WHERE idempotency_key = p_key
         AND status IN ('COMPLETED', 'PROCESSING')
     );
 END;
@@ -466,16 +466,16 @@ db/migrations/
 const REDIS_KEYS = {
   // Distributed lock for PR checking (prevent duplicate work)
   PR_CHECK_LOCK: 'lock:pr-check:{repo}:{pr_number}',
-  
+
   // Rate limiting for Notion API (3 req/sec)
   NOTION_RATE_LIMIT: 'ratelimit:notion:{minute}',
-  
+
   // Cache GitHub PR status (TTL: 5 min)
   PR_STATUS_CACHE: 'cache:pr:{repo}:{pr_number}',
-  
+
   // Worker heartbeat
   WORKER_HEARTBEAT: 'worker:heartbeat:{worker_id}',
-};
+}
 ```
 
 ---
@@ -484,43 +484,43 @@ const REDIS_KEYS = {
 
 ### Pub/Sub Topics
 
-| Topic | Purpose | Publisher | Subscriber |
-|-------|---------|-----------|------------|
-| `pr-check-requests` | Trigger PR status checks | Cloud Scheduler, GitHub Webhooks | pr-checker worker |
-| `notion-sync-requests` | Queue Notion updates | Agents, pr-checker | notion-sync worker |
-| `dead-letter-queue` | Failed sync attempts | notion-sync | retry-worker |
+| Topic                  | Purpose                  | Publisher                        | Subscriber         |
+| ---------------------- | ------------------------ | -------------------------------- | ------------------ |
+| `pr-check-requests`    | Trigger PR status checks | Cloud Scheduler, GitHub Webhooks | pr-checker worker  |
+| `notion-sync-requests` | Queue Notion updates     | Agents, pr-checker               | notion-sync worker |
+| `dead-letter-queue`    | Failed sync attempts     | notion-sync                      | retry-worker       |
 
 ### Message Schemas
 
 ```typescript
 // pr-check-requests
 interface PRCheckRequest {
-  type: 'batch' | 'single';
-  ticket_id?: string;  // For single checks
-  triggered_by: 'scheduler' | 'manual' | 'webhook';
-  timestamp: string;
+  type: 'batch' | 'single'
+  ticket_id?: string // For single checks
+  triggered_by: 'scheduler' | 'manual' | 'webhook'
+  timestamp: string
 }
 
 // notion-sync-requests
 interface NotionSyncRequest {
-  ticket_id: string;
-  action: 'update_status' | 'update_pr_url' | 'mark_done';
+  ticket_id: string
+  action: 'update_status' | 'update_pr_url' | 'mark_done'
   payload: {
-    notion_page_id: string;
-    status?: string;
-    pr_url?: string;
-  };
-  idempotency_key: string;
-  retry_count: number;
+    notion_page_id: string
+    status?: string
+    pr_url?: string
+  }
+  idempotency_key: string
+  retry_count: number
 }
 
 // dead-letter-queue
 interface DeadLetterMessage {
-  original_topic: string;
-  original_message: NotionSyncRequest;
-  error: string;
-  failed_at: string;
-  retry_count: number;
+  original_topic: string
+  original_message: NotionSyncRequest
+  error: string
+  failed_at: string
+  retry_count: number
 }
 ```
 
@@ -533,6 +533,7 @@ interface DeadLetterMessage {
 Runs on schedule (every 4 hours) as fallback, with GitHub webhooks for immediate merge detection.
 
 **GitHub Token Requirements**:
+
 - Scope: `repo` (for private repos) or `public_repo` (for public only)
 - Consider using GitHub App with installation tokens for:
   - Higher rate limits (5000 req/hr vs 5000 req/hr per user)
@@ -541,38 +542,38 @@ Runs on schedule (every 4 hours) as fallback, with GitHub webhooks for immediate
 
 ```typescript
 // workers/pr-checker/index.ts
-import { PubSub } from '@google-cloud/pubsub';
-import { Octokit } from '@octokit/rest';
-import { Pool } from 'pg';
+import { PubSub } from '@google-cloud/pubsub'
+import { Octokit } from '@octokit/rest'
+import { Pool } from 'pg'
 
-const pool = new Pool({ 
+const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 15,  // Connection pool size (db-f1-micro has 100 max connections)
-});
-const pubsub = new PubSub();
-const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
+  max: 15, // Connection pool size (db-f1-micro has 100 max connections)
+})
+const pubsub = new PubSub()
+const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN })
 
 // Health check endpoint
 export async function handleHealth(req: Request): Promise<Response> {
   try {
-    await pool.query('SELECT 1');
-    return new Response('OK', { status: 200 });
+    await pool.query('SELECT 1')
+    return new Response('OK', { status: 200 })
   } catch (error) {
-    return new Response('Unhealthy', { status: 503 });
+    return new Response('Unhealthy', { status: 503 })
   }
 }
 
 // Graceful shutdown handler
-let isShuttingDown = false;
+let isShuttingDown = false
 process.on('SIGTERM', () => {
-  isShuttingDown = true;
-  console.log('Received SIGTERM, finishing in-flight requests...');
-  setTimeout(() => process.exit(0), 8000);  // Cloud Run gives 10s
-});
+  isShuttingDown = true
+  console.log('Received SIGTERM, finishing in-flight requests...')
+  setTimeout(() => process.exit(0), 8000) // Cloud Run gives 10s
+})
 
 export async function handlePRCheck(message: PRCheckRequest) {
   if (isShuttingDown) {
-    throw new Error('Worker is shutting down');
+    throw new Error('Worker is shutting down')
   }
   // Get all tickets in PR_CREATED state
   const { rows: tickets } = await pool.query(`
@@ -580,82 +581,84 @@ export async function handlePRCheck(message: PRCheckRequest) {
     FROM tickets
     WHERE state = 'PR_CREATED'
       AND github_pr_number IS NOT NULL
-  `);
+  `)
 
   for (const ticket of tickets) {
-    const [owner, repo] = ticket.github_repo.split('/');
-    
+    const [owner, repo] = ticket.github_repo.split('/')
+
     try {
       const { data: pr } = await octokit.pulls.get({
         owner,
         repo,
         pull_number: ticket.github_pr_number,
-      });
+      })
 
       if (pr.merged) {
         // Use transactional outbox pattern: write to outbox in same transaction
-        const client = await pool.connect();
+        const client = await pool.connect()
         try {
-          await client.query('BEGIN');
-          
+          await client.query('BEGIN')
+
           // Transition state
-          await client.query(
-            `SELECT transition_state($1, 'DONE', 'pr_merged', 'worker:pr-checker')`, 
-            [ticket.id]
-          );
+          await client.query(`SELECT transition_state($1, 'DONE', 'pr_merged', 'worker:pr-checker')`, [ticket.id])
 
           // Write to outbox table (separate process publishes to Pub/Sub)
-          await client.query(`
+          await client.query(
+            `
             INSERT INTO sync_outbox (ticket_id, action, payload, idempotency_key)
             VALUES ($1, $2, $3, $4)
-          `, [
-            ticket.id,
-            'mark_done',
-            JSON.stringify({ notion_page_id: ticket.notion_page_id, status: 'Done' }),
-            `done:${ticket.id}:${Date.now()}`
-          ]);
+          `,
+            [
+              ticket.id,
+              'mark_done',
+              JSON.stringify({ notion_page_id: ticket.notion_page_id, status: 'Done' }),
+              `done:${ticket.id}:${Date.now()}`,
+            ]
+          )
 
-          await client.query('COMMIT');
-          console.log(`Ticket ${ticket.id}: PR merged, queued Notion update`);
+          await client.query('COMMIT')
+          console.log(`Ticket ${ticket.id}: PR merged, queued Notion update`)
         } catch (txError) {
-          await client.query('ROLLBACK');
-          throw txError;
+          await client.query('ROLLBACK')
+          throw txError
         } finally {
-          client.release();
+          client.release()
         }
       } else if (pr.state === 'closed') {
         // PR closed without merge
-        await pool.query(`SELECT transition_state($1, 'ABANDONED', 'pr_closed', 'worker:pr-checker')`,
-          [ticket.id]);
+        await pool.query(`SELECT transition_state($1, 'ABANDONED', 'pr_closed', 'worker:pr-checker')`, [ticket.id])
       }
     } catch (error) {
-      console.error(`Error checking PR for ticket ${ticket.id}:`, error);
+      console.error(`Error checking PR for ticket ${ticket.id}:`, error)
     }
   }
 }
 
 // GitHub Webhook handler for immediate merge detection
 export async function handleGitHubWebhook(req: Request): Promise<Response> {
-  const payload = await req.json();
-  
+  const payload = await req.json()
+
   if (payload.action === 'closed' && payload.pull_request?.merged) {
-    const prUrl = payload.pull_request.html_url;
-    const { rows } = await pool.query(
-      `SELECT id FROM tickets WHERE github_pr_url = $1 AND state = 'PR_CREATED'`,
-      [prUrl]
-    );
-    
+    const prUrl = payload.pull_request.html_url
+    const { rows } = await pool.query(`SELECT id FROM tickets WHERE github_pr_url = $1 AND state = 'PR_CREATED'`, [
+      prUrl,
+    ])
+
     if (rows.length > 0) {
-      await pubsub.topic('pr-check-requests').publish(Buffer.from(JSON.stringify({
-        type: 'single',
-        ticket_id: rows[0].id,
-        triggered_by: 'webhook',
-        timestamp: new Date().toISOString(),
-      })));
+      await pubsub.topic('pr-check-requests').publish(
+        Buffer.from(
+          JSON.stringify({
+            type: 'single',
+            ticket_id: rows[0].id,
+            triggered_by: 'webhook',
+            timestamp: new Date().toISOString(),
+          })
+        )
+      )
     }
   }
-  
-  return new Response('OK', { status: 200 });
+
+  return new Response('OK', { status: 200 })
 }
 ```
 
@@ -665,125 +668,133 @@ Processes Notion API updates with rate limiting and graceful 429 handling.
 
 ```typescript
 // workers/notion-sync/index.ts
-import { Client } from '@notionhq/client';
-import { Pool } from 'pg';
-import { Redis } from 'ioredis';
+import { Client } from '@notionhq/client'
+import { Pool } from 'pg'
+import { Redis } from 'ioredis'
 
-const pool = new Pool({ 
+const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 15,
-});
-const notion = new Client({ auth: process.env.NOTION_API_KEY });
-const redis = new Redis(process.env.REDIS_URL);
+})
+const notion = new Client({ auth: process.env.NOTION_API_KEY })
+const redis = new Redis(process.env.REDIS_URL)
 
-const RATE_LIMIT = 3; // requests per second
+const RATE_LIMIT = 3 // requests per second
 
 // Graceful shutdown handler
-let isShuttingDown = false;
+let isShuttingDown = false
 process.on('SIGTERM', () => {
-  isShuttingDown = true;
-  console.log('Received SIGTERM, finishing in-flight requests...');
-  setTimeout(() => process.exit(0), 8000);
-});
+  isShuttingDown = true
+  console.log('Received SIGTERM, finishing in-flight requests...')
+  setTimeout(() => process.exit(0), 8000)
+})
 
 // Health check endpoint
 export async function handleHealth(req: Request): Promise<Response> {
   try {
-    await pool.query('SELECT 1');
-    return new Response('OK', { status: 200 });
+    await pool.query('SELECT 1')
+    return new Response('OK', { status: 200 })
   } catch (error) {
-    return new Response('Unhealthy', { status: 503 });
+    return new Response('Unhealthy', { status: 503 })
   }
 }
 
 export async function handleNotionSync(message: NotionSyncRequest) {
   if (isShuttingDown) {
-    throw new Error('Worker is shutting down');
+    throw new Error('Worker is shutting down')
   }
 
-  const workerId = process.env.WORKER_ID || 'notion-sync-1';
-  
+  const workerId = process.env.WORKER_ID || 'notion-sync-1'
+
   // Check idempotency first
-  const isNew = await pool.query(
-    `SELECT check_idempotency($1)`,
-    [message.idempotency_key]
-  );
+  const isNew = await pool.query(`SELECT check_idempotency($1)`, [message.idempotency_key])
   if (!isNew.rows[0].check_idempotency) {
-    console.log(`Skipping duplicate message: ${message.idempotency_key}`);
-    return;
+    console.log(`Skipping duplicate message: ${message.idempotency_key}`)
+    return
   }
-  
+
   // Rate limiting (pre-check)
-  const rateLimitKey = `ratelimit:notion:${Math.floor(Date.now() / 1000)}`;
-  const count = await redis.incr(rateLimitKey);
-  await redis.expire(rateLimitKey, 2);
-  
+  const rateLimitKey = `ratelimit:notion:${Math.floor(Date.now() / 1000)}`
+  const count = await redis.incr(rateLimitKey)
+  await redis.expire(rateLimitKey, 2)
+
   if (count > RATE_LIMIT) {
     // Re-queue with delay
-    throw new Error('RATE_LIMITED');
+    throw new Error('RATE_LIMITED')
   }
 
-  const startTime = Date.now();
+  const startTime = Date.now()
 
   try {
     // Map action to Notion update
-    const properties: Record<string, any> = {};
-    
+    const properties: Record<string, any> = {}
+
     if (message.action === 'update_status' || message.action === 'mark_done') {
-      properties['Status'] = { select: { name: message.payload.status } };
+      properties['Status'] = { select: { name: message.payload.status } }
     }
-    
+
     if (message.action === 'update_pr_url' && message.payload.pr_url) {
-      properties['GitHub PR'] = { url: message.payload.pr_url };
+      properties['GitHub PR'] = { url: message.payload.pr_url }
     }
 
     try {
       await notion.pages.update({
         page_id: message.payload.notion_page_id,
         properties,
-      });
+      })
     } catch (notionError: any) {
       // Handle Notion 429 with Retry-After header
       if (notionError.status === 429) {
-        const retryAfter = parseInt(notionError.headers?.['retry-after'] || '60', 10);
-        console.log(`Notion rate limited, retry after ${retryAfter}s`);
-        
+        const retryAfter = parseInt(notionError.headers?.['retry-after'] || '60', 10)
+        console.log(`Notion rate limited, retry after ${retryAfter}s`)
+
         // Store backoff hint in Redis for other workers
-        await redis.set('notion:backoff', retryAfter, 'EX', retryAfter);
-        
-        throw new Error(`RATE_LIMITED:${retryAfter}`);
+        await redis.set('notion:backoff', retryAfter, 'EX', retryAfter)
+
+        throw new Error(`RATE_LIMITED:${retryAfter}`)
       }
-      throw notionError;
+      throw notionError
     }
 
     // Update ticket sync state
-    await pool.query(`
+    await pool.query(
+      `
       UPDATE tickets SET
         notion_status = $2,
         notion_synced_at = NOW(),
         notion_sync_error = NULL
       WHERE id = $1
-    `, [message.ticket_id, message.payload.status]);
+    `,
+      [message.ticket_id, message.payload.status]
+    )
 
     // Log success
-    await pool.query(`
+    await pool.query(
+      `
       INSERT INTO sync_log (ticket_id, action, source, request_payload, result, duration_ms)
       VALUES ($1, $2, $3, $4, 'success', $5)
-    `, [message.ticket_id, message.action, workerId, message.payload, Date.now() - startTime]);
-
+    `,
+      [message.ticket_id, message.action, workerId, message.payload, Date.now() - startTime]
+    )
   } catch (error) {
     // Log failure
-    await pool.query(`
+    await pool.query(
+      `
       INSERT INTO sync_log (ticket_id, action, source, request_payload, result, error_details, duration_ms)
       VALUES ($1, $2, $3, $4, 'error', $5, $6)
-    `, [message.ticket_id, message.action, workerId, message.payload, error.message, Date.now() - startTime]);
+    `,
+      [message.ticket_id, message.action, workerId, message.payload, error.message, Date.now() - startTime]
+    )
 
     // Update ticket error state
-    await pool.query(`
+    await pool.query(
+      `
       UPDATE tickets SET notion_sync_error = $2 WHERE id = $1
-    `, [message.ticket_id, error.message]);
+    `,
+      [message.ticket_id, error.message]
+    )
 
-    throw error; // Trigger retry/DLQ
+    throw error // Trigger retry/DLQ
   }
 }
 ```
@@ -794,99 +805,96 @@ Handles failed messages from DLQ with exponential backoff and idempotency checks
 
 ```typescript
 // workers/retry-worker/index.ts
-import { PubSub } from '@google-cloud/pubsub';
-import { Pool } from 'pg';
-import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
+import { PubSub } from '@google-cloud/pubsub'
+import { Pool } from 'pg'
+import { SecretManagerServiceClient } from '@google-cloud/secret-manager'
 
-const pubsub = new PubSub();
-const pool = new Pool({ 
+const pubsub = new PubSub()
+const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 10,
-});
-const secretManager = new SecretManagerServiceClient();
+})
+const secretManager = new SecretManagerServiceClient()
 
-const BACKOFF_BASE = 60; // 1 minute
-const MAX_RETRIES = 5;
+const BACKOFF_BASE = 60 // 1 minute
+const MAX_RETRIES = 5
 
 // Get Slack webhook from Secret Manager
 async function getSlackWebhookUrl(): Promise<string> {
   const [version] = await secretManager.accessSecretVersion({
     name: `projects/${process.env.GCP_PROJECT}/secrets/slack-webhook-url/versions/latest`,
-  });
-  return version.payload?.data?.toString() || '';
+  })
+  return version.payload?.data?.toString() || ''
 }
 
 // Graceful shutdown handler
-let isShuttingDown = false;
+let isShuttingDown = false
 process.on('SIGTERM', () => {
-  isShuttingDown = true;
-  console.log('Received SIGTERM, finishing in-flight requests...');
-  setTimeout(() => process.exit(0), 8000);
-});
+  isShuttingDown = true
+  console.log('Received SIGTERM, finishing in-flight requests...')
+  setTimeout(() => process.exit(0), 8000)
+})
 
 // Health check endpoint
 export async function handleHealth(req: Request): Promise<Response> {
   try {
-    await pool.query('SELECT 1');
-    return new Response('OK', { status: 200 });
+    await pool.query('SELECT 1')
+    return new Response('OK', { status: 200 })
   } catch (error) {
-    return new Response('Unhealthy', { status: 503 });
+    return new Response('Unhealthy', { status: 503 })
   }
 }
 
 export async function handleDeadLetter(message: DeadLetterMessage) {
   if (isShuttingDown) {
-    throw new Error('Worker is shutting down');
+    throw new Error('Worker is shutting down')
   }
 
   // Check idempotency - don't retry if already processed
-  const isNew = await pool.query(
-    `SELECT check_idempotency($1)`,
-    [message.original_message.idempotency_key]
-  );
+  const isNew = await pool.query(`SELECT check_idempotency($1)`, [message.original_message.idempotency_key])
   if (!isNew.rows[0].check_idempotency) {
-    console.log(`Skipping already-processed message: ${message.original_message.idempotency_key}`);
-    return;
+    console.log(`Skipping already-processed message: ${message.original_message.idempotency_key}`)
+    return
   }
 
   if (message.retry_count >= MAX_RETRIES) {
     // Alert via Slack webhook from Secret Manager
-    const webhookUrl = await getSlackWebhookUrl();
+    const webhookUrl = await getSlackWebhookUrl()
     await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text: `🔴 *Sync Failed After Max Retries*\nTicket: \`${message.original_message.ticket_id}\`\nError: ${message.error}`,
       }),
-    });
-    
+    })
+
     // Mark as dead in database
-    await pool.query(`
+    await pool.query(
+      `
       UPDATE sync_queue SET status = 'DEAD' 
       WHERE idempotency_key = $1
-    `, [message.original_message.idempotency_key]);
-    
-    console.error(`Message exceeded max retries: ${JSON.stringify(message)}`);
-    return;
+    `,
+      [message.original_message.idempotency_key]
+    )
+
+    console.error(`Message exceeded max retries: ${JSON.stringify(message)}`)
+    return
   }
 
-  const backoffSeconds = BACKOFF_BASE * Math.pow(2, message.retry_count);
-  
+  const backoffSeconds = BACKOFF_BASE * Math.pow(2, message.retry_count)
+
   // Re-publish to original topic with delay
   const retryMessage = {
     ...message.original_message,
     retry_count: message.retry_count + 1,
-  };
+  }
 
   // Use Cloud Tasks for delayed delivery, or just re-queue
-  await pubsub.topic(message.original_topic).publish(
-    Buffer.from(JSON.stringify(retryMessage)),
-    { 
-      'retry-after': backoffSeconds.toString(),
-    }
-  );
+  await pubsub.topic(message.original_topic).publish(Buffer.from(JSON.stringify(retryMessage)), {
+    'retry-after': backoffSeconds.toString(),
+  })
 
-  console.log(`Retrying message in ${backoffSeconds}s (attempt ${message.retry_count + 1})`);
+  console.log(`Retrying message in ${backoffSeconds}s (attempt ${message.retry_count + 1})`)
 }
 ```
 
@@ -907,7 +915,7 @@ export class TicketRepository {
   private agentId: string;
 
   constructor(config: { databaseUrl: string; agentId: string }) {
-    this.pool = new Pool({ 
+    this.pool = new Pool({
       connectionString: config.databaseUrl,
       max: 15,  // Connection pool size
     });
@@ -921,48 +929,49 @@ export class TicketRepository {
 
 ```typescript
 // lib/sync-publisher.ts
-import { PubSub } from '@google-cloud/pubsub';
+import { PubSub } from '@google-cloud/pubsub'
 
 export class SyncPublisher {
-  private pubsub: PubSub;
+  private pubsub: PubSub
 
   constructor() {
-    this.pubsub = new PubSub();
+    this.pubsub = new PubSub()
   }
 
   async publish(topic: string, message: any): Promise<void> {
-    await this.pubsub.topic(topic).publish(Buffer.from(JSON.stringify(message)));
+    await this.pubsub.topic(topic).publish(Buffer.from(JSON.stringify(message)))
   }
 }
 ```
 
 ```typescript
 // lib/pipeline-db.ts (combined facade for backwards compatibility)
-import { Pool } from 'pg';
-import { PubSub } from '@google-cloud/pubsub';
+import { Pool } from 'pg'
+import { PubSub } from '@google-cloud/pubsub'
 
 export class PipelineDB {
-  private pool: Pool;
-  private pubsub: PubSub;
-  private agentId: string;
+  private pool: Pool
+  private pubsub: PubSub
+  private agentId: string
 
   constructor(config: { databaseUrl: string; agentId: string }) {
-    this.pool = new Pool({ 
+    this.pool = new Pool({
       connectionString: config.databaseUrl,
       max: 15,
-    });
-    this.pubsub = new PubSub();
-    this.agentId = config.agentId;
+    })
+    this.pubsub = new PubSub()
+    this.agentId = config.agentId
   }
 
   // Create a new ticket from intake
   async createTicket(data: {
-    notionPageId: string;
-    title: string;
-    source?: 'notion' | 'github';
-    metadata?: Record<string, any>;
+    notionPageId: string
+    title: string
+    source?: 'notion' | 'github'
+    metadata?: Record<string, any>
   }): Promise<string> {
-    const { rows } = await this.pool.query(`
+    const { rows } = await this.pool.query(
+      `
       INSERT INTO tickets (notion_page_id, title, source, agent_vm_id, metadata)
       VALUES ($1, $2, $3, $4, $5)
       ON CONFLICT (notion_page_id) DO UPDATE SET
@@ -970,48 +979,52 @@ export class PipelineDB {
         agent_vm_id = EXCLUDED.agent_vm_id,
         updated_at = NOW()
       RETURNING id
-    `, [data.notionPageId, data.title, data.source || 'notion', this.agentId, data.metadata || {}]);
+    `,
+      [data.notionPageId, data.title, data.source || 'notion', this.agentId, data.metadata || {}]
+    )
 
-    return rows[0].id;
+    return rows[0].id
   }
 
   // Transition ticket state
   async transitionState(ticketId: string, newState: string, trigger: string): Promise<void> {
-    await this.pool.query(
-      `SELECT transition_state($1, $2, $3, $4)`,
-      [ticketId, newState, trigger, `agent:${this.agentId}`]
-    );
+    await this.pool.query(`SELECT transition_state($1, $2, $3, $4)`, [
+      ticketId,
+      newState,
+      trigger,
+      `agent:${this.agentId}`,
+    ])
   }
 
   // Update PR info and queue Notion sync
   async setPRCreated(ticketId: string, prUrl: string): Promise<void> {
-    const match = prUrl.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);
-    if (!match) throw new Error(`Invalid PR URL: ${prUrl}`);
+    const match = prUrl.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/)
+    if (!match) throw new Error(`Invalid PR URL: ${prUrl}`)
 
-    const [, repo, prNumber] = match;
+    const [, repo, prNumber] = match
 
-    await this.pool.query(`
+    await this.pool.query(
+      `
       UPDATE tickets SET
         github_pr_url = $2,
         github_pr_number = $3,
         github_repo = $4,
         updated_at = NOW()
       WHERE id = $1
-    `, [ticketId, prUrl, parseInt(prNumber), repo]);
+    `,
+      [ticketId, prUrl, parseInt(prNumber), repo]
+    )
 
-    await this.transitionState(ticketId, 'PR_CREATED', 'pr_submitted');
+    await this.transitionState(ticketId, 'PR_CREATED', 'pr_submitted')
 
     // Queue Notion sync
-    await this.queueNotionSync(ticketId, 'update_pr_url', { pr_url: prUrl });
-    await this.queueNotionSync(ticketId, 'update_status', { status: 'In Review' });
+    await this.queueNotionSync(ticketId, 'update_pr_url', { pr_url: prUrl })
+    await this.queueNotionSync(ticketId, 'update_status', { status: 'In Review' })
   }
 
   // Queue a Notion sync action
   async queueNotionSync(ticketId: string, action: string, payload: Record<string, any>): Promise<void> {
-    const { rows } = await this.pool.query(
-      `SELECT notion_page_id FROM tickets WHERE id = $1`,
-      [ticketId]
-    );
+    const { rows } = await this.pool.query(`SELECT notion_page_id FROM tickets WHERE id = $1`, [ticketId])
 
     const message = {
       ticket_id: ticketId,
@@ -1019,29 +1032,21 @@ export class PipelineDB {
       payload: { notion_page_id: rows[0].notion_page_id, ...payload },
       idempotency_key: `${action}:${ticketId}:${Date.now()}`,
       retry_count: 0,
-    };
+    }
 
-    await this.pubsub.topic('notion-sync-requests').publish(
-      Buffer.from(JSON.stringify(message))
-    );
+    await this.pubsub.topic('notion-sync-requests').publish(Buffer.from(JSON.stringify(message)))
   }
 
   // Get current ticket state
   async getTicket(ticketId: string): Promise<Ticket | null> {
-    const { rows } = await this.pool.query(
-      `SELECT * FROM tickets WHERE id = $1`,
-      [ticketId]
-    );
-    return rows[0] || null;
+    const { rows } = await this.pool.query(`SELECT * FROM tickets WHERE id = $1`, [ticketId])
+    return rows[0] || null
   }
 
   // Find ticket by Notion page ID
   async findByNotionId(notionPageId: string): Promise<Ticket | null> {
-    const { rows } = await this.pool.query(
-      `SELECT * FROM tickets WHERE notion_page_id = $1`,
-      [notionPageId]
-    );
-    return rows[0] || null;
+    const { rows } = await this.pool.query(`SELECT * FROM tickets WHERE notion_page_id = $1`, [notionPageId])
+    return rows[0] || null
   }
 }
 ```
@@ -1051,12 +1056,12 @@ export class PipelineDB {
 ```typescript
 // In ticket-intake skill, replace local file writes with DB calls
 
-import { PipelineDB } from './lib/pipeline-db';
+import { PipelineDB } from './lib/pipeline-db'
 
 const db = new PipelineDB({
   databaseUrl: process.env.DATABASE_URL!,
   agentId: process.env.VM_ID || 'local',
-});
+})
 
 // Instead of:
 // fs.writeFileSync(`${RUNS_DIR}/${ticketId}/status.json`, ...)
@@ -1067,9 +1072,9 @@ const ticketId = await db.createTicket({
   title: ticketData.title,
   source: 'notion',
   metadata: ticketData,
-});
+})
 
-await db.transitionState(ticketId, 'RESEARCH', 'intake_complete');
+await db.transitionState(ticketId, 'RESEARCH', 'intake_complete')
 ```
 
 ---
@@ -1089,7 +1094,7 @@ resource "google_sql_database_instance" "pipeline" {
 
   settings {
     tier = "db-f1-micro"  # $10/mo
-    
+
     backup_configuration {
       enabled = true
     }
@@ -1137,7 +1142,7 @@ resource "google_cloud_run_service" "pr_checker" {
     spec {
       containers {
         image = "gcr.io/${var.project}/pr-checker:latest"
-        
+
         env {
           name  = "DATABASE_URL"
           value_from {
@@ -1147,7 +1152,7 @@ resource "google_cloud_run_service" "pr_checker" {
             }
           }
         }
-        
+
         # Health checks
         startup_probe {
           http_get {
@@ -1157,7 +1162,7 @@ resource "google_cloud_run_service" "pr_checker" {
           period_seconds        = 10
           failure_threshold     = 3
         }
-        
+
         liveness_probe {
           http_get {
             path = "/health"
@@ -1178,7 +1183,7 @@ resource "google_cloud_run_service" "notion_sync" {
     spec {
       containers {
         image = "gcr.io/${var.project}/notion-sync:latest"
-        
+
         startup_probe {
           http_get {
             path = "/health"
@@ -1187,7 +1192,7 @@ resource "google_cloud_run_service" "notion_sync" {
           period_seconds        = 10
           failure_threshold     = 3
         }
-        
+
         liveness_probe {
           http_get {
             path = "/health"
@@ -1208,7 +1213,7 @@ resource "google_cloud_run_service" "retry_worker" {
     spec {
       containers {
         image = "gcr.io/${var.project}/retry-worker:latest"
-        
+
         startup_probe {
           http_get {
             path = "/health"
@@ -1217,7 +1222,7 @@ resource "google_cloud_run_service" "retry_worker" {
           period_seconds        = 10
           failure_threshold     = 3
         }
-        
+
         liveness_probe {
           http_get {
             path = "/health"
@@ -1247,7 +1252,7 @@ resource "google_pubsub_subscription" "notion_sync_push" {
   push_config {
     push_endpoint = google_cloud_run_service.notion_sync.status[0].url
   }
-  
+
   dead_letter_policy {
     dead_letter_topic     = google_pubsub_topic.dead_letter.id
     max_delivery_attempts = 5
@@ -1267,7 +1272,7 @@ resource "google_pubsub_subscription" "dead_letter_push" {
 # Secret Manager for sensitive values
 resource "google_secret_manager_secret" "database_url" {
   secret_id = "database-url"
-  
+
   replication {
     auto {}
   }
@@ -1275,7 +1280,7 @@ resource "google_secret_manager_secret" "database_url" {
 
 resource "google_secret_manager_secret" "slack_webhook_url" {
   secret_id = "slack-webhook-url"
-  
+
   replication {
     auto {}
   }
@@ -1283,7 +1288,7 @@ resource "google_secret_manager_secret" "slack_webhook_url" {
 
 resource "google_secret_manager_secret" "github_token" {
   secret_id = "github-token"
-  
+
   replication {
     auto {}
   }
@@ -1291,7 +1296,7 @@ resource "google_secret_manager_secret" "github_token" {
 
 resource "google_secret_manager_secret" "notion_api_key" {
   secret_id = "notion-api-key"
-  
+
   replication {
     auto {}
   }
@@ -1302,15 +1307,15 @@ resource "google_secret_manager_secret" "notion_api_key" {
 
 ## Cost Estimates
 
-| Component | Service | Tier | Monthly Cost |
-|-----------|---------|------|--------------|
-| Database | Cloud SQL Postgres | db-f1-micro | ~$10 |
-| Cache (optional) | Memorystore Redis | 1GB Basic | ~$35 |
-| Cache (alternative) | Upstash Redis | Free tier | $0 |
-| Message Queue | Cloud Pub/Sub | First 10GB free | ~$0-5 |
-| Workers | Cloud Run | First 2M requests free | ~$0-10 |
-| Scheduler | Cloud Scheduler | 3 jobs free | $0 |
-| **Total** | | | **$10-60/mo** |
+| Component           | Service            | Tier                   | Monthly Cost  |
+| ------------------- | ------------------ | ---------------------- | ------------- |
+| Database            | Cloud SQL Postgres | db-f1-micro            | ~$10          |
+| Cache (optional)    | Memorystore Redis  | 1GB Basic              | ~$35          |
+| Cache (alternative) | Upstash Redis      | Free tier              | $0            |
+| Message Queue       | Cloud Pub/Sub      | First 10GB free        | ~$0-5         |
+| Workers             | Cloud Run          | First 2M requests free | ~$0-10        |
+| Scheduler           | Cloud Scheduler    | 3 jobs free            | $0            |
+| **Total**           |                    |                        | **$10-60/mo** |
 
 ---
 
@@ -1321,6 +1326,7 @@ resource "google_secret_manager_secret" "notion_api_key" {
 **Choice**: GCP Memorystore Redis (1GB Basic, ~$35/mo)
 
 **Rationale**:
+
 - Distributed locks for preventing duplicate PR checks
 - Rate limiting for Notion API (3 req/sec)
 - Fast caching of PR status (avoid GitHub API rate limits)
@@ -1332,13 +1338,13 @@ resource "google_secret_manager_secret" "notion_api_key" {
 
 **Rationale**:
 
-| Factor | Direct DB | API Gateway |
-|--------|-----------|-------------|
+| Factor            | Direct DB                                      | API Gateway                  |
+| ----------------- | ---------------------------------------------- | ---------------------------- |
 | Connection limits | ❌ Cloud SQL db-f1-micro = 100 max connections | ✅ Gateway pools connections |
-| Security | ❌ DB creds on every VM | ✅ Creds only in gateway |
-| Schema evolution | ❌ Breaking changes affect all VMs | ✅ Gateway absorbs changes |
-| Audit logging | ❌ Scattered across VMs | ✅ Centralized |
-| Rate limiting | ❌ Per-VM implementation | ✅ Central enforcement |
+| Security          | ❌ DB creds on every VM                        | ✅ Creds only in gateway     |
+| Schema evolution  | ❌ Breaking changes affect all VMs             | ✅ Gateway absorbs changes   |
+| Audit logging     | ❌ Scattered across VMs                        | ✅ Centralized               |
+| Rate limiting     | ❌ Per-VM implementation                       | ✅ Central enforcement       |
 
 **API Gateway Design**:
 
@@ -1360,12 +1366,14 @@ resource "google_secret_manager_secret" "notion_api_key" {
 **Choice**: All ticket state in Postgres, no local `runs/` files
 
 **Rationale**:
+
 - Single source of truth across all VMs
 - No sync issues between local files and DB
 - Enables cross-VM ticket handoff
 - Full audit trail in database
 
 **Migration path**:
+
 1. New tickets go to DB only
 2. Existing `runs/` data migrated via one-time script
 3. Skills updated to use API client instead of file I/O
@@ -1506,23 +1514,23 @@ components:
 
 interface AuthConfig {
   // GCP Workload Identity - VMs get tokens automatically
-  audience: 'https://pipeline-api.run.app';
-  
+  audience: 'https://pipeline-api.run.app'
+
   // Or: API key per VM (simpler but less secure)
-  apiKey: process.env.PIPELINE_API_KEY;
+  apiKey: process.env.PIPELINE_API_KEY
 }
 
 // Middleware
 async function authenticate(req: Request): Promise<AgentIdentity> {
-  const token = req.headers.authorization?.replace('Bearer ', '');
-  
+  const token = req.headers.authorization?.replace('Bearer ', '')
+
   // Verify with GCP
-  const ticket = await verifyIdToken(token, { audience: config.audience });
-  
+  const ticket = await verifyIdToken(token, { audience: config.audience })
+
   return {
     agentId: ticket.sub,
     email: ticket.email,
-  };
+  }
 }
 ```
 
@@ -1534,7 +1542,7 @@ const RATE_LIMITS = {
   'POST /v1/tickets': { window: '1m', max: 60 },
   'POST /v1/tickets/:id/transition': { window: '1m', max: 120 },
   'POST /v1/sync/queue': { window: '1m', max: 30 },
-};
+}
 ```
 
 ---
@@ -1546,87 +1554,88 @@ const RATE_LIMITS = {
 // Uses API Gateway instead of direct DB access
 
 export class PipelineClient {
-  private baseUrl: string;
-  private agentId: string;
-  private token: string;
+  private baseUrl: string
+  private agentId: string
+  private token: string
 
   constructor(config: { apiUrl: string; agentId: string }) {
-    this.baseUrl = config.apiUrl;
-    this.agentId = config.agentId;
+    this.baseUrl = config.apiUrl
+    this.agentId = config.agentId
   }
 
   private async getToken(): Promise<string> {
     // Support local development with API key fallback
     if (process.env.PIPELINE_API_KEY) {
-      return process.env.PIPELINE_API_KEY;
+      return process.env.PIPELINE_API_KEY
     }
-    
+
     // GCP Workload Identity - get token from metadata server
     try {
       const res = await fetch(
-        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=' + this.baseUrl,
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=' +
+          this.baseUrl,
         { headers: { 'Metadata-Flavor': 'Google' } }
-      );
-      return res.text();
+      )
+      return res.text()
     } catch (error) {
-      throw new Error('Not running on GCP and PIPELINE_API_KEY not set. Set PIPELINE_API_KEY for local development.');
+      throw new Error('Not running on GCP and PIPELINE_API_KEY not set. Set PIPELINE_API_KEY for local development.')
     }
   }
 
   private async request<T>(method: string, path: string, body?: any): Promise<T> {
-    const token = await this.getToken();
-    
+    const token = await this.getToken()
+
     const res = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers: {
-        'Authorization': `Bearer ${token}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         'X-Agent-ID': this.agentId,
       },
       body: body ? JSON.stringify(body) : undefined,
-    });
+    })
 
     if (!res.ok) {
-      const error = await res.json();
-      throw new PipelineAPIError(res.status, error.message);
+      const error = await res.json()
+      throw new PipelineAPIError(res.status, error.message)
     }
 
-    return res.json();
+    return res.json()
   }
 
   // Create a new ticket
   async createTicket(data: CreateTicketRequest): Promise<Ticket> {
-    return this.request('POST', '/v1/tickets', data);
+    return this.request('POST', '/v1/tickets', data)
   }
 
   // Get ticket by ID
   async getTicket(id: string): Promise<Ticket> {
-    return this.request('GET', `/v1/tickets/${id}`);
+    return this.request('GET', `/v1/tickets/${id}`)
   }
 
   // Find by Notion page ID
   async findByNotionId(notionPageId: string): Promise<Ticket | null> {
     try {
-      return await this.request('GET', `/v1/tickets/by-notion/${notionPageId}`);
+      return await this.request('GET', `/v1/tickets/by-notion/${notionPageId}`)
     } catch (e) {
-      if (e.status === 404) return null;
-      throw e;
+      if (e.status === 404) return null
+      throw e
     }
   }
 
   // Transition state
   async transitionState(id: string, toState: string, trigger: string): Promise<void> {
-    await this.request('POST', `/v1/tickets/${id}/transition`, { to_state: toState, trigger });
+    await this.request('POST', `/v1/tickets/${id}/transition`, { to_state: toState, trigger })
   }
 
   // Set PR created
   async setPRCreated(id: string, prUrl: string): Promise<void> {
-    await this.request('POST', `/v1/tickets/${id}/pr`, { pr_url: prUrl });
+    await this.request('POST', `/v1/tickets/${id}/pr`, { pr_url: prUrl })
   }
 
   // Queue Notion sync
   async queueSync(id: string, action: string, payload: any): Promise<void> {
-    await this.request('POST', '/v1/sync/queue', { ticket_id: id, action, payload });
+    await this.request('POST', '/v1/sync/queue', { ticket_id: id, action, payload })
   }
 }
 
@@ -1634,7 +1643,7 @@ export class PipelineClient {
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL || 'https://pipeline-api.run.app',
   agentId: process.env.VM_ID || 'local-dev',
-});
+})
 
 // Create ticket
 const ticket = await client.createTicket({
@@ -1642,10 +1651,10 @@ const ticket = await client.createTicket({
   title: 'Fix bug in auth flow',
   source: 'notion',
   metadata: { priority: 'high' },
-});
+})
 
 // Transition to research
-await client.transitionState(ticket.id, 'RESEARCH', 'intake_complete');
+await client.transitionState(ticket.id, 'RESEARCH', 'intake_complete')
 ```
 
 ---
@@ -1666,7 +1675,7 @@ services:
       POSTGRES_PASSWORD: devpassword
       POSTGRES_DB: pipeline
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-initdb.d
@@ -1674,13 +1683,13 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - '6379:6379'
 
   pubsub-emulator:
     image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
     command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
     ports:
-      - "8085:8085"
+      - '8085:8085'
 
 volumes:
   postgres_data:
@@ -1727,7 +1736,7 @@ import { TicketRepository } from '../ticket-repository';
 
 describe('TicketRepository', () => {
   let repo: TicketRepository;
-  
+
   beforeEach(() => {
     // Use test database
     repo = new TicketRepository({
@@ -1742,7 +1751,7 @@ describe('TicketRepository', () => {
       title: 'Test ticket',
       source: 'notion',
     });
-    
+
     expect(id).toBeDefined();
     const ticket = await repo.getTicket(id);
     expect(ticket.state).toBe('INTAKE');
@@ -1750,10 +1759,10 @@ describe('TicketRepository', () => {
 
   test('transitionState validates transitions', async () => {
     const id = await repo.createTicket({ ... });
-    
+
     // Valid transition
     await expect(repo.transitionState(id, 'RESEARCH', 'test')).resolves.not.toThrow();
-    
+
     // Invalid transition (RESEARCH -> DONE)
     await expect(repo.transitionState(id, 'DONE', 'test')).rejects.toThrow();
   });
@@ -1766,8 +1775,8 @@ describe('TicketRepository', () => {
 // workers/__tests__/notion-sync.integration.test.ts
 describe('NotionSync Integration', () => {
   // Use test Notion workspace with test pages
-  const TEST_PAGE_ID = process.env.TEST_NOTION_PAGE_ID;
-  
+  const TEST_PAGE_ID = process.env.TEST_NOTION_PAGE_ID
+
   test('updates Notion page status', async () => {
     const message = {
       ticket_id: 'test-123',
@@ -1775,15 +1784,15 @@ describe('NotionSync Integration', () => {
       payload: { notion_page_id: TEST_PAGE_ID, status: 'In Progress' },
       idempotency_key: `test-${Date.now()}`,
       retry_count: 0,
-    };
-    
-    await handleNotionSync(message);
-    
+    }
+
+    await handleNotionSync(message)
+
     // Verify via Notion API
-    const page = await notion.pages.retrieve({ page_id: TEST_PAGE_ID });
-    expect(page.properties.Status.select.name).toBe('In Progress');
-  });
-});
+    const page = await notion.pages.retrieve({ page_id: TEST_PAGE_ID })
+    expect(page.properties.Status.select.name).toBe('In Progress')
+  })
+})
 ```
 
 ### Test Commands
@@ -1834,6 +1843,7 @@ dbmate rollback --target=20240115120002
 ```
 
 **Note**: Destructive schema changes (DROP COLUMN, DROP TABLE) should be deployed in phases:
+
 1. Deploy code that doesn't use the column
 2. Wait for all old instances to drain
 3. Deploy migration to remove column
@@ -1844,11 +1854,11 @@ dbmate rollback --target=20240115120002
 
 ### RTO/RPO Targets
 
-| Component | RTO | RPO | Backup Strategy |
-|-----------|-----|-----|-----------------|
+| Component | RTO     | RPO      | Backup Strategy                          |
+| --------- | ------- | -------- | ---------------------------------------- |
 | Cloud SQL | 4 hours | 24 hours | Daily automated backups, 7-day retention |
-| Redis | N/A | N/A | Ephemeral cache, can be rebuilt |
-| Pub/Sub | N/A | 0 | Messages retained 7 days |
+| Redis     | N/A     | N/A      | Ephemeral cache, can be rebuilt          |
+| Pub/Sub   | N/A     | 0        | Messages retained 7 days                 |
 
 ### Cloud SQL Backup & Restore
 
@@ -1880,12 +1890,12 @@ gcloud sql instances clone pipeline-db pipeline-db-recovered \
 
 ### Rotation Schedule
 
-| Secret | Rotation Frequency | Automated? |
-|--------|-------------------|------------|
-| Database password | 90 days | Yes (via Secret Manager) |
-| GitHub Token | 1 year | No (manual) |
-| Notion API Key | Never expires | No (manual on compromise) |
-| Slack Webhook | Never | No |
+| Secret            | Rotation Frequency | Automated?                |
+| ----------------- | ------------------ | ------------------------- |
+| Database password | 90 days            | Yes (via Secret Manager)  |
+| GitHub Token      | 1 year             | No (manual)               |
+| Notion API Key    | Never expires      | No (manual on compromise) |
+| Slack Webhook     | Never              | No                        |
 
 ### GitHub Token Rotation (Zero Downtime)
 
@@ -1950,17 +1960,18 @@ gcloud run services update-traffic pr-checker --to-latest
 
 All alerts defined in `terraform/monitoring.tf`:
 
-| Alert | Trigger | Severity | Auto-close |
-|-------|---------|----------|------------|
-| **Cloud Run 5xx Error Rate** | >5 errors in 5 min | Critical | 30 min |
-| **Cloud Run High Latency** | P95 > 5s for 5 min | Warning | 30 min |
-| **Pub/Sub DLQ Messages** | Any messages in DLQ | Warning | 60 min |
-| **Cloud SQL Connection Issues** | No connections for 5 min | Critical | 30 min |
-| **Pipeline Sync Failures** | >3 failures in 5 min | Warning | 30 min |
+| Alert                           | Trigger                  | Severity | Auto-close |
+| ------------------------------- | ------------------------ | -------- | ---------- |
+| **Cloud Run 5xx Error Rate**    | >5 errors in 5 min       | Critical | 30 min     |
+| **Cloud Run High Latency**      | P95 > 5s for 5 min       | Warning  | 30 min     |
+| **Pub/Sub DLQ Messages**        | Any messages in DLQ      | Warning  | 60 min     |
+| **Cloud SQL Connection Issues** | No connections for 5 min | Critical | 30 min     |
+| **Pipeline Sync Failures**      | >3 failures in 5 min     | Warning  | 30 min     |
 
 ### Dashboard Widgets
 
 The GCP Monitoring dashboard includes:
+
 1. **Request Count by Service** — Throughput across Cloud Run services
 2. **Request Latency P95** — Performance by service
 3. **Error Rate** — 5xx response rate
@@ -1971,9 +1982,9 @@ The GCP Monitoring dashboard includes:
 Services use the `@pipeline/logger` package:
 
 ```typescript
-import { createLogger } from '@pipeline/logger';
-const logger = createLogger({ service: 'notion-sync' });
-logger.info({ ticketId, action: 'sync_started' }, 'Starting Notion sync');
+import { createLogger } from '@pipeline/logger'
+const logger = createLogger({ service: 'notion-sync' })
+logger.info({ ticketId, action: 'sync_started' }, 'Starting Notion sync')
 ```
 
 ### Useful Log Queries

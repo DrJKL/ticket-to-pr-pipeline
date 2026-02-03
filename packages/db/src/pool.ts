@@ -1,6 +1,6 @@
-import { Pool } from 'pg';
+import { Pool } from 'pg'
 
-let pool: Pool | null = null;
+let pool: Pool | null = null
 
 export function getPool(): Pool {
   if (!pool) {
@@ -9,18 +9,18 @@ export function getPool(): Pool {
       max: 15,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
-    });
+    })
 
     pool.on('error', (err: Error) => {
-      console.error('Unexpected database pool error:', err);
-    });
+      console.error('Unexpected database pool error:', err)
+    })
   }
-  return pool;
+  return pool
 }
 
 export async function closePool(): Promise<void> {
   if (pool) {
-    await pool.end();
-    pool = null;
+    await pool.end()
+    pool = null
   }
 }

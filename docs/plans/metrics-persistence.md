@@ -6,12 +6,12 @@ Store pipeline metrics in Cloud Storage for cross-machine trend analysis and his
 
 ### Value Proposition
 
-| Current State | Target State |
-|---------------|--------------|
-| Metrics saved to local `metrics-history.jsonl` | Metrics persisted to GCS bucket |
-| Lost when machine is reimaged/changed | Available across all agents and machines |
-| No trend analysis beyond single machine | Historical trend analysis across fleet |
-| Manual aggregation required | Unified metrics dashboard from any agent |
+| Current State                                  | Target State                             |
+| ---------------------------------------------- | ---------------------------------------- |
+| Metrics saved to local `metrics-history.jsonl` | Metrics persisted to GCS bucket          |
+| Lost when machine is reimaged/changed          | Available across all agents and machines |
+| No trend analysis beyond single machine        | Historical trend analysis across fleet   |
+| Manual aggregation required                    | Unified metrics dashboard from any agent |
 
 ### GCP Project
 
@@ -27,23 +27,37 @@ From [skills/metrics-dashboard/SKILL.md](/home/cbyrne/repos/ticket-to-pr-pipelin
 ### metrics-history.jsonl Schema
 
 ```jsonl
-{"date": "2026-02-03", "metrics": {"generatedAt": "2026-02-03T12:00:00Z", "period": "30d", "total": 45, "completed": 39, "failed": 4, "inProgress": 2, "successRate": 90.7, "avgCycleTimeHours": 2.3, "minCycleTimeHours": 0.5, "maxCycleTimeHours": 8.2}}
+{
+  "date": "2026-02-03",
+  "metrics": {
+    "generatedAt": "2026-02-03T12:00:00Z",
+    "period": "30d",
+    "total": 45,
+    "completed": 39,
+    "failed": 4,
+    "inProgress": 2,
+    "successRate": 90.7,
+    "avgCycleTimeHours": 2.3,
+    "minCycleTimeHours": 0.5,
+    "maxCycleTimeHours": 8.2
+  }
+}
 ```
 
 ### Metrics Summary (metrics-summary.json)
 
 ```typescript
 interface MetricsSummary {
-  generatedAt: string;           // ISO 8601 timestamp
-  period: string;                // e.g., "30d"
-  total: number;                 // Total tickets processed
-  completed: number;             // Successfully completed
-  failed: number;                // Failed tickets
-  inProgress: number;            // Currently in progress
-  successRate: number;           // Percentage (0-100)
-  avgCycleTimeHours: number;
-  minCycleTimeHours: number;
-  maxCycleTimeHours: number;
+  generatedAt: string // ISO 8601 timestamp
+  period: string // e.g., "30d"
+  total: number // Total tickets processed
+  completed: number // Successfully completed
+  failed: number // Failed tickets
+  inProgress: number // Currently in progress
+  successRate: number // Percentage (0-100)
+  avgCycleTimeHours: number
+  minCycleTimeHours: number
+  maxCycleTimeHours: number
 }
 ```
 
@@ -53,10 +67,10 @@ Add agent/source metadata:
 
 ```typescript
 interface PersistedMetricsEntry {
-  date: string;                  // YYYY-MM-DD
-  agentId: string;               // Agent that generated metrics
-  vmId?: string;                 // VM identifier (for fleet tracking)
-  metrics: MetricsSummary;
+  date: string // YYYY-MM-DD
+  agentId: string // Agent that generated metrics
+  vmId?: string // VM identifier (for fleet tracking)
+  metrics: MetricsSummary
 }
 ```
 
@@ -66,13 +80,13 @@ interface PersistedMetricsEntry {
 
 ### Bucket Configuration
 
-| Property | Value | Rationale |
-|----------|-------|-----------|
-| **Name** | `ticket-pipeline-metrics-{env}` | Environment-specific isolation |
-| **Location** | `us-central1` | Same region as Cloud Run/SQL |
-| **Storage Class** | `STANDARD` | Frequent reads for dashboard |
-| **Public Access** | Disabled | Internal use only |
-| **Uniform IAM** | Enabled | Simplified access control |
+| Property          | Value                           | Rationale                      |
+| ----------------- | ------------------------------- | ------------------------------ |
+| **Name**          | `ticket-pipeline-metrics-{env}` | Environment-specific isolation |
+| **Location**      | `us-central1`                   | Same region as Cloud Run/SQL   |
+| **Storage Class** | `STANDARD`                      | Frequent reads for dashboard   |
+| **Public Access** | Disabled                        | Internal use only              |
+| **Uniform IAM**   | Enabled                         | Simplified access control      |
 
 ### Object Path Structure
 
@@ -101,11 +115,11 @@ gs://ticket-pipeline-metrics-{env}/
 
 ## Data Retention Policy
 
-| Data Type | Retention | Storage Class | Rationale |
-|-----------|-----------|---------------|-----------|
-| Daily raw metrics | 90 days | STANDARD | Active analysis window |
-| Weekly aggregates | 1 year | NEARLINE | Monthly trend reports |
-| Monthly aggregates | 3 years | COLDLINE | Annual reviews |
+| Data Type          | Retention | Storage Class | Rationale              |
+| ------------------ | --------- | ------------- | ---------------------- |
+| Daily raw metrics  | 90 days   | STANDARD      | Active analysis window |
+| Weekly aggregates  | 1 year    | NEARLINE      | Monthly trend reports  |
+| Monthly aggregates | 3 years   | COLDLINE      | Annual reviews         |
 
 ### Lifecycle Rules
 
@@ -316,102 +330,102 @@ output "metrics_writer_service_account" {
 **File:** `packages/pipeline-client/src/metrics-storage.ts`
 
 ```typescript
-import { Storage } from '@google-cloud/storage';
+import { Storage } from '@google-cloud/storage'
 
 export interface MetricsEntry {
-  date: string;
-  agentId: string;
-  vmId?: string;
+  date: string
+  agentId: string
+  vmId?: string
   metrics: {
-    generatedAt: string;
-    period: string;
-    total: number;
-    completed: number;
-    failed: number;
-    inProgress: number;
-    successRate: number;
-    avgCycleTimeHours: number;
-    minCycleTimeHours: number;
-    maxCycleTimeHours: number;
-  };
+    generatedAt: string
+    period: string
+    total: number
+    completed: number
+    failed: number
+    inProgress: number
+    successRate: number
+    avgCycleTimeHours: number
+    minCycleTimeHours: number
+    maxCycleTimeHours: number
+  }
 }
 
 export interface MetricsStorageConfig {
-  bucketName: string;
-  agentId: string;
-  vmId?: string;
+  bucketName: string
+  agentId: string
+  vmId?: string
 }
 
 export class MetricsStorage {
-  private storage: Storage;
-  private bucket: string;
-  private agentId: string;
-  private vmId?: string;
+  private storage: Storage
+  private bucket: string
+  private agentId: string
+  private vmId?: string
 
   constructor(config: MetricsStorageConfig) {
-    this.storage = new Storage();
-    this.bucket = config.bucketName;
-    this.agentId = config.agentId;
-    this.vmId = config.vmId;
+    this.storage = new Storage()
+    this.bucket = config.bucketName
+    this.agentId = config.agentId
+    this.vmId = config.vmId
   }
 
   /**
    * Write daily metrics to Cloud Storage
    */
   async writeDaily(metrics: MetricsEntry['metrics']): Promise<string> {
-    const date = new Date().toISOString().split('T')[0];
-    const [year, month] = date.split('-');
-    
+    const date = new Date().toISOString().split('T')[0]
+    const [year, month] = date.split('-')
+
     const entry: MetricsEntry = {
       date,
       agentId: this.agentId,
       vmId: this.vmId,
       metrics,
-    };
+    }
 
-    const path = `daily/${year}/${month}/${date}-${this.agentId}.jsonl`;
-    const file = this.storage.bucket(this.bucket).file(path);
-    
+    const path = `daily/${year}/${month}/${date}-${this.agentId}.jsonl`
+    const file = this.storage.bucket(this.bucket).file(path)
+
     // Append to existing file or create new
-    const content = JSON.stringify(entry) + '\n';
-    
+    const content = JSON.stringify(entry) + '\n'
+
     await file.save(content, {
       contentType: 'application/x-ndjson',
       metadata: {
         agentId: this.agentId,
         date,
       },
-    });
+    })
 
-    return `gs://${this.bucket}/${path}`;
+    return `gs://${this.bucket}/${path}`
   }
 
   /**
    * Read metrics for a date range
    */
   async readRange(from: Date, to: Date): Promise<MetricsEntry[]> {
-    const entries: MetricsEntry[] = [];
-    
+    const entries: MetricsEntry[] = []
+
     // List files in date range
     const [files] = await this.storage.bucket(this.bucket).getFiles({
       prefix: 'daily/',
-    });
+    })
 
     for (const file of files) {
-      const match = file.name.match(/daily\/(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})/);
-      if (!match) continue;
-      
-      const fileDate = new Date(match[3]);
+      const match = file.name.match(/daily\/(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})/)
+      if (!match) continue
+
+      const fileDate = new Date(match[3])
       if (fileDate >= from && fileDate <= to) {
-        const [content] = await file.download();
-        const lines = content.toString().trim().split('\n');
+        const [content] = await file.download()
+        const lines = content.toString().trim().split('\n')
         for (const line of lines) {
-          if (line) entries.push(JSON.parse(line));
+          if (line) entries.push(JSON.parse(line))
         }
       }
     }
 
-    return entries;
+    return entries
   }
 
   /**
@@ -419,11 +433,11 @@ export class MetricsStorage {
    */
   async getLatestSummary(): Promise<MetricsEntry['metrics'] | null> {
     try {
-      const file = this.storage.bucket(this.bucket).file('latest/summary.json');
-      const [content] = await file.download();
-      return JSON.parse(content.toString());
+      const file = this.storage.bucket(this.bucket).file('latest/summary.json')
+      const [content] = await file.download()
+      return JSON.parse(content.toString())
     } catch {
-      return null;
+      return null
     }
   }
 
@@ -431,10 +445,10 @@ export class MetricsStorage {
    * Write aggregated summary
    */
   async writeSummary(metrics: MetricsEntry['metrics']): Promise<void> {
-    const file = this.storage.bucket(this.bucket).file('latest/summary.json');
+    const file = this.storage.bucket(this.bucket).file('latest/summary.json')
     await file.save(JSON.stringify(metrics, null, 2), {
       contentType: 'application/json',
-    });
+    })
   }
 }
 ```
@@ -444,7 +458,7 @@ export class MetricsStorage {
 **File:** `packages/pipeline-client/src/index.ts` (append)
 
 ```typescript
-export { MetricsStorage, type MetricsEntry, type MetricsStorageConfig } from './metrics-storage';
+export { MetricsStorage, type MetricsEntry, type MetricsStorageConfig } from './metrics-storage'
 ```
 
 ---
@@ -455,20 +469,23 @@ export { MetricsStorage, type MetricsEntry, type MetricsStorageConfig } from './
 
 **File:** `skills/metrics-dashboard/SKILL.md` (update Save Dashboard section)
 
-```markdown
+````markdown
 ### 4. Save Dashboard
 
 ```typescript
-import { writeFileSync, appendFileSync } from 'fs';
-import { MetricsStorage } from '@pipeline/client';
+import { writeFileSync, appendFileSync } from 'fs'
+import { MetricsStorage } from '@pipeline/client'
 
 // Local save (unchanged)
-writeFileSync('metrics-dashboard.md', dashboardMarkdown);
-writeFileSync('metrics-summary.json', JSON.stringify(summary, null, 2));
-appendFileSync('metrics-history.jsonl', JSON.stringify({
-  date: new Date().toISOString().split('T')[0],
-  metrics: summary,
-}) + '\n');
+writeFileSync('metrics-dashboard.md', dashboardMarkdown)
+writeFileSync('metrics-summary.json', JSON.stringify(summary, null, 2))
+appendFileSync(
+  'metrics-history.jsonl',
+  JSON.stringify({
+    date: new Date().toISOString().split('T')[0],
+    metrics: summary,
+  }) + '\n'
+)
 
 // Cloud Storage persistence (if configured)
 if (process.env.METRICS_BUCKET) {
@@ -476,21 +493,23 @@ if (process.env.METRICS_BUCKET) {
     bucketName: process.env.METRICS_BUCKET,
     agentId: process.env.AGENT_ID ?? 'unknown',
     vmId: process.env.VM_ID,
-  });
-  
-  await storage.writeDaily(summary);
-  console.log(`Metrics persisted to gs://${process.env.METRICS_BUCKET}`);
+  })
+
+  await storage.writeDaily(summary)
+  console.log(`Metrics persisted to gs://${process.env.METRICS_BUCKET}`)
 }
 ```
+````
 
 ### Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `METRICS_BUCKET` | No | GCS bucket name for persistence |
-| `AGENT_ID` | No | Agent identifier (defaults to 'unknown') |
-| `VM_ID` | No | VM identifier for fleet tracking |
-```
+| Variable         | Required | Description                              |
+| ---------------- | -------- | ---------------------------------------- |
+| `METRICS_BUCKET` | No       | GCS bucket name for persistence          |
+| `AGENT_ID`       | No       | Agent identifier (defaults to 'unknown') |
+| `VM_ID`          | No       | VM identifier for fleet tracking         |
+
+````
 
 ---
 
@@ -512,7 +531,7 @@ metrics.get('/summary', async (c) => {
     bucketName: process.env.METRICS_BUCKET!,
     agentId: 'api',
   });
-  
+
   const summary = await storage.getLatestSummary();
   if (!summary) {
     return c.json({ error: 'No metrics available' }, 404);
@@ -524,21 +543,21 @@ metrics.get('/summary', async (c) => {
 metrics.get('/', async (c) => {
   const from = c.req.query('from');
   const to = c.req.query('to');
-  
+
   const storage = new MetricsStorage({
     bucketName: process.env.METRICS_BUCKET!,
     agentId: 'api',
   });
-  
+
   const fromDate = from ? new Date(from) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const toDate = to ? new Date(to) : new Date();
-  
+
   const entries = await storage.readRange(fromDate, toDate);
   return c.json({ entries, count: entries.length });
 });
 
 export { metrics };
-```
+````
 
 ---
 
@@ -552,41 +571,38 @@ const storage = new MetricsStorage({
   bucketName: 'ticket-pipeline-metrics-prod',
   agentId: 'agent-001',
   vmId: 'vm-us-central1-a',
-});
+})
 
-await storage.writeDaily(todayMetrics);
+await storage.writeDaily(todayMetrics)
 ```
 
 ### Read Pattern (Dashboard)
 
 ```typescript
 // Query metrics for trend analysis
-const entries = await storage.readRange(
-  new Date('2026-01-01'),
-  new Date('2026-01-31')
-);
+const entries = await storage.readRange(new Date('2026-01-01'), new Date('2026-01-31'))
 
 // Group by agent
 const byAgent = entries.reduce((acc, e) => {
-  acc[e.agentId] = acc[e.agentId] ?? [];
-  acc[e.agentId].push(e);
-  return acc;
-}, {});
+  acc[e.agentId] = acc[e.agentId] ?? []
+  acc[e.agentId].push(e)
+  return acc
+}, {})
 ```
 
 ### Aggregation Pattern (Scheduled)
 
 ```typescript
 // Weekly aggregation job (Cloud Scheduler)
-const entries = await storage.readRange(weekStart, weekEnd);
+const entries = await storage.readRange(weekStart, weekEnd)
 
 const aggregate = {
   totalTickets: entries.reduce((sum, e) => sum + e.metrics.total, 0),
   avgSuccessRate: entries.reduce((sum, e) => sum + e.metrics.successRate, 0) / entries.length,
   // ... other aggregations
-};
+}
 
-await bucket.file(`weekly/${weekId}-aggregated.json`).save(JSON.stringify(aggregate));
+await bucket.file(`weekly/${weekId}-aggregated.json`).save(JSON.stringify(aggregate))
 ```
 
 ---
@@ -596,19 +612,19 @@ await bucket.file(`weekly/${weekId}-aggregated.json`).save(JSON.stringify(aggreg
 ### Storage Costs (us-central1)
 
 | Storage Class | Price/GB/month | Expected Usage | Monthly Cost |
-|---------------|----------------|----------------|--------------|
-| STANDARD | $0.020 | ~100 MB daily | ~$0.002 |
-| NEARLINE | $0.010 | ~50 MB weekly | ~$0.0005 |
-| COLDLINE | $0.004 | ~20 MB monthly | ~$0.0001 |
+| ------------- | -------------- | -------------- | ------------ |
+| STANDARD      | $0.020         | ~100 MB daily  | ~$0.002      |
+| NEARLINE      | $0.010         | ~50 MB weekly  | ~$0.0005     |
+| COLDLINE      | $0.004         | ~20 MB monthly | ~$0.0001     |
 
 **Estimated Monthly Cost:** < $1/month
 
 ### Operations Costs
 
-| Operation | Price per 10,000 | Expected Volume | Monthly Cost |
-|-----------|------------------|-----------------|--------------|
-| Class A (writes) | $0.05 | ~1,000/month | ~$0.005 |
-| Class B (reads) | $0.004 | ~5,000/month | ~$0.002 |
+| Operation        | Price per 10,000 | Expected Volume | Monthly Cost |
+| ---------------- | ---------------- | --------------- | ------------ |
+| Class A (writes) | $0.05            | ~1,000/month    | ~$0.005      |
+| Class B (reads)  | $0.004           | ~5,000/month    | ~$0.002      |
 
 **Total Estimated Cost:** < $1/month
 
@@ -684,23 +700,23 @@ gsutil cat gs://ticket-pipeline-metrics-prod/latest/summary.json
 
 ## Dependencies
 
-| Dependency | Status | Notes |
-|------------|--------|-------|
-| Terraform 1.0+ | ✅ Existing | Already in use |
-| google provider ~> 5.0 | ✅ Existing | Already configured |
-| @google-cloud/storage | ❌ New | Add to pipeline-client |
-| Service account IAM | ❌ New | Create via Terraform |
+| Dependency             | Status      | Notes                  |
+| ---------------------- | ----------- | ---------------------- |
+| Terraform 1.0+         | ✅ Existing | Already in use         |
+| google provider ~> 5.0 | ✅ Existing | Already configured     |
+| @google-cloud/storage  | ❌ New      | Add to pipeline-client |
+| Service account IAM    | ❌ New      | Create via Terraform   |
 
 ---
 
 ## Timeline Estimate
 
-| Phase | Duration | Parallelizable |
-|-------|----------|----------------|
-| Phase 1: Terraform | 1-2 hours | No |
-| Phase 2: Client Library | 2-3 hours | After Phase 1 |
-| Phase 3: Skill Update | 1 hour | After Phase 2 |
-| Phase 4: API Endpoints | 2 hours | After Phase 2 |
-| Testing & Verification | 1 hour | After all phases |
+| Phase                   | Duration  | Parallelizable   |
+| ----------------------- | --------- | ---------------- |
+| Phase 1: Terraform      | 1-2 hours | No               |
+| Phase 2: Client Library | 2-3 hours | After Phase 1    |
+| Phase 3: Skill Update   | 1 hour    | After Phase 2    |
+| Phase 4: API Endpoints  | 2 hours   | After Phase 2    |
+| Testing & Verification  | 1 hour    | After all phases |
 
 **Total:** 6-8 hours

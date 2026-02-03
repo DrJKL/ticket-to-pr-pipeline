@@ -188,6 +188,7 @@ Before running the main decision tree, check these skip conditions:
 ## Sub-Decision: Security Check
 
 Look for these signals:
+
 - Keywords: "vulnerability", "CVE", "security", "XSS", "injection", "auth bypass"
 - Stack traces with auth/session code
 - Reports of data exposure
@@ -245,11 +246,13 @@ When behavior seems intentional:
 ```
 
 **Close as wontfix when:**
+
 - Behavior is working as designed
 - User misunderstanding of expected behavior
 - Workaround IS the permanent/intended solution
 
 **Keep open when:**
+
 - Workaround is temporary hack
 - Underlying bug still exists
 - API/UX improvement still valid
@@ -258,13 +261,14 @@ When behavior seems intentional:
 
 Signals issue belongs elsewhere:
 
-| Signal | Target Repo |
-|--------|-------------|
+| Signal                                  | Target Repo       |
+| --------------------------------------- | ----------------- |
 | Python errors, model loading, execution | Backend (ComfyUI) |
-| "ComfyUI-Manager" custom node mentioned | ComfyUI-Manager |
-| Desktop app, Electron, installer | Desktop |
+| "ComfyUI-Manager" custom node mentioned | ComfyUI-Manager   |
+| Desktop app, Electron, installer        | Desktop           |
 
 **Transfer command:**
+
 ```bash
 gh issue transfer <number> <target-repo>
 ```

@@ -38,7 +38,7 @@ COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/api-gateway/package.json ./apps/api-gateway/
 COPY --from=builder /app/apps/api-gateway/dist ./apps/api-gateway/dist
 
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 USER node
 

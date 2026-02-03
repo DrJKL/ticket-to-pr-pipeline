@@ -15,6 +15,7 @@ if [ ! -f "$SECRETS_FILE" ]; then
 fi
 
 echo "📂 Loading secrets from $SECRETS_FILE"
+# shellcheck source=/dev/null
 source "$SECRETS_FILE"
 
 echo "🔐 Populating secrets in GCP Secret Manager..."

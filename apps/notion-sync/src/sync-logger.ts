@@ -1,15 +1,15 @@
-import type { Pool } from 'pg';
+import type { Pool } from 'pg'
 
 export interface SyncLogParams {
-  ticketId: string | null;
-  queueItemId?: string | null;
-  action: string;
-  source: string;
-  requestPayload?: Record<string, unknown>;
-  responsePayload?: Record<string, unknown>;
-  result: 'SUCCESS' | 'FAILURE' | 'PARTIAL';
-  errorDetails?: string | null;
-  durationMs: number;
+  ticketId: string | null
+  queueItemId?: string | null
+  action: string
+  source: string
+  requestPayload?: Record<string, unknown>
+  responsePayload?: Record<string, unknown>
+  result: 'SUCCESS' | 'FAILURE' | 'PARTIAL'
+  errorDetails?: string | null
+  durationMs: number
 }
 
 export async function logSync(pool: Pool, params: SyncLogParams): Promise<string> {
@@ -23,7 +23,7 @@ export async function logSync(pool: Pool, params: SyncLogParams): Promise<string
     result,
     errorDetails,
     durationMs,
-  } = params;
+  } = params
 
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO sync_log (
@@ -49,7 +49,7 @@ export async function logSync(pool: Pool, params: SyncLogParams): Promise<string
       errorDetails ?? null,
       durationMs,
     ]
-  );
+  )
 
-  return rows[0].id;
+  return rows[0].id
 }

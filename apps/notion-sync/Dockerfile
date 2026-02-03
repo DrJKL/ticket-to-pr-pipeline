@@ -39,7 +39,7 @@ COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/notion-sync/package.json ./apps/notion-sync/
 COPY --from=builder /app/apps/notion-sync/dist ./apps/notion-sync/dist
 
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
 ENV NODE_ENV=production
 ENV PORT=8080

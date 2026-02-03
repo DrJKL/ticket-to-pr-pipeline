@@ -6,21 +6,21 @@ How pipeline skills interact with the distributed ticket-to-PR pipeline.
 
 The pipeline supports two modes:
 
-| Mode | Storage | Use Case |
-|------|---------|----------|
-| **Local** | `$PIPELINE_DIR/runs/` | Single-agent, offline |
-| **API** | Central server | Multi-agent, distributed |
+| Mode      | Storage               | Use Case                 |
+| --------- | --------------------- | ------------------------ |
+| **Local** | `$PIPELINE_DIR/runs/` | Single-agent, offline    |
+| **API**   | Central server        | Multi-agent, distributed |
 
 Skills auto-detect mode based on `PIPELINE_API_URL` environment variable.
 
 ## Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `PIPELINE_API_URL` | For API mode | Base URL of the pipeline API server |
-| `PIPELINE_API_KEY` | Optional | Authentication key for API requests |
-| `VM_ID` | Optional | Identifier for this agent instance (for metrics) |
-| `PIPELINE_DIR` | For local mode | Path to pipeline directory (default: `$HOME/repos/ticket-to-pr-pipeline`) |
+| Variable           | Required       | Description                                                               |
+| ------------------ | -------------- | ------------------------------------------------------------------------- |
+| `PIPELINE_API_URL` | For API mode   | Base URL of the pipeline API server                                       |
+| `PIPELINE_API_KEY` | Optional       | Authentication key for API requests                                       |
+| `VM_ID`            | Optional       | Identifier for this agent instance (for metrics)                          |
+| `PIPELINE_DIR`     | For local mode | Path to pipeline directory (default: `$HOME/repos/ticket-to-pr-pipeline`) |
 
 ### Example Configuration
 
@@ -39,13 +39,13 @@ export PIPELINE_DIR="$HOME/repos/ticket-to-pr-pipeline"
 All skills use `@pipeline/client` for API operations:
 
 ```typescript
-import { createClient } from '@pipeline/client';
+import { createClient } from '@pipeline/client'
 
 const client = createClient({
   baseUrl: process.env.PIPELINE_API_URL,
   apiKey: process.env.PIPELINE_API_KEY,
   vmId: process.env.VM_ID,
-});
+})
 ```
 
 ## Common Operations
@@ -60,38 +60,38 @@ const ticket = await client.createTicket({
   description: 'Full description...',
   priority: 'High',
   labels: ['feature'],
-});
+})
 ```
 
 ### Transition State
 
 ```typescript
-// Valid states: INTAKE, RESEARCH, PLANNING, IMPLEMENTATION, 
+// Valid states: INTAKE, RESEARCH, PLANNING, IMPLEMENTATION,
 //               REVIEW, QA, PR_READY, PR_CREATED, DONE, BLOCKED
 
-await client.transitionState(ticketId, 'RESEARCH');
-await client.transitionState(ticketId, 'IMPLEMENTATION');
+await client.transitionState(ticketId, 'RESEARCH')
+await client.transitionState(ticketId, 'IMPLEMENTATION')
 ```
 
 ### Query Tickets (pipeline-tracker)
 
 ```typescript
 // List by state
-const tickets = await client.list({ state: 'RESEARCH' });
+const tickets = await client.list({ state: 'RESEARCH' })
 
 // List multiple states
-const active = await client.list({ 
-  state: ['RESEARCH', 'PLANNING', 'IMPLEMENTATION'] 
-});
+const active = await client.list({
+  state: ['RESEARCH', 'PLANNING', 'IMPLEMENTATION'],
+})
 
 // Get single ticket
-const ticket = await client.getTicket('abc12345');
+const ticket = await client.getTicket('abc12345')
 ```
 
 ### Register PR (pr-creator)
 
 ```typescript
-await client.setPRCreated(ticketId, 'https://github.com/org/repo/pull/123');
+await client.setPRCreated(ticketId, 'https://github.com/org/repo/pull/123')
 ```
 
 ### Get Metrics (metrics-dashboard)
@@ -100,7 +100,7 @@ await client.setPRCreated(ticketId, 'https://github.com/org/repo/pull/123');
 const metrics = await client.getMetrics({
   from: '2024-01-01',
   to: '2024-01-31',
-});
+})
 ```
 
 ## Backward Compatibility
@@ -108,15 +108,15 @@ const metrics = await client.getMetrics({
 Skills maintain backward compatibility with local mode:
 
 ```typescript
-const isApiMode = !!process.env.PIPELINE_API_URL;
+const isApiMode = !!process.env.PIPELINE_API_URL
 
 if (isApiMode) {
   // Use API client
-  const ticket = await client.createTicket(data);
+  const ticket = await client.createTicket(data)
 } else {
   // Use local file I/O
-  const ticketPath = `${RUNS_DIR}/${ticketId}/ticket.json`;
-  await fs.writeFile(ticketPath, JSON.stringify(data));
+  const ticketPath = `${RUNS_DIR}/${ticketId}/ticket.json`
+  await fs.writeFile(ticketPath, JSON.stringify(data))
 }
 ```
 
@@ -133,27 +133,27 @@ $PIPELINE_DIR/runs/{ticket-id}/
 
 ## Skill-Specific Integration
 
-| Skill | API Operations |
-|-------|----------------|
-| ticket-intake | `createTicket()`, `transitionState()` |
-| pipeline-tracker | `list()`, `getTicket()`, `syncToNotion()` |
-| pr-creator | `setPRCreated()` |
-| metrics-dashboard | `getMetrics()` |
-| research-orchestrator | `transitionState()`, `updateTicket()` |
-| pr-merge-watcher | `list({ state: 'PR_CREATED' })`, `markDone()` |
+| Skill                 | API Operations                                |
+| --------------------- | --------------------------------------------- |
+| ticket-intake         | `createTicket()`, `transitionState()`         |
+| pipeline-tracker      | `list()`, `getTicket()`, `syncToNotion()`     |
+| pr-creator            | `setPRCreated()`                              |
+| metrics-dashboard     | `getMetrics()`                                |
+| research-orchestrator | `transitionState()`, `updateTicket()`         |
+| pr-merge-watcher      | `list({ state: 'PR_CREATED' })`, `markDone()` |
 
 ## Error Handling
 
 ```typescript
 try {
-  await client.createTicket(data);
+  await client.createTicket(data)
 } catch (error) {
   if (error.code === 'NETWORK_ERROR' && !isApiMode) {
     // Fallback to local mode
-    console.log('API unavailable, using local storage');
-    await saveLocally(data);
+    console.log('API unavailable, using local storage')
+    await saveLocally(data)
   } else {
-    throw error;
+    throw error
   }
 }
 ```

@@ -31,6 +31,7 @@ source ~/.secrets  # Should set DATABASE_URL
 ```
 
 Verify:
+
 ```bash
 echo $DATABASE_URL  # Should show postgresql://...
 ```

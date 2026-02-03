@@ -20,79 +20,76 @@ AGENT_ID=metrics-dashboard               # Agent identifier
 ### 1. Fetch Ticket Data from API
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
 // Fetch all tickets for metrics calculation
 const { tickets, total } = await client.listTickets({
   limit: 1000,
-});
+})
 
 // Filter by state if needed
 const { tickets: completedTickets } = await client.listTickets({
   state: 'done',
   limit: 1000,
-});
+})
 
 // Filter by agent
 const { tickets: myTickets } = await client.listTickets({
   agent_id: process.env.AGENT_ID,
-});
+})
 ```
 
 ### 2. Calculate Metrics
 
 ```typescript
 interface TicketMetrics {
-  total: number;
-  completed: number;
-  failed: number;
-  inProgress: number;
-  successRate: number;
-  avgCycleTimeHours: number;
-  minCycleTimeHours: number;
-  maxCycleTimeHours: number;
+  total: number
+  completed: number
+  failed: number
+  inProgress: number
+  successRate: number
+  avgCycleTimeHours: number
+  minCycleTimeHours: number
+  maxCycleTimeHours: number
 }
 
 function calculateMetrics(tickets: Ticket[]): TicketMetrics {
-  const completed = tickets.filter(t => t.state === 'done');
-  const failed = tickets.filter(t => t.state === 'failed');
-  const inProgress = tickets.filter(t => 
+  const completed = tickets.filter((t) => t.state === 'done')
+  const failed = tickets.filter((t) => t.state === 'failed')
+  const inProgress = tickets.filter((t) =>
     ['intake', 'research', 'planning', 'implementation', 'pr_created'].includes(t.state)
-  );
-  
+  )
+
   // Calculate cycle times from timestamps
   const cycleTimes = completed
-    .filter(t => t.created_at && t.state_changed_at)
-    .map(t => {
-      const start = new Date(t.created_at).getTime();
-      const end = new Date(t.state_changed_at).getTime();
-      return (end - start) / (1000 * 60 * 60); // hours
-    });
+    .filter((t) => t.created_at && t.state_changed_at)
+    .map((t) => {
+      const start = new Date(t.created_at).getTime()
+      const end = new Date(t.state_changed_at).getTime()
+      return (end - start) / (1000 * 60 * 60) // hours
+    })
 
-  const avgCycleTime = cycleTimes.length > 0
-    ? cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length
-    : 0;
+  const avgCycleTime = cycleTimes.length > 0 ? cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length : 0
 
   return {
     total: tickets.length,
     completed: completed.length,
     failed: failed.length,
     inProgress: inProgress.length,
-    successRate: (completed.length + failed.length) > 0 
-      ? completed.length / (completed.length + failed.length) * 100
-      : 0,
+    successRate:
+      completed.length + failed.length > 0 ? (completed.length / (completed.length + failed.length)) * 100 : 0,
     avgCycleTimeHours: avgCycleTime,
     minCycleTimeHours: cycleTimes.length > 0 ? Math.min(...cycleTimes) : 0,
     maxCycleTimeHours: cycleTimes.length > 0 ? Math.max(...cycleTimes) : 0,
-  };
+  }
 }
 
-const metrics = calculateMetrics(tickets);
+const metrics = calculateMetrics(tickets)
 ```
 
 ### 3. Generate Dashboard
@@ -140,37 +137,40 @@ Implement █████████████ 25 min | Quality ████ 
 ### 4. Save Dashboard Locally
 
 ```typescript
-import { writeFileSync, appendFileSync } from 'fs';
+import { writeFileSync, appendFileSync } from 'fs'
 
 // Save markdown dashboard
-writeFileSync('metrics-dashboard.md', dashboardMarkdown);
+writeFileSync('metrics-dashboard.md', dashboardMarkdown)
 
 // Save JSON summary
 const summary = {
   generatedAt: new Date().toISOString(),
   period: '30d',
   ...metrics,
-};
-writeFileSync('metrics-summary.json', JSON.stringify(summary, null, 2));
+}
+writeFileSync('metrics-summary.json', JSON.stringify(summary, null, 2))
 
 // Append to history
-appendFileSync('metrics-history.jsonl', JSON.stringify({
-  date: new Date().toISOString().split('T')[0],
-  metrics: summary,
-}) + '\n');
+appendFileSync(
+  'metrics-history.jsonl',
+  JSON.stringify({
+    date: new Date().toISOString().split('T')[0],
+    metrics: summary,
+  }) + '\n'
+)
 ```
 
 ### 5. Error Handling
 
 ```typescript
 try {
-  const { tickets } = await client.listTickets({ limit: 1000 });
-  const metrics = calculateMetrics(tickets);
+  const { tickets } = await client.listTickets({ limit: 1000 })
+  const metrics = calculateMetrics(tickets)
 } catch (error) {
   if (error instanceof PipelineAPIError) {
-    console.error(`API error: ${error.message} (status: ${error.status})`);
+    console.error(`API error: ${error.message} (status: ${error.status})`)
   }
-  throw error;
+  throw error
 }
 ```
 
@@ -178,31 +178,37 @@ try {
 
 ```typescript
 // Tickets by agent
-const ticketsByAgent = tickets.reduce((acc, t) => {
-  const agent = t.agent_id ?? 'unassigned';
-  acc[agent] = (acc[agent] ?? 0) + 1;
-  return acc;
-}, {} as Record<string, number>);
+const ticketsByAgent = tickets.reduce(
+  (acc, t) => {
+    const agent = t.agent_id ?? 'unassigned'
+    acc[agent] = (acc[agent] ?? 0) + 1
+    return acc
+  },
+  {} as Record<string, number>
+)
 
 // Slowest tickets
 const slowestTickets = tickets
-  .filter(t => t.created_at && t.state_changed_at)
-  .map(t => ({
+  .filter((t) => t.created_at && t.state_changed_at)
+  .map((t) => ({
     id: t.id,
     title: t.title,
     cycleTime: (new Date(t.state_changed_at!).getTime() - new Date(t.created_at).getTime()) / (1000 * 60 * 60),
   }))
   .sort((a, b) => b.cycleTime - a.cycleTime)
-  .slice(0, 5);
+  .slice(0, 5)
 
 // Failed tickets by last state
 const failedByState = tickets
-  .filter(t => t.state === 'failed')
-  .reduce((acc, t) => {
-    const phase = t.previous_state ?? 'unknown';
-    acc[phase] = (acc[phase] ?? 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
+  .filter((t) => t.state === 'failed')
+  .reduce(
+    (acc, t) => {
+      const phase = t.previous_state ?? 'unknown'
+      acc[phase] = (acc[phase] ?? 0) + 1
+      return acc
+    },
+    {} as Record<string, number>
+  )
 ```
 
 ## Output Artifacts (Local)

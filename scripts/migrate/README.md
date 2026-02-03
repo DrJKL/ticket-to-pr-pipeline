@@ -5,6 +5,7 @@ Scripts to migrate existing local JSON-based pipeline data to Cloud SQL.
 ## Prerequisites
 
 1. **Database Setup**: Ensure Cloud SQL is running and migrations are applied:
+
    ```bash
    pnpm run dev:infra      # Start local database
    pnpm run dev:migrate    # Apply schema migrations
@@ -36,6 +37,7 @@ pnpm run migrate:local-to-cloud -- --force
 ```
 
 **Features:**
+
 - Reads `ticket.json` and `status.json` from each run directory
 - Transforms local status to Cloud SQL state (e.g., `pr-created` → `PR_CREATED`)
 - Preserves metadata including original run ID, PR info, and timestamps
@@ -59,6 +61,7 @@ pnpm run migrate:validate 2cd6d73d
 ```
 
 **Checks:**
+
 - Ticket exists in Cloud SQL
 - Title matches
 - State matches (accounting for status mapping)
@@ -81,6 +84,7 @@ pnpm run migrate:rollback 2cd6d73d
 ```
 
 **Safety:**
+
 - Only deletes tickets with `metadata.migratedFrom = 'runs-directory'`
 - Cascades to state_history via foreign key
 - Transactional: all-or-nothing rollback
@@ -88,7 +92,7 @@ pnpm run migrate:rollback 2cd6d73d
 ## Status Mapping
 
 | Local Status | Cloud SQL State |
-|--------------|-----------------|
+| ------------ | --------------- |
 | intake       | INTAKE          |
 | research     | RESEARCH        |
 | planning     | PLANNING        |
@@ -103,29 +107,33 @@ pnpm run migrate:rollback 2cd6d73d
 
 ### ticket.json → tickets table
 
-| Local Field | Cloud SQL Column | Notes |
-|-------------|------------------|-------|
-| pageId, notionPageId, fullId | notion_page_id | Normalized to UUID format |
-| title | title | Direct copy |
-| - | state | Derived from status.json |
-| - | github_pr_url | From status.prUrl |
-| - | github_pr_number | Extracted from prUrl |
-| - | github_repo | Extracted from prUrl |
-| (various) | metadata | All additional fields preserved |
+| Local Field                  | Cloud SQL Column | Notes                           |
+| ---------------------------- | ---------------- | ------------------------------- |
+| pageId, notionPageId, fullId | notion_page_id   | Normalized to UUID format       |
+| title                        | title            | Direct copy                     |
+| -                            | state            | Derived from status.json        |
+| -                            | github_pr_url    | From status.prUrl               |
+| -                            | github_pr_number | Extracted from prUrl            |
+| -                            | github_repo      | Extracted from prUrl            |
+| (various)                    | metadata         | All additional fields preserved |
 
 ### State History
 
 Two records created per ticket:
+
 1. Initial INTAKE state
 2. Transition to final state (if not INTAKE)
 
 ## Troubleshooting
 
 ### "No Notion page ID found"
+
 The ticket.json must have one of: `pageId`, `notionPageId`, `fullId`, or a valid Notion URL.
 
 ### "Already exists" (skipped)
+
 Ticket already migrated. Use `--force` to re-migrate.
 
 ### Database connection errors
+
 Check `DATABASE_URL` is set and the database is reachable.

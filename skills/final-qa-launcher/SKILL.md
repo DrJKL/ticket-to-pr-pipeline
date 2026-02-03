@@ -27,14 +27,14 @@ AGENT_ID=final-qa-agent                  # Agent identifier
 ### 1. Get Ticket Context
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 ```
 
 ### 2. Determine Server Type
@@ -185,9 +185,9 @@ tmux kill-window -t "dev-server"
 
 ## Local Working Artifacts
 
-| Artifact | Location | Notes |
-|----------|----------|-------|
-| Plan | `plan.md` | Implementation plan, stays local |
+| Artifact     | Location          | Notes                            |
+| ------------ | ----------------- | -------------------------------- |
+| Plan         | `plan.md`         | Implementation plan, stays local |
 | QA Checklist | `qa-checklist.md` | Generated checklist, stays local |
 
 ## Notes

@@ -17,7 +17,7 @@ if [ ! -d "$STATE_REPO" ]; then
   exit 1
 fi
 
-cd "$STATE_REPO"
+cd "$STATE_REPO" || exit 1
 git pull --quiet 2>/dev/null
 
 TODAY=$(date +%Y-%m-%d)
@@ -25,8 +25,8 @@ TODAY=$(date +%Y-%m-%d)
 # Create state file if it doesn't exist
 if [ ! -f "$STATE_FILE" ]; then
   echo '{
-  "repo": "'$REPO_NAME'",
-  "last_session": "'$TODAY'",
+  "repo": "'"$REPO_NAME"'",
+  "last_session": "'"$TODAY"'",
   "last_processed_issue": 0,
   "oldest_untriaged_bug": null,
   "issues_pending_verification": [],

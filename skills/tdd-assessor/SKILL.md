@@ -28,14 +28,14 @@ AGENT_ID="tdd-assessor"                   # Agent identifier (required)
 Fetch ticket context via the Pipeline API:
 
 ```typescript
-import { PipelineClient } from '@pipeline/client';
+import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL,
   agentId: process.env.AGENT_ID,
-});
+})
 
-const ticket = await client.getTicket(ticketId);
+const ticket = await client.getTicket(ticketId)
 // Use ticket.plan, ticket.acceptanceCriteria for TDD evaluation
 ```
 

@@ -27,16 +27,16 @@ AGENT_ID=ci-checker                      # Agent identifier
 ### 1. Get Ticket and PR Info
 
 ```typescript
-import { PipelineClient, PipelineAPIError } from '@pipeline/client';
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
   apiUrl: process.env.PIPELINE_API_URL!,
   agentId: process.env.AGENT_ID!,
-});
+})
 
-const ticket = await client.getTicket(ticketId);
-const prNumber = ticket.prNumber;
-const prUrl = ticket.prUrl;
+const ticket = await client.getTicket(ticketId)
+const prNumber = ticket.prNumber
+const prUrl = ticket.prUrl
 ```
 
 If no PR number on ticket, ask: "PR number? (or paste URL)"
@@ -167,7 +167,7 @@ C) Done for now
 **If transitioning to Done (Option A):**
 
 ```typescript
-await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
+await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged')
 ```
 
 ### 8. Update State via API
@@ -175,7 +175,7 @@ await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
 After CI passes and PR is merged, transition state:
 
 ```typescript
-await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged');
+await client.transitionState(ticketId, 'DONE', 'ci-passed-and-merged')
 ```
 
 ## Common Issues & Solutions

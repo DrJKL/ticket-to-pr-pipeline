@@ -82,6 +82,7 @@ Adopt a distributed architecture with:
 Store JSON files in cloud storage instead of database.
 
 **Rejected because**:
+
 - No transactional guarantees
 - Race conditions with concurrent writes
 - No query capability for aggregate views
@@ -92,6 +93,7 @@ Store JSON files in cloud storage instead of database.
 Use Firebase Realtime Database or Firestore.
 
 **Rejected because**:
+
 - Vendor lock-in concerns
 - Less SQL query flexibility
 - Team more familiar with PostgreSQL
@@ -102,6 +104,7 @@ Use Firebase Realtime Database or Firestore.
 SQLite per agent with background sync to central store.
 
 **Rejected because**:
+
 - Complex conflict resolution
 - Potential data loss during sync gaps
 - Still need central API for cross-agent visibility
@@ -111,6 +114,7 @@ SQLite per agent with background sync to central store.
 Add local retry queue for Notion failures, keep files.
 
 **Rejected because**:
+
 - Doesn't solve multi-agent problem
 - Local queue still lost on machine termination
 - Doesn't provide observability
