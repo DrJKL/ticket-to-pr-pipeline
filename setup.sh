@@ -43,28 +43,44 @@ echo "Creating runs/ directory..."
 mkdir -p "$SCRIPT_DIR/runs"
 echo "✓ runs/ directory ready"
 
-# Create symlinks for skills
-echo
-echo "Creating skill symlinks in $TARGET_DIR..."
-mkdir -p "$TARGET_DIR"
-
-for skill_path in "$SKILLS_DIR"/*/; do
-    if [ -d "$skill_path" ]; then
-        skill_name=$(basename "$skill_path")
-        target_link="$TARGET_DIR/$skill_name"
-        
-        if [ -L "$target_link" ]; then
-            rm "$target_link"
-        fi
-        
-        if [ -e "$target_link" ]; then
-            echo "   ⚠️  Skipping $skill_name (non-symlink exists at target)"
-        else
-            ln -s "$skill_path" "$target_link"
-            echo "   ✓ $skill_name"
-        fi
+# Function to create symlinks for a directory
+create_symlinks() {
+    local source_dir="$1"
+    local target_dir="$2"
+    local type_name="$3"
+    
+    if [ ! -d "$source_dir" ]; then
+        return
     fi
-done
+    
+    echo
+    echo "Creating $type_name symlinks in $target_dir..."
+    mkdir -p "$target_dir"
+    
+    for item_path in "$source_dir"/*/; do
+        if [ -d "$item_path" ]; then
+            item_name=$(basename "$item_path")
+            target_link="$target_dir/$item_name"
+            
+            if [ -L "$target_link" ]; then
+                rm "$target_link"
+            fi
+            
+            if [ -e "$target_link" ]; then
+                echo "   ⚠️  Skipping $item_name (non-symlink exists at target)"
+            else
+                ln -s "$item_path" "$target_link"
+                echo "   ✓ $item_name"
+            fi
+        fi
+    done
+}
+
+# Create symlinks for skills
+create_symlinks "$SCRIPT_DIR/skills" "$HOME/.claude/skills" "skill"
+
+# Create symlinks for commands (if they exist)
+create_symlinks "$SCRIPT_DIR/commands" "$HOME/.claude/commands" "command"
 
 echo
 echo "=== Setup Complete ==="
