@@ -1,10 +1,53 @@
 # Distributed Pipeline Implementation Plan
 
-**Version:** 2.0
+**Version:** 2.1
 **Created:** 2026-02-01
+**Updated:** 2026-02-02
 **Reference:** [distributed-architecture.md](./distributed-architecture.md)
 
 This plan is organized into **independent workstreams** that can be executed in parallel by separate subagents on dedicated worktrees.
+
+---
+
+## Current Status (2026-02-02)
+
+### Completed Workstreams
+- ✅ WS-1: Infrastructure (Terraform, GCP) - Deployed to ticket-pipeline-486202
+- ✅ WS-2: Database Schema & Migrations
+- ✅ WS-3: Local Development Environment
+- ✅ WS-4: API Gateway Service - Deployed to Cloud Run
+- ✅ WS-5: PR-Checker Worker - Deployed to Cloud Run
+- ✅ WS-6: Notion-Sync Worker - Deployed to Cloud Run
+- ✅ WS-7: Retry Worker - Deployed to Cloud Run
+- ✅ WS-10: Observability & Alerting - Structured logging, alert policies
+
+### In Progress (PRs Open)
+- 🔄 WS-8: Client Library Package - PR #29
+- 🔄 WS-9: Skill Updates (Prep) - PR #25 (migration guide and checklist)
+- 🔄 WS-11: Data Migration - PR #27
+- 🔄 WS-12: Runbook & Documentation - PR #28
+- 🔄 Fix: Flaky api-gateway test - PR #26
+
+### Next Steps (After PRs Merge)
+
+**WS-9: Full Skill Migration** - Update all 17 pipeline skills to use `@pipeline/client` instead of local JSON storage.
+
+See [skill-migration-guide.md](./skill-migration-guide.md) and [skill-migration-checklist.md](./skill-migration-checklist.md) for details.
+
+| Skill | Priority | Changes Required |
+|-------|----------|------------------|
+| ticket-intake | High | Replace local JSON writes with `createTicket()` API call |
+| pipeline-tracker | High | Replace status.json reads/writes with `getTicket()`/`transitionState()` |
+| pr-creator | High | Use `updateTicket()` to store PR URL |
+| research-orchestrator | Medium | Store research findings via API |
+| plan-generator | Medium | Store plans via API |
+| quality-gates-runner | Medium | Update state via API |
+| review-orchestrator | Medium | Update state via API |
+| final-qa-launcher | Medium | Update state via API |
+| ci-checker | Medium | Update state via API |
+| pr-merge-watcher | Low | Already uses Cloud API (verify) |
+| metrics-dashboard | Low | Use `listTickets()` for metrics |
+| *others* | Low | See migration guide |
 
 ---
 
