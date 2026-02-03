@@ -19,6 +19,10 @@ vi.mock('ioredis', () => ({
     ping: vi.fn().mockResolvedValue('PONG'),
     connect: vi.fn().mockResolvedValue(undefined),
     quit: vi.fn().mockResolvedValue(undefined),
+    incr: vi.fn().mockResolvedValue(1),
+    expire: vi.fn().mockResolvedValue(1),
+    ttl: vi.fn().mockResolvedValue(60),
+    on: vi.fn(),
   })),
 }));
 

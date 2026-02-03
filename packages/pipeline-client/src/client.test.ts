@@ -136,6 +136,48 @@ describe('PipelineClient', () => {
     });
   });
 
+  describe('listTickets', () => {
+    it('calls GET /v1/tickets with no params', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ tickets: [], total: 0, limit: 50, offset: 0 }),
+      });
+
+      await client.listTickets();
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets',
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
+
+    it('includes query params when provided', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ tickets: [], total: 0, limit: 10, offset: 20 }),
+      });
+
+      await client.listTickets({ state: 'RESEARCH', limit: 10, offset: 20 });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets?state=RESEARCH&limit=10&offset=20',
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
+
+    it('returns the list response', async () => {
+      const response = { tickets: [mockTicket], total: 1, limit: 50, offset: 0 };
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(response),
+      });
+
+      const result = await client.listTickets();
+
+      expect(result).toEqual(response);
+    });
+  });
+
   describe('transitionState', () => {
     it('calls POST /v1/tickets/:id/transition with reason', async () => {
       mockFetch.mockResolvedValue({
@@ -164,6 +206,7 @@ describe('PipelineClient', () => {
       });
 
       const result = await client.transitionState('ticket-123', 'RESEARCH');
+
       expect(result.state).toBe('RESEARCH');
     });
   });
