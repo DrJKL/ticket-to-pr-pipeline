@@ -9,45 +9,82 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 ---
 
-## Current Status (2026-02-02)
+## Current Status (2026-02-03)
 
 ### Completed Workstreams
 - ✅ WS-1: Infrastructure (Terraform, GCP) - Deployed to ticket-pipeline-486202
-- ✅ WS-2: Database Schema & Migrations
+- ✅ WS-2: Database Schema & Migrations - Including GitHub-only ticket support
 - ✅ WS-3: Local Development Environment
-- ✅ WS-4: API Gateway Service - Deployed to Cloud Run
-- ✅ WS-5: PR-Checker Worker - Deployed to Cloud Run
+- ✅ WS-4: API Gateway Service - Deployed to Cloud Run with OpenAPI spec
+- ✅ WS-5: PR-Checker Worker - Deployed to Cloud Run (polling-based)
 - ✅ WS-6: Notion-Sync Worker - Deployed to Cloud Run
 - ✅ WS-7: Retry Worker - Deployed to Cloud Run
+- ✅ WS-8: Client Library Package - `@pipeline/client` published
+- ✅ WS-9: Skill Updates - All 17 skills documented for API mode
 - ✅ WS-10: Observability & Alerting - Structured logging, alert policies
+- ✅ WS-11: Data Migration - Scripts available, production migrated
+- ✅ WS-12: Runbook & Documentation - Complete
 
-### In Progress (PRs Open)
-- 🔄 WS-8: Client Library Package - PR #29
-- 🔄 WS-9: Skill Updates (Prep) - PR #25 (migration guide and checklist)
-- 🔄 WS-11: Data Migration - PR #27
-- 🔄 WS-12: Runbook & Documentation - PR #28
-- 🔄 Fix: Flaky api-gateway test - PR #26
+### All Core Workstreams Complete ✅
 
-### Next Steps (After PRs Merge)
+---
 
-**WS-9: Full Skill Migration** - Update all 17 pipeline skills to use `@pipeline/client` instead of local JSON storage.
+## Future Roadmap
 
-See [skill-migration-guide.md](./skill-migration-guide.md) and [skill-migration-checklist.md](./skill-migration-checklist.md) for details.
+### High Priority
 
-| Skill | Priority | Changes Required |
-|-------|----------|------------------|
-| ticket-intake | High | Replace local JSON writes with `createTicket()` API call |
-| pipeline-tracker | High | Replace status.json reads/writes with `getTicket()`/`transitionState()` |
-| pr-creator | High | Use `updateTicket()` to store PR URL |
-| research-orchestrator | Medium | Store research findings via API |
-| plan-generator | Medium | Store plans via API |
-| quality-gates-runner | Medium | Update state via API |
-| review-orchestrator | Medium | Update state via API |
-| final-qa-launcher | Medium | Update state via API |
-| ci-checker | Medium | Update state via API |
-| pr-merge-watcher | Low | Already uses Cloud API (verify) |
-| metrics-dashboard | Low | Use `listTickets()` for metrics |
-| *others* | Low | See migration guide |
+| Item | Description | Effort |
+|------|-------------|--------|
+| **Outbox Publisher** | Process `sync_outbox` table to trigger Notion updates reliably | Medium |
+| **Pub/Sub Topics** | Create `pr-check-requests`, `notion-sync-requests` in GCP | Low |
+| **Slack Notifications** | Alert on PR merge, failures, blocked tickets | Medium |
+
+### Medium Priority
+
+| Item | Description | Effort |
+|------|-------------|--------|
+| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage | Low |
+| **Dashboard UI** | Web interface for pipeline status visualization | High |
+| **Multi-Agent Locking** | Ticket assignment/locking for parallel agents | Medium |
+
+### Low Priority (Security)
+
+| Item | Description | Effort |
+|------|-------------|--------|
+| **API Key Auth** | Authenticate agents via API keys | Medium |
+| **Rate Limiting** | Per-agent rate limits | Low |
+| **Request Signing** | Webhook verification (if webhooks added) | Low |
+| **Audit Logging** | Track all API mutations | Medium |
+
+### Design Considerations
+
+| Item | Description |
+|------|-------------|
+| **Expanded State Machine** | Consider representing more agent phases as explicit states (e.g., `QUALITY_GATES`, `CODE_REVIEW`, `FINAL_QA`) |
+
+---
+
+## State Machine
+
+Current states in the pipeline:
+
+```
+INTAKE → RESEARCH → PLANNING → IMPLEMENTATION → PR_CREATED → DONE
+    ↓         ↓          ↓            ↓              ↓
+  BLOCKED ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
+    ↓
+ABANDONED / FAILED
+```
+
+**Potential expanded states** (for discussion):
+
+| Current | Could Split Into |
+|---------|------------------|
+| IMPLEMENTATION | `IMPLEMENTING`, `QUALITY_GATES`, `CODE_REVIEW` |
+| PR_CREATED | `PR_CREATED`, `CI_RUNNING`, `CI_PASSED`, `AWAITING_REVIEW` |
+
+Benefits: More granular tracking, better metrics on where tickets stall.
+Tradeoff: More complexity in state machine, skills need updates
 
 ---
 
