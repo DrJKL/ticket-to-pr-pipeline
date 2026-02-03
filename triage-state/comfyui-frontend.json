@@ -1,0 +1,19 @@
+{
+  "repo": "Comfy-Org/ComfyUI_frontend",
+  "last_session": "2026-02-03",
+  "last_processed_issue": 8545,
+  "oldest_untriaged_bug": 604,
+  "issues_pending_verification": [
+    7426, 7432, 7439, 7441, 7458, 7585, 7690, 7697,
+    7930, 7942, 7945, 7952, 7961, 8249, 8280
+  ],
+  "skip_authors": ["coderabbitai", "dosubot"],
+  "notes": "Found very old 2024 bugs (#604+) never triaged. Many v1.33-1.36 issues awaiting verification.",
+  "session_log": [
+    {
+      "date": "2026-02-03",
+      "processed": ["8249", "8280", "8417", "8545", "8243", "8534", "7426", "7432", "7439", "7441", "7458", "7585", "7690", "7697", "7455", "8387", "8414"],
+      "actions": "Version verification requests, labels added, technical analysis, transfer suggestions"
+    }
+  ]
+}
