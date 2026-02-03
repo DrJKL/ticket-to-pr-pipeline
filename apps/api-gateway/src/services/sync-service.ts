@@ -22,8 +22,17 @@ function getSyncTopic(): Topic {
   return syncTopic;
 }
 
+export interface SyncPayload {
+  status?: string;
+  prUrl?: string;
+}
+
 export interface SyncRequest {
   ticketId: string;
+  notionPageId: string;
+  action: 'update_status' | 'update_pr_url' | 'mark_done';
+  payload: SyncPayload;
+  idempotencyKey: string;
   priority: 'high' | 'normal' | 'low';
   requestedAt: string;
   requestedBy?: string;
@@ -31,13 +40,22 @@ export interface SyncRequest {
 
 export async function queueSync(
   ticketId: string,
+  notionPageId: string,
+  action: 'update_status' | 'update_pr_url' | 'mark_done',
+  payload: SyncPayload,
   priority: 'high' | 'normal' | 'low',
   agentId: string | null
 ): Promise<string> {
   const topic = getSyncTopic();
 
+  const idempotencyKey = `${ticketId}-${action}-${Date.now()}`;
+
   const message: SyncRequest = {
     ticketId,
+    notionPageId,
+    action,
+    payload,
+    idempotencyKey,
     priority,
     requestedAt: new Date().toISOString(),
     requestedBy: agentId || undefined,
@@ -48,10 +66,11 @@ export async function queueSync(
     attributes: {
       priority,
       ticketId,
+      action,
     },
   });
 
-  logger.info({ ticketId, messageId }, 'Published sync request');
+  logger.info({ ticketId, action, messageId }, 'Published sync request');
 
   return messageId;
 }

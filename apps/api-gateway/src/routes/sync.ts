@@ -11,7 +11,7 @@ const logger = createLogger({ service: 'api-gateway' });
 const sync = new Hono();
 
 sync.post('/queue', zValidator('json', QueueSyncSchema), async (c) => {
-  const { ticket_id, priority } = c.req.valid('json');
+  const { ticket_id, action, payload, priority } = c.req.valid('json');
   const { agentId } = c.get('auth');
 
   try {
@@ -21,17 +21,29 @@ sync.post('/queue', zValidator('json', QueueSyncSchema), async (c) => {
       throw new HTTPException(404, { message: 'Ticket not found' });
     }
 
-    const messageId = await queueSync(ticket_id, priority, agentId);
+    if (!ticket.notion_page_id) {
+      throw new HTTPException(400, { message: 'Ticket has no associated Notion page' });
+    }
+
+    const messageId = await queueSync(
+      ticket_id,
+      ticket.notion_page_id,
+      action,
+      payload,
+      priority,
+      agentId
+    );
 
     return c.json({
       queued: true,
       message_id: messageId,
       ticket_id,
+      action,
       priority,
     });
   } catch (err) {
     if (err instanceof HTTPException) throw err;
-    logger.error({ err, ticketId: ticket_id }, 'Failed to queue sync');
+    logger.error({ err, ticketId: ticket_id, action }, 'Failed to queue sync');
     throw new HTTPException(500, { message: 'Failed to queue sync request' });
   }
 });

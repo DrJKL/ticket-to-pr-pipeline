@@ -5,12 +5,23 @@ description: Fetches Slack thread content using a Slack bot for ticket context e
 
 # Slack Context Fetcher
 
-Fetches Slack thread content when tickets reference Slack discussions. Assumes `SLACK_BOT_TOKEN` environment variable is set.
+Fetches Slack thread content when tickets reference Slack discussions. Uses the Pipeline API for state management.
+
+## Configuration
+
+Required environment variables:
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="slack-context-fetcher"          # Agent identifier (required)
+SLACK_BOT_TOKEN="xoxb-..."                # Slack bot token (required)
+```
 
 ## Prerequisites
 
 - `SLACK_BOT_TOKEN` env var set (xoxb-... token)
 - Bot added to relevant channels
+- Pipeline API running and accessible
 
 ## Workflow
 
@@ -67,13 +78,34 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 > Response with context...
 ```
 
-### 5. Save to Run Directory
+### 5. Save Artifacts and Update State
+
+Save the Slack context to the local runs directory and update ticket metadata via API:
 
 ```bash
+# Save local artifact
 echo "$SLACK_CONTEXT" > "$RUN_DIR/slack-context.md"
+```
 
-jq '.slackThreads += [{"url": "...", "fetched": "...", "messages": N}]' \
-  "$RUN_DIR/ticket.json" > tmp && mv tmp "$RUN_DIR/ticket.json"
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
+});
+
+// Update ticket metadata with Slack thread info
+const ticket = await client.getTicket(ticketId);
+await client.updateTicket(ticketId, {
+  metadata: {
+    ...ticket.metadata,
+    slackThreads: [
+      ...(ticket.metadata?.slackThreads || []),
+      { url: threadUrl, fetched: new Date().toISOString(), messages: messageCount }
+    ]
+  }
+});
 ```
 
 ## Integration with ticket-intake
@@ -82,8 +114,9 @@ During ticket-intake, if Slack URLs detected:
 
 1. Parse channel ID and thread timestamp
 2. Fetch thread content
-3. Save to slack-context.md
-4. Include in research context
+3. Save to `runs/{ticket-id}/slack-context.md` (local artifact)
+4. Update ticket metadata via Pipeline API
+5. Include in research context
 
 ## Error Handling
 
@@ -95,7 +128,7 @@ During ticket-intake, if Slack URLs detected:
 
 ## Output Artifacts
 
-| File             | Location                            | Description             |
-| ---------------- | ----------------------------------- | ----------------------- |
-| slack-context.md | `runs/{ticket-id}/slack-context.md` | Thread content          |
-| ticket.json      | `runs/{ticket-id}/ticket.json`      | Updated with slack refs |
+| Artifact         | Location                            | Description                  |
+| ---------------- | ----------------------------------- | ---------------------------- |
+| slack-context.md | `runs/{ticket-id}/slack-context.md` | Thread content (local file)  |
+| Ticket metadata  | Pipeline API                        | Updated via API with refs    |

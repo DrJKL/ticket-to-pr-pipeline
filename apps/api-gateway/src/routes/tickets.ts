@@ -12,6 +12,7 @@ import {
   createTicket,
   getTicketById,
   findByNotionId,
+  findByGitHubIssue,
   listTickets,
   transitionState,
   setPRCreated,
@@ -83,6 +84,29 @@ tickets.get('/by-notion/:notionPageId', async (c) => {
   } catch (err) {
     if (err instanceof HTTPException) throw err;
     logger.error({ err, notionPageId }, 'Failed to find ticket by Notion ID');
+    throw new HTTPException(500, { message: 'Failed to find ticket' });
+  }
+});
+
+tickets.get('/by-github/:repo{.+}/:issueId', async (c) => {
+  const repo = c.req.param('repo');
+  const issueId = parseInt(c.req.param('issueId'), 10);
+
+  if (isNaN(issueId)) {
+    throw new HTTPException(400, { message: 'Invalid issue ID' });
+  }
+
+  try {
+    const ticket = await findByGitHubIssue(repo, issueId);
+
+    if (!ticket) {
+      throw new HTTPException(404, { message: 'Ticket not found' });
+    }
+
+    return c.json(ticket);
+  } catch (err) {
+    if (err instanceof HTTPException) throw err;
+    logger.error({ err, repo, issueId }, 'Failed to find ticket by GitHub issue');
     throw new HTTPException(500, { message: 'Failed to find ticket' });
   }
 });

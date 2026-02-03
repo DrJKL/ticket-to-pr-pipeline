@@ -10,6 +10,40 @@ A distributed, AI-powered pipeline that transforms tickets into production-ready
 
 ---
 
+## Quick Links
+
+| Resource | URL |
+|----------|-----|
+| **API Gateway (Production)** | <https://api-gateway-856475788601.us-central1.run.app> |
+| **GCP Console** | [Cloud Run Services](https://console.cloud.google.com/run?project=ticket-pipeline-486202) |
+| **Cloud SQL** | [pipeline-db-dev](https://console.cloud.google.com/sql/instances/pipeline-db-dev?project=ticket-pipeline-486202) |
+| **Cloud Logging** | [Logs Explorer](https://console.cloud.google.com/logs/query?project=ticket-pipeline-486202) |
+| **Pub/Sub Topics** | [Topics](https://console.cloud.google.com/cloudpubsub/topic/list?project=ticket-pipeline-486202) |
+| **Secret Manager** | [Secrets](https://console.cloud.google.com/security/secret-manager?project=ticket-pipeline-486202) |
+
+### Client SDK
+
+```bash
+# Install the pipeline client
+pnpm add @pipeline/client
+```
+
+See [packages/pipeline-client/README.md](packages/pipeline-client/README.md) for full API reference.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/tickets` | List all tickets (with optional filters) |
+| `GET` | `/tickets/:id` | Get ticket by ID |
+| `GET` | `/tickets/notion/:notionId` | Find ticket by Notion page ID |
+| `POST` | `/tickets` | Create a new ticket |
+| `POST` | `/tickets/:id/transition` | Transition ticket state |
+| `POST` | `/tickets/:id/pr` | Set PR URL on ticket |
+| `POST` | `/sync/queue` | Queue a sync request (Notion/GitHub) |
+
+---
+
 ## Architecture
 
 ```mermaid

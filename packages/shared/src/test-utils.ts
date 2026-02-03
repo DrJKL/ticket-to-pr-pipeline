@@ -2,7 +2,10 @@ import type { Ticket, TicketState } from './types.js';
 
 export interface MockTicketOptions {
   id?: string;
-  notion_page_id?: string;
+  notion_page_id?: string | null;
+  github_issue_url?: string | null;
+  github_issue_id?: number | null;
+  github_issue_repo?: string | null;
   state?: TicketState;
   title?: string;
   github_pr_url?: string | null;
@@ -22,6 +25,9 @@ export function createMockTicket(options: MockTicketOptions = {}): Ticket {
   return {
     id: options.id ?? `test-ticket-${ticketCounter}`,
     notion_page_id: options.notion_page_id ?? `notion-page-${ticketCounter}`,
+    github_issue_url: options.github_issue_url ?? null,
+    github_issue_id: options.github_issue_id ?? null,
+    github_issue_repo: options.github_issue_repo ?? null,
     state: options.state ?? 'INTAKE',
     previous_state: null,
     state_changed_at: now,

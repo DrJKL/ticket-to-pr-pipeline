@@ -8,7 +8,8 @@ export interface PipelineClientConfig {
 }
 
 export interface CreateTicketRequest {
-  notion_page_id: string;
+  notion_page_id?: string;
+  github_issue_url?: string;
   title?: string;
   source?: 'notion' | 'github';
   metadata?: Record<string, unknown>;
@@ -95,6 +96,15 @@ export class PipelineClient {
     }
   }
 
+  async findByGitHubIssue(repo: string, issueId: number): Promise<Ticket | null> {
+    try {
+      return await this.request('GET', `/v1/tickets/by-github/${repo}/${issueId}`);
+    } catch (e) {
+      if (e instanceof PipelineAPIError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
   async listTickets(params: ListTicketsRequest = {}): Promise<ListTicketsResponse> {
     const searchParams = new URLSearchParams();
     if (params.state) searchParams.set('state', params.state);
@@ -124,13 +134,15 @@ export class PipelineClient {
 
   async queueSync(
     id: string,
-    action: string,
-    payload: Record<string, unknown>
-  ): Promise<void> {
-    await this.request('POST', '/v1/sync/queue', {
+    action: 'update_status' | 'update_pr_url' | 'mark_done',
+    payload: { status?: string; prUrl?: string } = {},
+    priority: 'high' | 'normal' | 'low' = 'normal'
+  ): Promise<{ queued: boolean; message_id: string; ticket_id: string; action: string; priority: string }> {
+    return this.request('POST', '/v1/sync/queue', {
       ticket_id: id,
       action,
       payload,
+      priority,
     });
   }
 }

@@ -7,14 +7,38 @@ description: Visual verification of web app changes using Playwright. Takes scre
 
 Automated visual verification of frontend changes using Playwright. Takes screenshots, checks for console errors, and validates UI elements work correctly.
 
+## Configuration
+
+Required environment variables:
+
+```bash
+PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
+AGENT_ID="webapp-testing"                  # Agent identifier (required)
+```
+
 ## Prerequisites
 
 - Target repository dev server running (e.g., `pnpm dev`)
 - Playwright installed: `pnpm exec playwright install chromium`
+- Pipeline API running and accessible
 
 ## Workflow
 
-### 1. Start Dev Server
+### 1. Get Ticket Context and Start Dev Server
+
+Fetch ticket details via API and start the dev server:
+
+```typescript
+import { PipelineClient } from '@pipeline/client';
+
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL,
+  agentId: process.env.AGENT_ID,
+});
+
+const ticket = await client.getTicket(ticketId);
+// Use ticket.metadata.targetRepo or current working directory
+```
 
 Use tmux to run server in background:
 
@@ -23,7 +47,7 @@ Use tmux to run server in background:
 tmux new-session -d -s dev-server "cd $TARGET_REPO && pnpm dev"
 ```
 
-Where `TARGET_REPO` is the repository being tested (from ticket.json or current working directory).
+Where `TARGET_REPO` is the repository being tested (from ticket metadata or current working directory).
 
 Wait for server ready:
 
@@ -151,11 +175,16 @@ const { chromium } = require('playwright')
 
 ### 5. Save Artifacts
 
+Save screenshots and reports to the local runs directory:
+
 ```bash
+# RUN_DIR is runs/{ticket-id}/ - local artifacts stay local
 mkdir -p "$RUN_DIR/screenshots"
 mv screenshot-*.png "$RUN_DIR/screenshots/"
 echo "$REPORT" > "$RUN_DIR/visual-verification.md"
 ```
+
+No API state update needed here - visual verification is an intermediate step before final QA.
 
 ### 6. Cleanup
 
@@ -219,7 +248,9 @@ This skill provides automated visual checks before human QA.
 
 ## Output Artifacts
 
-| File                   | Location                                  | Description      |
-| ---------------------- | ----------------------------------------- | ---------------- |
-| screenshots/\*.png     | `runs/{ticket-id}/screenshots/`           | Page screenshots |
-| visual-verification.md | `runs/{ticket-id}/visual-verification.md` | Test report      |
+Local artifacts (no API state changes):
+
+| File                   | Location                                  | Description              |
+| ---------------------- | ----------------------------------------- | ------------------------ |
+| screenshots/\*.png     | `runs/{ticket-id}/screenshots/`           | Page screenshots (local) |
+| visual-verification.md | `runs/{ticket-id}/visual-verification.md` | Test report (local)      |

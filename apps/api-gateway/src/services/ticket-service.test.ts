@@ -15,6 +15,9 @@ function mockQueryResult<T extends QueryResultRow>(rows: T[]): QueryResult<T> {
 const mockTicket: Ticket = {
   id: '550e8400-e29b-41d4-a716-446655440000',
   notion_page_id: 'notion-page-123',
+  github_issue_url: null,
+  github_issue_id: null,
+  github_issue_repo: null,
   state: 'INTAKE',
   previous_state: null,
   state_changed_at: new Date(),
@@ -109,6 +112,9 @@ describe('ticket-service', () => {
       const callArgs = mockPool.query.mock.calls[0];
       expect(callArgs[1]).toEqual([
         'notion-xyz',
+        null,
+        null,
+        null,
         'Test Title',
         'github',
         'agent-001',
@@ -133,6 +139,9 @@ describe('ticket-service', () => {
       const callArgs = mockPool.query.mock.calls[0];
       expect(callArgs[1]).toEqual([
         'notion-abc',
+        null,
+        null,
+        null,
         null,
         'notion',
         null,

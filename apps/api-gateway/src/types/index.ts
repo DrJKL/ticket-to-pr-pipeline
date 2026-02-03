@@ -3,12 +3,17 @@ import { TICKET_STATES } from '@pipeline/shared';
 
 export const TicketStateSchema = z.enum(TICKET_STATES);
 
-export const CreateTicketSchema = z.object({
-  notion_page_id: z.string().min(1),
-  title: z.string().optional(),
-  source: z.enum(['notion', 'github']).default('notion'),
-  metadata: z.record(z.unknown()).optional(),
-});
+export const CreateTicketSchema = z
+  .object({
+    notion_page_id: z.string().min(1).optional(),
+    github_issue_url: z.string().url().optional(),
+    title: z.string().optional(),
+    source: z.enum(['notion', 'github']).default('notion'),
+    metadata: z.record(z.unknown()).optional(),
+  })
+  .refine((data) => data.notion_page_id || data.github_issue_url, {
+    message: 'Either notion_page_id or github_issue_url must be provided',
+  });
 
 export type CreateTicketInput = z.infer<typeof CreateTicketSchema>;
 
@@ -27,6 +32,11 @@ export type SetPRCreatedInput = z.infer<typeof SetPRCreatedSchema>;
 
 export const QueueSyncSchema = z.object({
   ticket_id: z.string().uuid(),
+  action: z.enum(['update_status', 'update_pr_url', 'mark_done']),
+  payload: z.object({
+    status: z.string().optional(),
+    prUrl: z.string().optional(),
+  }).default({}),
   priority: z.enum(['high', 'normal', 'low']).default('normal'),
 });
 

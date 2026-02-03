@@ -26,7 +26,10 @@ export const VALID_TRANSITIONS: Record<TicketState, TicketState[]> = {
 
 export interface Ticket {
   id: string;
-  notion_page_id: string;
+  notion_page_id: string | null;
+  github_issue_url: string | null;
+  github_issue_id: number | null;
+  github_issue_repo: string | null;
   github_pr_url: string | null;
   github_pr_number: number | null;
   github_repo: string | null;

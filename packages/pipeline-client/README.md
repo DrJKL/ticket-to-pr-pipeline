@@ -99,8 +99,20 @@ await client.setPRCreated('ticket-uuid', 'https://github.com/org/repo/pull/123')
 
 ### queueSync
 
+Queue a sync action to update the ticket's associated Notion page.
+
 ```typescript
-await client.queueSync('ticket-uuid', 'update_notion', { status: 'In Progress' });
+// Update status
+await client.queueSync('ticket-uuid', 'update_status', { status: 'In Progress' });
+
+// Update PR URL
+await client.queueSync('ticket-uuid', 'update_pr_url', { prUrl: 'https://github.com/org/repo/pull/123' });
+
+// Mark as done
+await client.queueSync('ticket-uuid', 'mark_done');
+
+// With high priority
+await client.queueSync('ticket-uuid', 'update_status', { status: 'Done' }, 'high');
 ```
 
 ## Error Handling

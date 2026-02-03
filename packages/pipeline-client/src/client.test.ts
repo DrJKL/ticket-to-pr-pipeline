@@ -6,6 +6,9 @@ import type { Ticket } from '@pipeline/shared';
 const mockTicket: Ticket = {
   id: 'test-id-123',
   notion_page_id: 'notion-123',
+  github_issue_url: null,
+  github_issue_id: null,
+  github_issue_repo: null,
   state: 'INTAKE',
   previous_state: null,
   state_changed_at: new Date(),
