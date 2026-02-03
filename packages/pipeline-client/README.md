@@ -35,8 +35,6 @@ const client = new PipelineClient({
 | `PIPELINE_API_URL` | Base URL of the pipeline API |
 | `PIPELINE_API_KEY` | API key for authentication |
 
-## Authentication
-
 The client supports two authentication methods:
 
 ### Local Development (API Key)
@@ -56,20 +54,16 @@ When running on GCP (Cloud Run, Compute Engine, etc.), the client automatically 
 
 ### createTicket
 
-Create a new ticket in the pipeline.
-
 ```typescript
 const ticket = await client.createTicket({
   notion_page_id: 'abc123',
   title: 'Implement feature X',
-  source: 'notion', // optional, defaults to 'notion'
-  metadata: { priority: 'high' }, // optional
+  source: 'notion',
+  metadata: { priority: 'high' },
 });
 ```
 
 ### getTicket
-
-Retrieve a ticket by its ID.
 
 ```typescript
 const ticket = await client.getTicket('ticket-uuid');
@@ -77,52 +71,39 @@ const ticket = await client.getTicket('ticket-uuid');
 
 ### findByNotionId
 
-Find a ticket by its Notion page ID. Returns `null` if not found.
-
 ```typescript
 const ticket = await client.findByNotionId('notion-page-id');
-if (ticket) {
-  console.log(`Found ticket: ${ticket.id}`);
-}
 ```
 
-### transitionState
-
-Transition a ticket to a new state.
+### listTickets
 
 ```typescript
-await client.transitionState(
-  'ticket-uuid',
-  'RESEARCH',
-  'research-agent-started'
-);
+const result = await client.listTickets({
+  state: 'RESEARCH',
+  limit: 20,
+  offset: 0,
+});
+```
+
+### transitionState / updateTicketState
+
+```typescript
+const ticket = await client.transitionState('ticket-uuid', 'RESEARCH', 'Moving to research');
 ```
 
 ### setPRCreated
 
-Mark a ticket as having a PR created.
-
 ```typescript
-await client.setPRCreated(
-  'ticket-uuid',
-  'https://github.com/org/repo/pull/123'
-);
+await client.setPRCreated('ticket-uuid', 'https://github.com/org/repo/pull/123');
 ```
 
 ### queueSync
 
-Queue a sync action for a ticket.
-
 ```typescript
-await client.queueSync('ticket-uuid', 'update_notion', {
-  status: 'In Progress',
-  assignee: 'agent-123',
-});
+await client.queueSync('ticket-uuid', 'update_notion', { status: 'In Progress' });
 ```
 
 ## Error Handling
-
-The client throws `PipelineAPIError` for API errors:
 
 ```typescript
 import { PipelineClient, PipelineAPIError } from '@pipeline/client';
@@ -133,20 +114,10 @@ try {
   if (error instanceof PipelineAPIError) {
     console.error(`API Error ${error.status}: ${error.message}`);
   }
-  throw error;
 }
 ```
 
-### PipelineAPIError Properties
-
-| Property  | Type     | Description              |
-| --------- | -------- | ------------------------ |
-| `status`  | `number` | HTTP status code         |
-| `message` | `string` | Error message from API   |
-
 ## Types
-
-For convenience, the package re-exports types from `@pipeline/shared`:
 
 ```typescript
 import type { Ticket, TicketState } from '@pipeline/client';

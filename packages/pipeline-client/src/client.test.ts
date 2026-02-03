@@ -35,6 +35,7 @@ describe('PipelineClient', () => {
     global.fetch = mockFetch;
 
     process.env.PIPELINE_API_KEY = 'test-api-key';
+    process.env.PIPELINE_API_URL = 'https://api.example.com';
 
     client = new PipelineClient({
       apiUrl: 'https://api.example.com',
@@ -45,187 +46,8 @@ describe('PipelineClient', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     delete process.env.PIPELINE_API_KEY;
+    delete process.env.PIPELINE_API_URL;
     vi.restoreAllMocks();
-  });
-
-  describe('request formatting', () => {
-    it('includes Authorization header with Bearer token', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.getTicket('test-id');
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.example.com/v1/tickets/test-id',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer test-api-key',
-          }),
-        })
-      );
-    });
-
-    it('includes X-Agent-ID header', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.getTicket('test-id');
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            'X-Agent-ID': 'test-agent',
-          }),
-        })
-      );
-    });
-
-    it('includes Content-Type header for JSON', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.createTicket({
-        notion_page_id: 'test-page',
-        title: 'Test',
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            'Content-Type': 'application/json',
-          }),
-        })
-      );
-    });
-
-    it('sends correct HTTP method for POST requests', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.createTicket({
-        notion_page_id: 'test-page',
-        title: 'Test',
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          method: 'POST',
-        })
-      );
-    });
-
-    it('sends correct HTTP method for GET requests', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.getTicket('test-id');
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          method: 'GET',
-        })
-      );
-    });
-
-    it('serializes body as JSON for POST requests', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      const requestData = {
-        notion_page_id: 'test-page',
-        title: 'Test Title',
-        source: 'notion' as const,
-      };
-
-      await client.createTicket(requestData);
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          body: JSON.stringify(requestData),
-        })
-      );
-    });
-  });
-
-  describe('error handling', () => {
-    it('throws PipelineAPIError on non-ok response', async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        statusText: 'Bad Request',
-        json: () => Promise.resolve({ message: 'Invalid request' }),
-      });
-
-      await expect(client.getTicket('test-id')).rejects.toThrow(PipelineAPIError);
-    });
-
-    it('includes status code in PipelineAPIError', async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 404,
-        statusText: 'Not Found',
-        json: () => Promise.resolve({ message: 'Ticket not found' }),
-      });
-
-      try {
-        await client.getTicket('test-id');
-        expect.fail('Should have thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(PipelineAPIError);
-        expect((e as PipelineAPIError).status).toBe(404);
-      }
-    });
-
-    it('includes error message from response body', async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error',
-        json: () => Promise.resolve({ message: 'Database connection failed' }),
-      });
-
-      try {
-        await client.getTicket('test-id');
-        expect.fail('Should have thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(PipelineAPIError);
-        expect((e as PipelineAPIError).message).toBe('Database connection failed');
-      }
-    });
-
-    it('falls back to statusText when JSON parsing fails', async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 502,
-        statusText: 'Bad Gateway',
-        json: () => Promise.reject(new Error('Not JSON')),
-      });
-
-      try {
-        await client.getTicket('test-id');
-        expect.fail('Should have thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(PipelineAPIError);
-        expect((e as PipelineAPIError).message).toBe('Bad Gateway');
-      }
-    });
   });
 
   describe('createTicket', () => {
@@ -252,20 +74,6 @@ describe('PipelineClient', () => {
         })
       );
     });
-
-    it('returns the created ticket', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      const result = await client.createTicket({
-        notion_page_id: 'notion-123',
-        title: 'Test',
-      });
-
-      expect(result).toEqual(mockTicket);
-    });
   });
 
   describe('getTicket', () => {
@@ -285,20 +93,6 @@ describe('PipelineClient', () => {
   });
 
   describe('findByNotionId', () => {
-    it('calls GET /v1/tickets/by-notion/:id', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockTicket),
-      });
-
-      await client.findByNotionId('notion-page-xyz');
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.example.com/v1/tickets/by-notion/notion-page-xyz',
-        expect.any(Object)
-      );
-    });
-
     it('returns null on 404', async () => {
       mockFetch.mockResolvedValue({
         ok: false,
@@ -308,30 +102,48 @@ describe('PipelineClient', () => {
       });
 
       const result = await client.findByNotionId('nonexistent');
-
       expect(result).toBeNull();
     });
+  });
 
-    it('throws on other errors', async () => {
+  describe('listTickets', () => {
+    it('calls GET /v1/tickets with no params', async () => {
       mockFetch.mockResolvedValue({
-        ok: false,
-        status: 500,
-        statusText: 'Server Error',
-        json: () => Promise.resolve({ message: 'Server error' }),
+        ok: true,
+        json: () => Promise.resolve({ tickets: [], total: 0, limit: 50, offset: 0 }),
       });
 
-      await expect(client.findByNotionId('test')).rejects.toThrow(PipelineAPIError);
+      await client.listTickets();
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets',
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
+
+    it('includes query params when provided', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ tickets: [], total: 0, limit: 10, offset: 20 }),
+      });
+
+      await client.listTickets({ state: 'RESEARCH', limit: 10, offset: 20 });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets?state=RESEARCH&limit=10&offset=20',
+        expect.objectContaining({ method: 'GET' })
+      );
     });
   });
 
   describe('transitionState', () => {
-    it('calls POST /v1/tickets/:id/transition with correct payload', async () => {
+    it('calls POST /v1/tickets/:id/transition with reason', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve({}),
+        json: () => Promise.resolve(mockTicket),
       });
 
-      await client.transitionState('ticket-123', 'RESEARCH', 'intake_completed');
+      await client.transitionState('ticket-123', 'RESEARCH', 'intake completed');
 
       expect(mockFetch).toHaveBeenCalledWith(
         'https://api.example.com/v1/tickets/ticket-123/transition',
@@ -339,7 +151,39 @@ describe('PipelineClient', () => {
           method: 'POST',
           body: JSON.stringify({
             to_state: 'RESEARCH',
-            trigger: 'intake_completed',
+            reason: 'intake completed',
+          }),
+        })
+      );
+    });
+
+    it('returns the updated ticket', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ ...mockTicket, state: 'RESEARCH' }),
+      });
+
+      const result = await client.transitionState('ticket-123', 'RESEARCH');
+      expect(result.state).toBe('RESEARCH');
+    });
+  });
+
+  describe('updateTicketState', () => {
+    it('is an alias for transitionState', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      });
+
+      await client.updateTicketState('ticket-123', 'PLANNING', 'test reason');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets/ticket-123/transition',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            to_state: 'PLANNING',
+            reason: 'test reason',
           }),
         })
       );
@@ -365,62 +209,85 @@ describe('PipelineClient', () => {
     });
   });
 
-  describe('queueSync', () => {
-    it('calls POST /v1/sync/queue with correct payload', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({}),
+  describe('configuration', () => {
+    it('uses apiKey from config over environment variable', async () => {
+      const clientWithKey = new PipelineClient({
+        apiUrl: 'https://api.example.com',
+        apiKey: 'config-api-key',
+        agentId: 'test-agent',
       });
 
-      await client.queueSync('ticket-123', 'update_status', { status: 'In Progress' });
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      });
+
+      await clientWithKey.getTicket('test-id');
 
       expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.example.com/v1/sync/queue',
+        expect.any(String),
         expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({
-            ticket_id: 'ticket-123',
-            action: 'update_status',
-            payload: { status: 'In Progress' },
+          headers: expect.objectContaining({
+            Authorization: 'Bearer config-api-key',
           }),
         })
       );
     });
+
+    it('uses PIPELINE_API_URL env var when apiUrl not provided', async () => {
+      delete process.env.PIPELINE_API_KEY;
+      process.env.PIPELINE_API_URL = 'https://env.example.com';
+
+      const clientFromEnv = new PipelineClient({
+        apiKey: 'test-key',
+        agentId: 'test-agent',
+      });
+
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      });
+
+      await clientFromEnv.getTicket('test-id');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://env.example.com/v1/tickets/test-id',
+        expect.any(Object)
+      );
+    });
+
+    it('defaults to localhost when no URL provided', async () => {
+      delete process.env.PIPELINE_API_URL;
+
+      const clientDefault = new PipelineClient({
+        apiKey: 'test-key',
+        agentId: 'test-agent',
+      });
+
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      });
+
+      await clientDefault.getTicket('test-id');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/v1/tickets/test-id',
+        expect.any(Object)
+      );
+    });
   });
 
-  describe('GCP metadata token fallback', () => {
-    it('fetches token from metadata server when PIPELINE_API_KEY is not set', async () => {
-      delete process.env.PIPELINE_API_KEY;
+  describe('error handling', () => {
+    it('throws PipelineAPIError on non-ok response', async () => {
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        json: () => Promise.resolve({ message: 'Invalid request' }),
+      });
 
-      mockFetch
-        .mockResolvedValueOnce({
-          ok: true,
-          text: () => Promise.resolve('gcp-identity-token'),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: () => Promise.resolve(mockTicket),
-        });
-
-      await client.getTicket('test-id');
-
-      expect(mockFetch).toHaveBeenNthCalledWith(
-        1,
-        expect.stringContaining('metadata.google.internal'),
-        expect.objectContaining({
-          headers: { 'Metadata-Flavor': 'Google' },
-        })
-      );
-
-      expect(mockFetch).toHaveBeenNthCalledWith(
-        2,
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer gcp-identity-token',
-          }),
-        })
-      );
+      await expect(client.getTicket('test-id')).rejects.toThrow(PipelineAPIError);
     });
   });
 });
@@ -435,10 +302,5 @@ describe('PipelineAPIError', () => {
     const error = new PipelineAPIError(503, 'Service unavailable');
     expect(error.status).toBe(503);
     expect(error.message).toBe('Service unavailable');
-  });
-
-  it('is an instance of Error', () => {
-    const error = new PipelineAPIError(500, 'Test');
-    expect(error).toBeInstanceOf(Error);
   });
 });

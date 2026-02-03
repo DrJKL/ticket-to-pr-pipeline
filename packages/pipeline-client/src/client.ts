@@ -1,28 +1,49 @@
-import type { Ticket } from '@pipeline/shared';
+import type { Ticket, TicketState } from '@pipeline/shared';
 import { PipelineAPIError } from './errors.js';
 
 export interface PipelineClientConfig {
-  apiUrl: string;
+  apiUrl?: string;
+  apiKey?: string;
   agentId: string;
 }
 
 export interface CreateTicketRequest {
   notion_page_id: string;
-  title: string;
+  title?: string;
   source?: 'notion' | 'github';
   metadata?: Record<string, unknown>;
+}
+
+export interface ListTicketsRequest {
+  state?: TicketState;
+  agent_id?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListTicketsResponse {
+  tickets: Ticket[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export class PipelineClient {
   private baseUrl: string;
   private agentId: string;
+  private apiKey?: string;
 
   constructor(config: PipelineClientConfig) {
-    this.baseUrl = config.apiUrl;
+    this.baseUrl = config.apiUrl ?? process.env.PIPELINE_API_URL ?? 'http://localhost:3000';
     this.agentId = config.agentId;
+    this.apiKey = config.apiKey;
   }
 
   private async getToken(): Promise<string> {
+    if (this.apiKey) {
+      return this.apiKey;
+    }
+
     if (process.env.PIPELINE_API_KEY) {
       return process.env.PIPELINE_API_KEY;
     }
@@ -74,11 +95,27 @@ export class PipelineClient {
     }
   }
 
-  async transitionState(id: string, toState: string, trigger: string): Promise<void> {
-    await this.request('POST', `/v1/tickets/${id}/transition`, {
+  async listTickets(params: ListTicketsRequest = {}): Promise<ListTicketsResponse> {
+    const searchParams = new URLSearchParams();
+    if (params.state) searchParams.set('state', params.state);
+    if (params.agent_id) searchParams.set('agent_id', params.agent_id);
+    if (params.limit !== undefined) searchParams.set('limit', String(params.limit));
+    if (params.offset !== undefined) searchParams.set('offset', String(params.offset));
+
+    const queryString = searchParams.toString();
+    const path = queryString ? `/v1/tickets?${queryString}` : '/v1/tickets';
+    return this.request('GET', path);
+  }
+
+  async transitionState(id: string, toState: TicketState, reason?: string): Promise<Ticket> {
+    return this.request('POST', `/v1/tickets/${id}/transition`, {
       to_state: toState,
-      trigger,
+      reason,
     });
+  }
+
+  async updateTicketState(id: string, toState: TicketState, reason?: string): Promise<Ticket> {
+    return this.transitionState(id, toState, reason);
   }
 
   async setPRCreated(id: string, prUrl: string): Promise<void> {
