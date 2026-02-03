@@ -7,19 +7,11 @@ description: "Fast-track CodeRabbit issues to PRs. Finds newest unclaimed codera
 
 Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already well-structured with clear context, file locations, and actionable tasks — no heavy research needed.
 
-**Note:** This skill can be invoked from any directory. Once an issue is identified, it creates a git worktree for the target repo and changes to that directory for implementation.
-
 ## When to Use
 
 - User says "do coderabbit issues", "pick up a coderabbit ticket", "work on coderabbit issues"
 - During issue-triage when `author.login === "app/coderabbitai"`
 - Direct invocation with a coderabbit issue URL
-
-## Prerequisites
-
-- `gh` CLI installed and authenticated
-- `git-worktree-utils` installed and sourced (provides `wt-new`, `wt-cd` commands)
-- Target repository already cloned via `wt-clone` in `$WORKTREE_BASE`
 
 ## Configuration
 
@@ -28,9 +20,6 @@ Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already 
 # 1. $CR_TARGET_REPO env var (e.g., "Comfy-Org/ComfyUI_frontend")
 # 2. Git remote origin if in a repo
 # 3. Prompt user
-
-# Worktree base directory (from git-worktree-utils):
-# $WORKTREE_BASE (defaults to ~/worktrees)
 ```
 
 ## Workflow
@@ -41,15 +30,12 @@ Minimal pipeline for CodeRabbit-created GitHub issues. These issues are already 
 # Check env var first
 if [ -n "$CR_TARGET_REPO" ]; then
   REPO="$CR_TARGET_REPO"
-# Try git remote (only if we're in a git repo)
+# Try git remote
 elif git remote get-url origin 2>/dev/null; then
   REPO=$(git remote get-url origin | sed 's/.*github.com[:/]\(.*\)\.git/\1/' | sed 's/.*github.com[:/]\(.*\)/\1/')
 else
-  # Prompt user for repo in format "owner/repo"
+  # Prompt user
 fi
-
-# Extract repo name (last part after /)
-REPO_NAME=$(echo "$REPO" | cut -d'/' -f2)
 ```
 
 ### Step 2: Find Newest Unclaimed Issue
@@ -134,40 +120,6 @@ gh issue edit $NUMBER --repo "$REPO" --add-label "in progress"
 gh issue edit $NUMBER --repo "$REPO" --add-assignee "$USERNAME"
 ```
 
-### Step 6.5: Create Worktree and Change Directory
-
-After claiming, create a worktree for the issue using git-worktree-utils:
-
-```bash
-# Generate a descriptive branch name from the issue
-# Format: issue-{number}-{slug} where slug is derived from title
-# Example: "Fix type annotation in utils" → issue-42-fix-type-annotation-in-utils
-SLUG=$(echo "$TITLE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//' | sed 's/-$//' | cut -c1-40)
-BRANCH_NAME="issue-${NUMBER}-${SLUG}"
-
-# Verify repo exists in WORKTREE_BASE
-WORKTREE_BASE="${WORKTREE_BASE:-$HOME/worktrees}"
-if [ ! -d "$WORKTREE_BASE/$REPO_NAME/.bare" ]; then
-  echo "⚠️  Repository not found in worktree base."
-  echo "   Clone it first with: wt-clone git@github.com:$REPO.git $REPO_NAME"
-  # Offer to clone
-fi
-
-# Create the worktree for this issue
-wt-new "$REPO_NAME" "$BRANCH_NAME"
-
-# Change to the new worktree directory
-cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
-# Or use: wt-cd "$REPO_NAME" "$BRANCH_NAME"
-```
-
-**Output after worktree creation:**
-
-```
-✓ Created worktree: ~/worktrees/$REPO_NAME/$BRANCH_NAME
-✓ Now working in: ~/worktrees/$REPO_NAME/$BRANCH_NAME
-```
-
 ### Step 7: Output Implementation Context
 
 Parse and structure the issue body:
@@ -178,8 +130,6 @@ Parse and structure the issue body:
 **Issue:** #$NUMBER - $TITLE
 **Claimed by:** @$USERNAME
 **Status:** in progress
-**Worktree:** ~/worktrees/$REPO_NAME/$BRANCH_NAME
-**Branch:** $BRANCH_NAME
 
 ### Task
 
@@ -204,7 +154,7 @@ $ANY_CODE_SNIPPETS_FROM_ISSUE
 
 ## Next Steps
 
-1. **Implement** the changes described above (you are now in the worktree)
+1. **Implement** the changes described above
 2. **Run quality checks:**
    ```
    Load the quality-checks skill
@@ -262,28 +212,6 @@ Extract:
 
 ## Error Handling
 
-### Repository Not in Worktree Base
-
-If the target repo hasn't been cloned with `wt-clone`:
-
-```
-⚠️ Repository "$REPO_NAME" not found in $WORKTREE_BASE.
-
-To set up this repository for worktrees, run:
-  wt-clone git@github.com:$REPO.git $REPO_NAME
-
-Then retry this skill.
-```
-
-Alternatively, offer to clone automatically:
-
-```bash
-read -p "Clone $REPO now? [y/N] " response
-if [[ "$response" =~ ^[Yy]$ ]]; then
-  wt-clone "git@github.com:$REPO.git" "$REPO_NAME"
-fi
-```
-
 ### No "in progress" Label
 
 If the label doesn't exist in the repo:
@@ -303,17 +231,6 @@ If the issue already has "in progress" label or assignee, skip and find next:
 Issue #$NUMBER already claimed. Finding next...
 ```
 
-### Worktree Already Exists
-
-If a worktree for this branch already exists:
-
-```
-⚠️ Worktree already exists for $BRANCH_NAME.
-
-Switching to existing worktree...
-cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
-```
-
 ### Auth Issues
 
 ```
@@ -321,55 +238,33 @@ cd "$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
 Run: gh auth login
 ```
 
-## Configuration
-
-Required environment variables:
-
-```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
-AGENT_ID="coderabbit-intake"              # Identifies this agent in API calls (required)
-```
-
-## API Integration
-
-After claiming a GitHub issue, create a ticket via the Pipeline API:
-
-```typescript
-import { PipelineClient } from '@pipeline/client';
-
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL,
-  agentId: process.env.AGENT_ID,
-});
-
-// Create ticket for GitHub-sourced issue
-const ticket = await client.createTicket({
-  notion_page_id: '',  // Empty for GitHub-sourced tickets
-  title: issueTitle,
-  source: 'github',
-  metadata: {
-    github_issue_url: issueUrl,
-    github_issue_number: issueNumber,
-    github_repo: repo,
-    complexity_assessment: assessment,
-  }
-});
-
-// Transition to next state
-await client.transitionState(ticket.id, 'IMPLEMENTATION', 'coderabbit-issue-claimed');
-```
-
-### Notes
-
-- `notion_page_id` is optional/empty for GitHub-sourced issues
-- The `source: 'github'` field distinguishes from Notion-originated tickets
-- Store relevant GitHub metadata for downstream pipeline stages
-
 ## Notes
 
-- Can be invoked from **any directory** — worktree ensures you end up in the right repo
-- Uses `git-worktree-utils` to create isolated worktrees per issue
-- Worktree path: `~/worktrees/<repo-name>/issue-<number>-<slug>`
+- This is a **terminal branch** — no runs/ directory or persistent state
 - Reuses existing `quality-checks` skill for verification
 - PR creation uses standard `gh pr create` with issue link
 - Complexity assessment is heuristic — human makes final call
+
+## Integration with Issue Triage
+
+During issue-triage sessions, CodeRabbit issues should be **skipped** (not individually triaged):
+- Author is `coderabbitai[bot]` or `app/coderabbitai`
+- These are auto-generated refactoring suggestions
+- Handle them in batches using this skill, not during triage
+
+### Batch Handling Suggestions
+
+When many CodeRabbit issues accumulate (20+), suggest to maintainers:
+1. **Batch-close low-priority**: Close refactoring issues that aren't urgent
+2. **Tech debt document**: Convert to a tracking document instead of individual issues
+3. **Good first issue**: Tag actionable ones with `good first issue` for contributors
+4. **Triage session**: Run dedicated CodeRabbit intake session to clear backlog
+
+### Finding All CodeRabbit Issues
+
+```bash
+# List all open CodeRabbit issues
+gh issue list --repo "$REPO" --state open --limit 100 \
+  --json number,title,createdAt,labels \
+  | jq '[.[] | select(.author.login == "coderabbitai" or .author.login == "app/coderabbitai")]'
+```
