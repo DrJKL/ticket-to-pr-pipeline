@@ -48,23 +48,20 @@ describe('audit.service', () => {
 
     await vi.runAllTimersAsync()
 
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO audit_log'),
-      [
-        'agent-123',
-        'ticket.create',
-        'ticket',
-        'ticket-456',
-        '/v1/tickets',
-        'POST',
-        JSON.stringify({ title: 'Test ticket' }),
-        201,
-        '127.0.0.1',
-        'test-agent',
-        50,
-        null,
-      ]
-    )
+    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_log'), [
+      'agent-123',
+      'ticket.create',
+      'ticket',
+      'ticket-456',
+      '/v1/tickets',
+      'POST',
+      JSON.stringify({ title: 'Test ticket' }),
+      201,
+      '127.0.0.1',
+      'test-agent',
+      50,
+      null,
+    ])
   })
 
   it('logs mutation with minimal fields', async () => {
@@ -80,23 +77,20 @@ describe('audit.service', () => {
 
     await vi.runAllTimersAsync()
 
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO audit_log'),
-      [
-        'anonymous',
-        'ticket.list',
-        'ticket',
-        null,
-        '/v1/tickets',
-        'POST',
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-      ]
-    )
+    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_log'), [
+      'anonymous',
+      'ticket.list',
+      'ticket',
+      null,
+      '/v1/tickets',
+      'POST',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
   })
 
   it('logs error message when provided', async () => {

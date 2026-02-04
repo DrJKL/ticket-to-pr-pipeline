@@ -43,11 +43,11 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 ### Medium Priority
 
-| Item                    | Description                                                         | Effort | Status  |
-| ----------------------- | ------------------------------------------------------------------- | ------ | ------- |
-| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage for trend analysis   | Low    | ✅ Deployed |
+| Item                    | Description                                                         | Effort | Status                                                     |
+| ----------------------- | ------------------------------------------------------------------- | ------ | ---------------------------------------------------------- |
+| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage for trend analysis   | Low    | ✅ Deployed                                                |
 | **Dashboard UI**        | Web interface for pipeline status visualization                     | High   | ✅ Deployed (https://ticket-pipeline-486202-ec4a0.web.app) |
-| **Multi-Agent Locking** | Ticket assignment/locking to prevent conflicts with parallel agents | Medium | ✅ Deployed (claim_ticket, release_lock functions) |
+| **Multi-Agent Locking** | Ticket assignment/locking to prevent conflicts with parallel agents | Medium | ✅ Deployed (claim_ticket, release_lock functions)         |
 
 ### Low Priority (Security)
 

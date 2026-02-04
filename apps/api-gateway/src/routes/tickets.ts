@@ -32,16 +32,16 @@ tickets.post(
     getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
   }),
   async (c) => {
-  const input = c.req.valid('json')
-  const { agentId } = c.get('auth')
+    const input = c.req.valid('json')
+    const { agentId } = c.get('auth')
 
-  try {
-    const ticket = await createTicket(input, agentId)
-    return c.json(ticket, 201)
-  } catch (err) {
-    logger.error({ err }, 'Failed to create ticket')
-    throw new HTTPException(500, { message: 'Failed to create ticket' })
-  }
+    try {
+      const ticket = await createTicket(input, agentId)
+      return c.json(ticket, 201)
+    } catch (err) {
+      logger.error({ err }, 'Failed to create ticket')
+      throw new HTTPException(500, { message: 'Failed to create ticket' })
+    }
   }
 )
 

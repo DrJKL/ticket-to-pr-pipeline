@@ -24,32 +24,32 @@ claim.post(
     getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
   }),
   async (c) => {
-  const input = c.req.valid('json')
-  const { agentId } = c.get('auth')
+    const input = c.req.valid('json')
+    const { agentId } = c.get('auth')
 
-  if (!agentId) {
-    throw new HTTPException(401, { message: 'Agent ID required' })
-  }
-
-  try {
-    const result = await claimTicket({
-      agentId,
-      preferredStates: input.preferred_states,
-      leaseDuration: input.lease_duration,
-    })
-
-    if (!result.ticket) {
-      return c.body(null, 204)
+    if (!agentId) {
+      throw new HTTPException(401, { message: 'Agent ID required' })
     }
 
-    return c.json({
-      ticket: result.ticket,
-      lease_expires_at: result.leaseExpiresAt?.toISOString() ?? null,
-    })
-  } catch (err) {
-    logger.error({ err }, 'Failed to claim ticket')
-    throw new HTTPException(500, { message: 'Failed to claim ticket' })
-  }
+    try {
+      const result = await claimTicket({
+        agentId,
+        preferredStates: input.preferred_states,
+        leaseDuration: input.lease_duration,
+      })
+
+      if (!result.ticket) {
+        return c.body(null, 204)
+      }
+
+      return c.json({
+        ticket: result.ticket,
+        lease_expires_at: result.leaseExpiresAt?.toISOString() ?? null,
+      })
+    } catch (err) {
+      logger.error({ err }, 'Failed to claim ticket')
+      throw new HTTPException(500, { message: 'Failed to claim ticket' })
+    }
   }
 )
 
@@ -63,32 +63,32 @@ claim.post(
     getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
   }),
   async (c) => {
-  const ticketId = c.req.param('id')
-  const input = c.req.valid('json')
-  const { agentId } = c.get('auth')
+    const ticketId = c.req.param('id')
+    const input = c.req.valid('json')
+    const { agentId } = c.get('auth')
 
-  if (!agentId) {
-    throw new HTTPException(401, { message: 'Agent ID required' })
-  }
-
-  try {
-    const result = await heartbeatTicketLock(ticketId, agentId, input.extension)
-
-    if (!result.success) {
-      throw new HTTPException(409, {
-        message: result.errorMessage ?? 'Failed to extend lock',
-      })
+    if (!agentId) {
+      throw new HTTPException(401, { message: 'Agent ID required' })
     }
 
-    return c.json({
-      renewed: true,
-      expires_at: result.newExpiresAt?.toISOString() ?? null,
-    })
-  } catch (err) {
-    if (err instanceof HTTPException) throw err
-    logger.error({ err, ticketId }, 'Failed to heartbeat ticket lock')
-    throw new HTTPException(500, { message: 'Failed to heartbeat ticket lock' })
-  }
+    try {
+      const result = await heartbeatTicketLock(ticketId, agentId, input.extension)
+
+      if (!result.success) {
+        throw new HTTPException(409, {
+          message: result.errorMessage ?? 'Failed to extend lock',
+        })
+      }
+
+      return c.json({
+        renewed: true,
+        expires_at: result.newExpiresAt?.toISOString() ?? null,
+      })
+    } catch (err) {
+      if (err instanceof HTTPException) throw err
+      logger.error({ err, ticketId }, 'Failed to heartbeat ticket lock')
+      throw new HTTPException(500, { message: 'Failed to heartbeat ticket lock' })
+    }
   }
 )
 

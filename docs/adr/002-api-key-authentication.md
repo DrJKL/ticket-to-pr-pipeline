@@ -9,18 +9,21 @@ Proposed
 The Pipeline API (api-gateway deployed on Cloud Run) is currently unauthenticated. Any client with the service URL can invoke endpoints without verification.
 
 **Current state:**
+
 - Cloud Run service accepts all incoming requests
 - AGENT_ID header provides attribution but no authentication
 - No audit trail of which agents made which calls
 - No mechanism to revoke access for compromised agents
 
 **Why we need authentication:**
+
 - **Security:** Prevent unauthorized access to pipeline operations
 - **Audit trail:** Track which agent performed each action
 - **Rate limiting:** Ability to throttle or block misbehaving agents
 - **Access revocation:** Disable compromised agents without redeploying
 
 **Constraints:**
+
 - Agents run on multiple machines (laptop, desktop, cloud VMs)
 - Must be simple to configure (ideally single environment variable)
 - Cannot require interactive auth flows (agents run unattended)
@@ -41,12 +44,14 @@ The Pipeline API (api-gateway deployed on Cloud Run) is currently unauthenticate
 API keys are generated per-agent, hashed and stored in the database. Agents pass the key in an `X-API-Key` header. The API validates against the stored hash.
 
 **Pros:**
+
 - Simple to implement and understand
 - Keys can be rotated without code changes
 - Easy to revoke by updating database
 - Audit trail via `last_used_at` timestamp
 
 **Cons:**
+
 - Key management overhead (generation, distribution)
 - Risk of key leakage if machine compromised
 - Database lookup on every request (cacheable)
@@ -56,11 +61,13 @@ API keys are generated per-agent, hashed and stored in the database. Agents pass
 Each agent machine has its own GCP service account. Cloud Run validates IAM permissions.
 
 **Pros:**
+
 - Native GCP integration
 - No custom key management
 - Automatic credential rotation
 
 **Cons:**
+
 - Complex setup per machine
 - Requires GCP credentials on every machine
 - Harder to audit which agent made calls (service account ≠ agent)
@@ -71,11 +78,13 @@ Each agent machine has its own GCP service account. Cloud Run validates IAM perm
 Agents obtain short-lived JWT tokens from an auth endpoint, then use tokens for API calls.
 
 **Pros:**
+
 - Tokens expire automatically
 - Can embed claims (agent_id, permissions)
 - Standard auth pattern
 
 **Cons:**
+
 - Adds complexity (token refresh logic in agents)
 - Requires auth endpoint
 - Token expiry complicates long-running operations
@@ -85,10 +94,12 @@ Agents obtain short-lived JWT tokens from an auth endpoint, then use tokens for 
 Each agent has a client certificate. Cloud Run validates certificates.
 
 **Pros:**
+
 - Strong cryptographic authentication
 - No secrets in headers
 
 **Cons:**
+
 - Complex certificate management
 - Certificate distribution challenges
 - Overkill for current use case
@@ -158,13 +169,13 @@ Prefix makes keys identifiable if leaked in logs.
 ### Risks
 
 - **Key leakage:** If a machine is compromised, its key may be extracted
-  - *Mitigation:* Monitor `last_used_at` for anomalies, easy revocation
+  - _Mitigation:_ Monitor `last_used_at` for anomalies, easy revocation
 - **Key in logs:** Accidental logging of API key
-  - *Mitigation:* Use recognizable prefix, add log scrubbing
+  - _Mitigation:_ Use recognizable prefix, add log scrubbing
 
 ## Implementation Notes
 
-*For future implementation reference:*
+_For future implementation reference:_
 
 ### Migration Path
 

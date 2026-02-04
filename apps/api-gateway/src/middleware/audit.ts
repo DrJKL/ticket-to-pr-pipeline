@@ -31,9 +31,10 @@ export function auditMiddleware(config: AuditConfig) {
       try {
         const clonedRes = c.res.clone()
         const body = await clonedRes.json()
-        errorMessage = (body as { error?: string; message?: string })?.error
-          ?? (body as { message?: string })?.message
-          ?? null
+        errorMessage =
+          (body as { error?: string; message?: string })?.error ??
+          (body as { message?: string })?.message ??
+          null
       } catch {
         errorMessage = null
       }
