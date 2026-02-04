@@ -30,7 +30,7 @@ gh issue view {number} --repo {owner}/{repo} --comments
 
 ## Extract Ticket Data
 
-Map GitHub issue fields to normalized ticket.json:
+Map GitHub issue fields to normalized ticket data (stored via API):
 
 | GitHub Field | ticket.json Field | Notes                      |
 | ------------ | ----------------- | -------------------------- |
@@ -80,23 +80,29 @@ Optionally assign to self:
 gh issue edit {number} --repo {owner}/{repo} --add-assignee @me
 ```
 
-Log any updates to `status.json`:
+Log any updates via the Pipeline API:
 
-```json
-{
-  "githubWrites": [
-    {
-      "action": "comment",
-      "issueNumber": 123,
-      "at": "2024-01-15T10:30:00Z",
-      "skill": "ticket-intake",
-      "success": true
-    }
-  ]
-}
+```typescript
+await client.updateTicket(ticketId, {
+  metadata: {
+    ...ticket.metadata,
+    githubWrites: [
+      ...(ticket.metadata?.githubWrites || []),
+      {
+        action: "comment",
+        issueNumber: 123,
+        at: new Date().toISOString(),
+        skill: "ticket-intake",
+        success: true
+      }
+    ]
+  }
+});
 ```
 
-## GitHub-Specific ticket.json Fields
+## GitHub-Specific Ticket Fields
+
+Store via API using `client.createTicket()`:
 
 ```json
 {
@@ -131,7 +137,7 @@ Extract Dosu analysis which typically includes:
 - Related issues/PRs
 - Potential solutions
 
-Store in `ticket.json`:
+Store in ticket data via API:
 
 ```json
 {
@@ -152,7 +158,7 @@ Parse issue body and comments for references:
 - `fixes #123`, `closes #123` → Linked issue
 - `https://github.com/.../issues/123` → Full URL reference
 
-Store in ticket.json for research phase:
+Store in ticket data via API for research phase:
 
 ```json
 {

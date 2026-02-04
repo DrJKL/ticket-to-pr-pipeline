@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "ticket-pipeline-486202",
+    "site": "ticket-pipeline-486202-ec4a0",
     "public": "dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [

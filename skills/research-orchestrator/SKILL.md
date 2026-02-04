@@ -68,7 +68,7 @@ Generate keywords from title and description for search queries.
 
 ### Step 2: Load Source Strategy
 
-Based on `ticket.json.source`, load the appropriate strategy:
+Based on `ticket.source` from the API, load the appropriate strategy:
 
 | Source | Strategy File                 | Conditional Research                                 |
 | ------ | ----------------------------- | ---------------------------------------------------- |
@@ -140,7 +140,7 @@ No manual input typically required - all data accessible via `gh` CLI.
 Use Task tool to dispatch each research area in parallel.
 
 **Target repository:**
-The repository being worked on. Read from `ticket.json` or the current working directory.
+The repository being worked on. Read from ticket data via API or the current working directory.
 
 **Prompt templates location:**
 
@@ -150,8 +150,8 @@ $PIPELINE_DIR/prompts/research/
 
 **Template variables to fill:**
 
-- `{{TICKET_TITLE}}` - From ticket.json
-- `{{TICKET_DESCRIPTION}}` - From ticket.json
+- `{{TICKET_TITLE}}` - From ticket data (via API)
+- `{{TICKET_DESCRIPTION}}` - From ticket data (via API)
 - `{{KEYWORDS}}` - Extracted from title/description
 - `{{AFFECTED_FILES}}` - Estimated from description or Dosu analysis or "TBD"
 - `{{SOURCE}}` - "notion" or "github"

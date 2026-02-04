@@ -66,26 +66,32 @@ Use `Notion:notion-update-page` to update the ticket:
 }
 ```
 
-**After the update succeeds**, log the write to `status.json`:
+**After the update succeeds**, log the write via the Pipeline API:
 
-```json
-{
-  "notionWrites": [
-    {
-      "field": "Status",
-      "value": "In Progress",
-      "previousValue": "Not Started",
-      "at": "2024-01-15T10:30:00Z",
-      "skill": "ticket-intake",
-      "success": true
-    }
-  ]
-}
+```typescript
+await client.updateTicket(ticketId, {
+  metadata: {
+    ...ticket.metadata,
+    notionWrites: [
+      ...(ticket.metadata?.notionWrites || []),
+      {
+        field: "Status",
+        value: "In Progress",
+        previousValue: "Not Started",
+        at: new Date().toISOString(),
+        skill: "ticket-intake",
+        success: true
+      }
+    ]
+  }
+});
 ```
 
 If update fails, log with `success: false` and continue.
 
-## Notion-Specific ticket.json Fields
+## Notion-Specific Ticket Fields
+
+Store via API using `client.createTicket()`:
 
 ```json
 {

@@ -31,6 +31,6 @@ jobs:
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
           firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
-          projectId: ticket-pipeline-486202
+          projectId: ticket-pipeline-486202-ec4a0
           channelId: live
           entryPoint: apps/dashboard

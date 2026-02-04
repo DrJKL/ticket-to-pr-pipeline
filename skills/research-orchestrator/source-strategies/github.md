@@ -8,7 +8,7 @@ These research areas are **only dispatched for GitHub tickets**:
 
 ### 1. Dosu Bot Analysis
 
-**Condition**: `ticket.json` has `dosuComment` field with content
+**Condition**: Ticket data has `dosuComment` field with content
 
 **Action**: Parse and structure Dosu's automated analysis
 
@@ -50,7 +50,7 @@ gh issue view {number} --repo {owner}/{repo} --json labels,milestone,projectItem
 
 ### 3. Referenced Issues/PRs
 
-**Condition**: `ticket.json` has `referencedIssues` or `referencedPRs`
+**Condition**: Ticket data has `referencedIssues` or `referencedPRs`
 
 **Action**: Fetch context from all referenced items
 

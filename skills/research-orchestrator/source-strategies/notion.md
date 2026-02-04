@@ -8,7 +8,7 @@ These research areas are **only dispatched for Notion tickets**:
 
 ### 1. Slack Thread Analysis
 
-**Condition**: `ticket.json` has `slackLink` field
+**Condition**: Ticket data has `slackLink` field
 
 **Action**: Prompt user for thread content, then analyze:
 
@@ -31,7 +31,7 @@ Please copy and paste the thread content, or type "skip" to continue without it.
 
 ### 2. Notion Related Pages
 
-**Condition**: `ticket.json` has `relatedTasks` array with entries
+**Condition**: Ticket data has `relatedTasks` array with entries
 
 **Action**: Fetch linked Notion pages via MCP
 
