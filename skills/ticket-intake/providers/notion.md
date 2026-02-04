@@ -75,16 +75,16 @@ await client.updateTicket(ticketId, {
     notionWrites: [
       ...(ticket.metadata?.notionWrites || []),
       {
-        field: "Status",
-        value: "In Progress",
-        previousValue: "Not Started",
+        field: 'Status',
+        value: 'In Progress',
+        previousValue: 'Not Started',
         at: new Date().toISOString(),
-        skill: "ticket-intake",
-        success: true
-      }
-    ]
-  }
-});
+        skill: 'ticket-intake',
+        success: true,
+      },
+    ],
+  },
+})
 ```
 
 If update fails, log with `success: false` and continue.

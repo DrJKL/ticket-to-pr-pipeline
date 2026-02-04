@@ -588,7 +588,7 @@ gcloud auth application-default login
 
 ### 7.1 Add Firebase to Your Existing GCP Project
 
-> **Important:** You're adding Firebase to your *existing* GCP project, not creating a new project.
+> **Important:** You're adding Firebase to your _existing_ GCP project, not creating a new project.
 
 1. Go to [Firebase Console](https://console.firebase.google.com/)
 2. Click **"Create a project"** (or **"Add project"** if you've used Firebase before)

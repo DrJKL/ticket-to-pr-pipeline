@@ -89,15 +89,15 @@ await client.updateTicket(ticketId, {
     githubWrites: [
       ...(ticket.metadata?.githubWrites || []),
       {
-        action: "comment",
+        action: 'comment',
         issueNumber: 123,
         at: new Date().toISOString(),
-        skill: "ticket-intake",
-        success: true
-      }
-    ]
-  }
-});
+        skill: 'ticket-intake',
+        success: true,
+      },
+    ],
+  },
+})
 ```
 
 ## GitHub-Specific Ticket Fields
