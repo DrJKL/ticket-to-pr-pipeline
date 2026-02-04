@@ -13,19 +13,20 @@ Things that require human action and cannot be done by agents.
   - `PIPELINE_API_URL` — https://api-gateway-856475788601.us-central1.run.app
   - `AGENT_ID` — Unique identifier per machine
 
-### For Slack Notifications (Future)
+### For Slack Notifications ✅ Deployed
 
-- [ ] **Create Slack App** at https://api.slack.com/apps
+- [x] **Create Slack App** at https://api.slack.com/apps
   - Enable Incoming Webhooks
   - Create webhook for target channel
   - Add `SLACK_WEBHOOK_URL` to Secret Manager
 
-### For Dashboard UI (Future)
+### For Dashboard UI ✅ Deployed
 
-- [ ] **Firebase project setup**
+- [x] **Firebase project setup**
   - Run `firebase login`
   - Run `firebase init hosting`
   - Select `ticket-pipeline-486202` project
+  - Live at: https://ticket-pipeline-486202-ec4a0.web.app
 
 ---
 
@@ -48,23 +49,48 @@ Things that require human action and cannot be done by agents.
 
 ## Migration Tasks (One-Time)
 
-### Old Machine Migration (Do Today)
+### Old Machine Migration (SCP Approach)
 
-From your central laptop, SSH into each machine and run:
+**Step 1: On each remote machine, tar up the runs directory:**
 
 ```bash
-# For each machine:
-ssh <machine>
 cd ~/repos/ticket-to-pr-pipeline
-git pull origin main
+tar -czf pipeline-runs-$(hostname).tar.gz runs/
+```
+
+**Step 2: SCP to central machine:**
+
+```bash
+scp pipeline-runs-*.tar.gz central-machine:~/ticket-pipeline-migrations/
+```
+
+**Step 3: On central machine, extract all archives and run migration:**
+
+```bash
+mkdir -p ~/ticket-pipeline-migrations
+cd ~/ticket-pipeline-migrations
+
+# Extract all archives
+for f in pipeline-runs-*.tar.gz; do
+  mkdir -p "${f%.tar.gz}"
+  tar -xzf "$f" -C "${f%.tar.gz}"
+done
+
+# Merge all runs into a single directory
+mkdir -p all-runs
+for d in pipeline-runs-*/runs/*; do
+  cp -rn "$d" all-runs/
+done
+
+# Run migration from central machine
+cd ~/repos/ticket-to-pr-pipeline
 source ~/.secrets
-pnpm install
 pnpm run migrate:local-to-cloud -- --dry-run  # Check first
 pnpm run migrate:local-to-cloud               # Migrate
 pnpm run migrate:validate                     # Verify
 ```
 
-Machines to migrate:
+Machines to collect from:
 
 - [ ] Desktop
 - [ ] Worker 1

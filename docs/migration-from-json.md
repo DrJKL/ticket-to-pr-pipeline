@@ -8,73 +8,92 @@ This guide explains how to migrate from the old local JSON-based pipeline to the
 
 **New system:** All state is stored in Cloud SQL via the Pipeline API at `https://api-gateway-856475788601.us-central1.run.app`
 
-## Migration Options
+## Prerequisites
 
-### Option 1: Central Migration (Recommended)
+The **central machine** (where you run the migration) needs:
 
-Old machines push their `runs/` directory to a shared location. Migration is done once, centrally.
+- `DATABASE_URL` in `~/.secrets` — Cloud SQL connection string
+- `gcloud auth` configured for the project
+- Latest code: `git pull origin main && pnpm install`
 
-**For users on old machines:**
+Remote machines only need SSH access to the central machine.
+
+## Migration Steps (SCP Approach)
+
+### Step 1: Collect Files from Each Remote Machine
+
+On each remote machine, tar up the runs directory:
 
 ```bash
-# 1. Tar up your runs directory
 cd ~/repos/ticket-to-pr-pipeline
-tar -czf runs-$(hostname)-$(date +%Y%m%d).tar.gz runs/
-
-# 2. Upload to shared location (e.g., Google Drive, S3, or just commit to a branch)
-# Option A: Push to a branch
-git checkout -b migrate/runs-$(hostname)
-git add runs/
-git commit -m "chore: export runs from $(hostname) for migration"
-git push origin migrate/runs-$(hostname)
-
-# Option B: Upload somewhere and share the link
+tar -czf pipeline-runs-$(hostname).tar.gz runs/
 ```
 
-**For the person doing central migration:**
+### Step 2: SCP to Central Machine
+
+From each remote machine, transfer the archive:
 
 ```bash
-# 1. Collect all runs directories
-mkdir -p /tmp/all-runs
-# Extract each tarball into /tmp/all-runs/
+scp pipeline-runs-*.tar.gz central-machine:~/ticket-pipeline-migrations/
+```
 
-# 2. Merge into the main runs/ directory (or migrate from each)
-cp -r /tmp/all-runs/*/runs/* runs/
+Or from the central machine, pull from each remote:
 
-# 3. Run migration
+```bash
+mkdir -p ~/ticket-pipeline-migrations
+scp remote-machine-1:~/repos/ticket-to-pr-pipeline/pipeline-runs-*.tar.gz ~/ticket-pipeline-migrations/
+scp remote-machine-2:~/repos/ticket-to-pr-pipeline/pipeline-runs-*.tar.gz ~/ticket-pipeline-migrations/
+```
+
+### Step 3: Extract and Merge on Central Machine
+
+```bash
+cd ~/ticket-pipeline-migrations
+
+# Extract all archives
+for f in pipeline-runs-*.tar.gz; do
+  mkdir -p "${f%.tar.gz}"
+  tar -xzf "$f" -C "${f%.tar.gz}"
+done
+
+# Merge all runs into a single directory
+mkdir -p all-runs
+for d in pipeline-runs-*/runs/*; do
+  cp -rn "$d" all-runs/
+done
+
+echo "Collected $(ls all-runs | wc -l) runs from all machines"
+```
+
+### Step 4: Run Migration
+
+```bash
+cd ~/repos/ticket-to-pr-pipeline
 source ~/.secrets
-pnpm run migrate:local-to-cloud -- --dry-run  # Preview first
-pnpm run migrate:local-to-cloud               # Migrate all
 
-# 4. Validate
+# Copy merged runs to local runs directory (or symlink)
+cp -rn ~/ticket-pipeline-migrations/all-runs/* runs/
+
+# Preview first
+pnpm run migrate:local-to-cloud -- --dry-run
+
+# Execute migration
+pnpm run migrate:local-to-cloud
+
+# Validate
 pnpm run migrate:validate
-
-# 5. Clean up branches
-git branch -D migrate/runs-*
 ```
 
-### Option 2: Self-Migration
+## Validation
 
-Each machine runs the migration script directly.
+After migration, verify:
 
 ```bash
-# 1. Pull latest code
-cd ~/repos/ticket-to-pr-pipeline
-git pull origin main
-
-# 2. Install dependencies
-pnpm install
-
-# 3. Set environment variables
-export DATABASE_URL="postgresql://..."  # Get from ~/.secrets or team
-export PIPELINE_API_URL="https://api-gateway-856475788601.us-central1.run.app"
-
-# 4. Run migration
-pnpm run migrate:local-to-cloud -- --dry-run  # Preview
-pnpm run migrate:local-to-cloud               # Migrate
-
-# 5. Validate
+# Check ticket count in database
 pnpm run migrate:validate
+
+# Test API access
+curl -s "$PIPELINE_API_URL/tickets" | jq '.count'
 ```
 
 ## After Migration

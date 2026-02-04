@@ -9,12 +9,21 @@ import {
   releaseTicketLock,
   getTicketLockInfo,
 } from '../services/claim-service.js'
+import { auditMiddleware } from '../middleware/audit.js'
 
 const logger = createLogger({ service: 'api-gateway' })
 
 const claim = new Hono()
 
-claim.post('/', zValidator('json', ClaimTicketSchema), async (c) => {
+claim.post(
+  '/',
+  zValidator('json', ClaimTicketSchema),
+  auditMiddleware({
+    action: 'ticket.claim',
+    resourceType: 'ticket',
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
   const input = c.req.valid('json')
   const { agentId } = c.get('auth')
 
@@ -41,9 +50,19 @@ claim.post('/', zValidator('json', ClaimTicketSchema), async (c) => {
     logger.error({ err }, 'Failed to claim ticket')
     throw new HTTPException(500, { message: 'Failed to claim ticket' })
   }
-})
+  }
+)
 
-claim.post('/:id/heartbeat', zValidator('json', HeartbeatSchema), async (c) => {
+claim.post(
+  '/:id/heartbeat',
+  zValidator('json', HeartbeatSchema),
+  auditMiddleware({
+    action: 'ticket.heartbeat',
+    resourceType: 'ticket',
+    getResourceId: (c) => c.req.param('id'),
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
   const ticketId = c.req.param('id')
   const input = c.req.valid('json')
   const { agentId } = c.get('auth')
@@ -70,32 +89,42 @@ claim.post('/:id/heartbeat', zValidator('json', HeartbeatSchema), async (c) => {
     logger.error({ err, ticketId }, 'Failed to heartbeat ticket lock')
     throw new HTTPException(500, { message: 'Failed to heartbeat ticket lock' })
   }
-})
-
-claim.post('/:id/release', zValidator('json', ReleaseSchema), async (c) => {
-  const ticketId = c.req.param('id')
-  const { agentId } = c.get('auth')
-
-  if (!agentId) {
-    throw new HTTPException(401, { message: 'Agent ID required' })
   }
+)
 
-  try {
-    const result = await releaseTicketLock(ticketId, agentId)
+claim.post(
+  '/:id/release',
+  zValidator('json', ReleaseSchema),
+  auditMiddleware({
+    action: 'ticket.release',
+    resourceType: 'ticket',
+    getResourceId: (c) => c.req.param('id'),
+  }),
+  async (c) => {
+    const ticketId = c.req.param('id')
+    const { agentId } = c.get('auth')
 
-    if (!result.success) {
-      throw new HTTPException(409, {
-        message: result.errorMessage ?? 'Failed to release lock',
-      })
+    if (!agentId) {
+      throw new HTTPException(401, { message: 'Agent ID required' })
     }
 
-    return c.json({ released: true })
-  } catch (err) {
-    if (err instanceof HTTPException) throw err
-    logger.error({ err, ticketId }, 'Failed to release ticket lock')
-    throw new HTTPException(500, { message: 'Failed to release ticket lock' })
+    try {
+      const result = await releaseTicketLock(ticketId, agentId)
+
+      if (!result.success) {
+        throw new HTTPException(409, {
+          message: result.errorMessage ?? 'Failed to release lock',
+        })
+      }
+
+      return c.json({ released: true })
+    } catch (err) {
+      if (err instanceof HTTPException) throw err
+      logger.error({ err, ticketId }, 'Failed to release ticket lock')
+      throw new HTTPException(500, { message: 'Failed to release ticket lock' })
+    }
   }
-})
+)
 
 claim.get('/:id/lock', async (c) => {
   const ticketId = c.req.param('id')

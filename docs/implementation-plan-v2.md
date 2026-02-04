@@ -9,7 +9,7 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 ---
 
-## Current Status (2026-02-03)
+## Current Status (2026-02-04)
 
 ### Completed Workstreams
 
@@ -36,18 +36,18 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 | Item                      | Description                                                                                         | Effort | Status      |
 | ------------------------- | --------------------------------------------------------------------------------------------------- | ------ | ----------- |
-| **Outbox Publisher**      | Process `sync_outbox` table to trigger Notion updates reliably                                      | Medium | Pending     |
+| **Outbox Publisher**      | Process `sync_outbox` table to trigger Notion updates reliably                                      | Medium | ✅ Deployed |
 | **Pub/Sub Topics**        | `pr-check-requests`, `notion-sync-requests`, `dead-letter-queue`                                    | Low    | ✅ Deployed |
-| **Slack Notifications**   | Alert on PR merge, failures, blocked tickets (outbound, not just reading threads)                   | Medium | Pending     |
+| **Slack Notifications**   | Alert on PR merge, failures, blocked tickets (outbound, not just reading threads)                   | Medium | ✅ Deployed |
 | **Old Machine Migration** | Migrate remaining machines from JSON to API. See [migration-from-json.md](./migration-from-json.md) | Low    | Pending     |
 
 ### Medium Priority
 
 | Item                    | Description                                                         | Effort | Status  |
 | ----------------------- | ------------------------------------------------------------------- | ------ | ------- |
-| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage for trend analysis   | Low    | Pending |
-| **Dashboard UI**        | Web interface for pipeline status visualization                     | High   | Pending |
-| **Multi-Agent Locking** | Ticket assignment/locking to prevent conflicts with parallel agents | Medium | Pending |
+| **Metrics Persistence** | Store `metrics-history.jsonl` in Cloud Storage for trend analysis   | Low    | ✅ Deployed |
+| **Dashboard UI**        | Web interface for pipeline status visualization                     | High   | ✅ Deployed (https://ticket-pipeline-486202-ec4a0.web.app) |
+| **Multi-Agent Locking** | Ticket assignment/locking to prevent conflicts with parallel agents | Medium | ✅ Deployed (claim_ticket, release_lock functions) |
 
 ### Low Priority (Security)
 

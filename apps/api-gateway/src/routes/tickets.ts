@@ -17,12 +17,21 @@ import {
   transitionState,
   setPRCreated,
 } from '../services/ticket-service.js'
+import { auditMiddleware } from '../middleware/audit.js'
 
 const logger = createLogger({ service: 'api-gateway' })
 
 const tickets = new Hono()
 
-tickets.post('/', zValidator('json', CreateTicketSchema), async (c) => {
+tickets.post(
+  '/',
+  zValidator('json', CreateTicketSchema),
+  auditMiddleware({
+    action: 'ticket.create',
+    resourceType: 'ticket',
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
   const input = c.req.valid('json')
   const { agentId } = c.get('auth')
 
@@ -33,7 +42,8 @@ tickets.post('/', zValidator('json', CreateTicketSchema), async (c) => {
     logger.error({ err }, 'Failed to create ticket')
     throw new HTTPException(500, { message: 'Failed to create ticket' })
   }
-})
+  }
+)
 
 tickets.get('/', zValidator('query', ListTicketsQuerySchema), async (c) => {
   const query = c.req.valid('query')
@@ -111,44 +121,64 @@ tickets.get('/by-github/:repo{.+}/:issueId', async (c) => {
   }
 })
 
-tickets.post('/:id/transition', zValidator('json', TransitionStateSchema), async (c) => {
-  const id = c.req.param('id')
-  const input = c.req.valid('json')
-  const { agentId } = c.get('auth')
+tickets.post(
+  '/:id/transition',
+  zValidator('json', TransitionStateSchema),
+  auditMiddleware({
+    action: 'ticket.transition',
+    resourceType: 'ticket',
+    getResourceId: (c) => c.req.param('id'),
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
+    const id = c.req.param('id')
+    const input = c.req.valid('json')
+    const { agentId } = c.get('auth')
 
-  try {
-    const ticket = await transitionState(id, input.to_state, agentId, input.reason)
-    return c.json(ticket)
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to transition state'
+    try {
+      const ticket = await transitionState(id, input.to_state, agentId, input.reason)
+      return c.json(ticket)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to transition state'
 
-    if (message.includes('Invalid state transition') || message.includes('not found')) {
-      throw new HTTPException(400, { message })
+      if (message.includes('Invalid state transition') || message.includes('not found')) {
+        throw new HTTPException(400, { message })
+      }
+
+      logger.error({ err, ticketId: id }, 'Failed to transition ticket state')
+      throw new HTTPException(500, { message: 'Failed to transition state' })
     }
-
-    logger.error({ err, ticketId: id }, 'Failed to transition ticket state')
-    throw new HTTPException(500, { message: 'Failed to transition state' })
   }
-})
+)
 
-tickets.post('/:id/pr', zValidator('json', SetPRCreatedSchema), async (c) => {
-  const id = c.req.param('id')
-  const { pr_url } = c.req.valid('json')
-  const { agentId } = c.get('auth')
+tickets.post(
+  '/:id/pr',
+  zValidator('json', SetPRCreatedSchema),
+  auditMiddleware({
+    action: 'ticket.set_pr',
+    resourceType: 'ticket',
+    getResourceId: (c) => c.req.param('id'),
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
+    const id = c.req.param('id')
+    const { pr_url } = c.req.valid('json')
+    const { agentId } = c.get('auth')
 
-  try {
-    const ticket = await setPRCreated(id, pr_url, agentId)
-    return c.json(ticket)
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to set PR'
+    try {
+      const ticket = await setPRCreated(id, pr_url, agentId)
+      return c.json(ticket)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to set PR'
 
-    if (message.includes('Invalid') || message.includes('not found')) {
-      throw new HTTPException(400, { message })
+      if (message.includes('Invalid') || message.includes('not found')) {
+        throw new HTTPException(400, { message })
+      }
+
+      logger.error({ err, ticketId: id }, 'Failed to set PR')
+      throw new HTTPException(500, { message: 'Failed to set PR' })
     }
-
-    logger.error({ err, ticketId: id }, 'Failed to set PR')
-    throw new HTTPException(500, { message: 'Failed to set PR' })
   }
-})
+)
 
 export { tickets }
