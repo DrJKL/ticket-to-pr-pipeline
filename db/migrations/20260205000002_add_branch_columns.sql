@@ -28,8 +28,11 @@ COMMENT ON COLUMN tickets.branch IS 'Git branch name for this ticket, used by re
 
 COMMENT ON COLUMN tickets.working_repo IS 'GitHub owner/repo where work is being done (may differ from issue repo)';
 
--- Update claim_ticket function to include new columns
-CREATE OR REPLACE FUNCTION claim_ticket (
+-- Drop and recreate claim_ticket to add branch/working_repo columns
+-- Must drop first because return type is changing
+DROP FUNCTION IF EXISTS claim_ticket (TEXT, TEXT[], INTERVAL);
+
+CREATE FUNCTION claim_ticket (
   p_agent_id TEXT,
   p_preferred_states TEXT[] DEFAULT ARRAY[
     'INTAKE',
@@ -63,6 +66,8 @@ CREATE OR REPLACE FUNCTION claim_ticket (
   locked_by TEXT,
   locked_at TIMESTAMPTZ,
   lock_expires_at TIMESTAMPTZ,
+  origin_context JSONB,
+  last_context JSONB,
   branch TEXT,
   working_repo TEXT
 ) AS $$
@@ -117,6 +122,8 @@ BEGIN
         t.locked_by,
         t.locked_at,
         t.lock_expires_at,
+        t.origin_context,
+        t.last_context,
         t.branch,
         t.working_repo
     FROM tickets t
@@ -137,8 +144,10 @@ DROP COLUMN IF EXISTS working_repo;
 ALTER TABLE tickets
 DROP COLUMN IF EXISTS branch;
 
--- Restore original claim_ticket without branch/working_repo columns
-CREATE OR REPLACE FUNCTION claim_ticket (
+-- Restore claim_ticket from agent_context migration (without branch/working_repo)
+DROP FUNCTION IF EXISTS claim_ticket (TEXT, TEXT[], INTERVAL);
+
+CREATE FUNCTION claim_ticket (
   p_agent_id TEXT,
   p_preferred_states TEXT[] DEFAULT ARRAY[
     'INTAKE',
@@ -171,7 +180,9 @@ CREATE OR REPLACE FUNCTION claim_ticket (
   metadata JSONB,
   locked_by TEXT,
   locked_at TIMESTAMPTZ,
-  lock_expires_at TIMESTAMPTZ
+  lock_expires_at TIMESTAMPTZ,
+  origin_context JSONB,
+  last_context JSONB
 ) AS $$
 DECLARE
     v_ticket_id UUID;
@@ -223,7 +234,9 @@ BEGIN
         t.metadata,
         t.locked_by,
         t.locked_at,
-        t.lock_expires_at
+        t.lock_expires_at,
+        t.origin_context,
+        t.last_context
     FROM tickets t
     WHERE t.id = v_ticket_id;
 END;
