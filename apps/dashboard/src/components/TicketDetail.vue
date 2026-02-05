@@ -108,7 +108,8 @@ const displayTitle = computed(() => props.ticket?.title || `Ticket ${props.ticke
           <div v-if="ticket.branch || ticket.working_repo" class="space-y-1 text-sm">
             <p class="text-muted-foreground">Branch</p>
             <code class="font-mono text-xs">
-              <template v-if="ticket.working_repo">{{ ticket.working_repo }}:</template>{{ ticket.branch }}
+              <template v-if="ticket.working_repo">{{ ticket.working_repo }}:</template
+              >{{ ticket.branch }}
             </code>
           </div>
 

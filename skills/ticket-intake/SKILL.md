@@ -216,15 +216,15 @@ Proceeding with available data...
 
 ### Available Methods
 
-| Method                                                      | Description                                      |
-| ----------------------------------------------------------- | ------------------------------------------------ |
-| `createTicket({ notion_page_id, title, source, metadata })` | Create a new ticket in the API                   |
-| `getTicket(id)`                                             | Retrieve a ticket by ID                          |
-| `findByNotionId(notionPageId)`                              | Look up a ticket by its Notion page ID           |
-| `listTickets({ state, agent_id, limit, offset })`           | List tickets with optional filters               |
-| `transitionState(id, state, reason)`                        | Move ticket to a new state (e.g., `'RESEARCH'`)  |
-| `setPRCreated(id, prUrl)`                                   | Mark ticket as having a PR created               |
-| `queueSync(id, action, payload)`                            | Queue a sync action (e.g., Notion status update) |
+| Method                                                      | Description                                        |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `createTicket({ notion_page_id, title, source, metadata })` | Create a new ticket in the API                     |
+| `getTicket(id)`                                             | Retrieve a ticket by ID                            |
+| `findByNotionId(notionPageId)`                              | Look up a ticket by its Notion page ID             |
+| `listTickets({ state, agent_id, limit, offset })`           | List tickets with optional filters                 |
+| `transitionState(id, state, reason)`                        | Move ticket to a new state (e.g., `'RESEARCH'`)    |
+| `setPRCreated(id, prUrl)`                                   | Mark ticket as having a PR created                 |
+| `queueSync(id, action, payload)`                            | Queue a sync action (e.g., Notion status update)   |
 | `registerBranch(id, branch, repo)`                          | Register working branch for automatic PR detection |
 
 ### Error Handling

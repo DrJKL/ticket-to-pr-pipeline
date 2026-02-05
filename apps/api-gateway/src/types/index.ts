@@ -90,7 +90,10 @@ export const ReleaseSchema = z.object({})
 export type ReleaseInput = z.infer<typeof ReleaseSchema>
 
 export const RegisterBranchSchema = z.object({
-  branch: z.string().min(1).regex(/^[^\s~^:?*[\]\\]+$/, 'Invalid git branch name'),
+  branch: z
+    .string()
+    .min(1)
+    .regex(/^[^\s~^:?*[\]\\]+$/, 'Invalid git branch name'),
   repo: z.string().regex(/^[^/]+\/[^/]+$/, 'Must be in owner/repo format'),
 })
 

@@ -146,7 +146,11 @@ async function fetchRecentPRs(repo: string): Promise<GitHubPR[]> {
   }))
 }
 
-function findMatchingPR(ticket: StaleTicket, prs: GitHubPR[], currentRepo: string): GitHubPR | null {
+function findMatchingPR(
+  ticket: StaleTicket,
+  prs: GitHubPR[],
+  currentRepo: string
+): GitHubPR | null {
   for (const pr of prs) {
     if (pr.body) {
       const match = pr.body.match(TICKET_ID_PATTERN)
@@ -230,7 +234,12 @@ async function attachPRAndTransition(
     )
 
     if (currentState === 'PLANNING') {
-      await transitionState(client, ticketId, 'IMPLEMENTATION', 'Reconciler: advancing from PLANNING for PR attachment')
+      await transitionState(
+        client,
+        ticketId,
+        'IMPLEMENTATION',
+        'Reconciler: advancing from PLANNING for PR attachment'
+      )
       await transitionState(client, ticketId, 'PR_CREATED', 'Reconciler: PR found on GitHub')
       if (pr.merged) {
         await transitionState(client, ticketId, 'DONE', 'Reconciler: PR found already merged')
