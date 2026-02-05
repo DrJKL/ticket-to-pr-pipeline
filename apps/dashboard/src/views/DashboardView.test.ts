@@ -163,7 +163,7 @@ describe('DashboardView', () => {
     const wrapper = mount(DashboardView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Auto-refresh')
+    expect(wrapper.text()).toContain('Auto')
   })
 
   it('shows state summary cards', async () => {
@@ -180,10 +180,10 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('Filter by state')
   })
 
-  it('shows last updated time', async () => {
+  it('shows countdown timer with auto-refresh', async () => {
     const wrapper = mount(DashboardView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Last updated')
+    expect(wrapper.text()).toMatch(/\(\d+s\)/)
   })
 })
