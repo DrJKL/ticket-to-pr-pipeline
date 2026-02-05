@@ -105,14 +105,14 @@ flowchart TB
 
 ### Key Components
 
-| Component        | Purpose                                                     |
-| ---------------- | ----------------------------------------------------------- |
-| **API Gateway**  | REST API for agents to read/write ticket state              |
-| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues |
-| **Redis**        | Distributed locks, rate limiting, caching                   |
-| **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates     |
-| **notion-sync**  | Updates Notion pages with pipeline state                    |
-| **retry-worker** | Handles failed messages with exponential backoff            |
+| Component        | Purpose                                                             |
+| ---------------- | ------------------------------------------------------------------- |
+| **API Gateway**  | REST API for agents to read/write ticket state (with audit logging) |
+| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues, audits |
+| **Redis**        | Distributed locks, rate limiting, caching                           |
+| **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates             |
+| **notion-sync**  | Updates Notion pages with pipeline state                            |
+| **retry-worker** | Handles failed messages with exponential backoff                    |
 
 ---
 
@@ -271,6 +271,7 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 - [Development Guide](docs/development.md) — Local setup, running tests, adding workers, debugging
 - [Monitoring & Alerting](docs/monitoring.md) — GCP Cloud Monitoring and Grafana integration
 - [ADR 001: Distributed Architecture](docs/adr/001-distributed-architecture.md) — Why we chose this approach
+- [ADR 002: API Key Authentication](docs/adr/002-api-key-authentication.md) — Proposed auth design
 - [Contributing](CONTRIBUTING.md) — Development workflow and guidelines
 
 ---

@@ -51,12 +51,12 @@ This plan is organized into **independent workstreams** that can be executed in 
 
 ### Low Priority (Security)
 
-| Item                | Description                                    | Effort | Status  |
-| ------------------- | ---------------------------------------------- | ------ | ------- |
-| **API Key Auth**    | Authenticate agents via API keys               | Medium | Pending |
-| **Rate Limiting**   | Per-agent rate limits                          | Low    | Pending |
-| **Request Signing** | Webhook verification (if webhooks added later) | Low    | Pending |
-| **Audit Logging**   | Track all API mutations with actor/timestamp   | Medium | Pending |
+| Item                | Description                                    | Effort | Status                                          |
+| ------------------- | ---------------------------------------------- | ------ | ----------------------------------------------- |
+| **API Key Auth**    | Authenticate agents via API keys               | Medium | ADR created (design only)                       |
+| **Rate Limiting**   | Per-agent rate limits                          | Low    | Pending                                         |
+| **Request Signing** | Webhook verification (if webhooks added later) | Low    | Pending                                         |
+| **Audit Logging**   | Track all API mutations with actor/timestamp   | Medium | ✅ Deployed (migration + middleware in 7e576b6) |
 
 ### Design Considerations
 
