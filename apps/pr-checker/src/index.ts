@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { createLogger } from '@pipeline/logger'
 import { getPool, closePool } from '@pipeline/db'
 import { handlePRCheck, type PRCheckMessage } from './handler.js'
+import { reconcileStaleTickets } from './reconciler.js'
 import {
   handleGitHubWebhook,
   verifyGitHubSignature,
@@ -115,6 +116,27 @@ app.post('/webhook/github', async (c) => {
     })
   } catch (err) {
     logger.error({ err }, 'Error processing GitHub webhook')
+    return c.json({ error: 'Internal server error' }, 500)
+  }
+})
+
+app.post('/reconcile', async (c) => {
+  try {
+    const pool = getPool()
+    const rawHours = parseInt(c.req.query('staleness_hours') || '2', 10)
+    const stalenessHours = Number.isFinite(rawHours) && rawHours >= 1 ? rawHours : 2
+    const result = await reconcileStaleTickets(pool, stalenessHours)
+
+    const publishResult = await publishPendingOutbox(pool)
+    logger.info(result, 'Reconciliation complete')
+
+    return c.json({
+      success: true,
+      ...result,
+      published: publishResult.published,
+    })
+  } catch (err) {
+    logger.error({ err }, 'Error during reconciliation')
     return c.json({ error: 'Internal server error' }, 500)
   }
 })

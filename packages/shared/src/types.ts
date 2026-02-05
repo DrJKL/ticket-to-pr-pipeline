@@ -70,4 +70,6 @@ export interface Ticket {
   locked_by: string | null
   locked_at: Date | null
   lock_expires_at: Date | null
+  branch: string | null
+  working_repo: string | null
 }

@@ -177,6 +177,10 @@ export class PipelineClient {
     return this.transitionState(id, toState, reason)
   }
 
+  async registerBranch(id: string, branch: string, repo: string): Promise<Ticket> {
+    return this.request('POST', `/v1/tickets/${id}/branch`, { branch, repo })
+  }
+
   async setPRCreated(id: string, prUrl: string): Promise<void> {
     await this.request('POST', `/v1/tickets/${id}/pr`, { pr_url: prUrl })
   }

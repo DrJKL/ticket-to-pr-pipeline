@@ -39,6 +39,8 @@ const mockTicket: Ticket = {
   locked_by: 'agent-123',
   locked_at: new Date(),
   lock_expires_at: new Date(Date.now() + 30 * 60 * 1000),
+  branch: 'ticket/test-ticket',
+  working_repo: null,
 }
 
 vi.mock('@pipeline/db', () => ({

@@ -41,6 +41,8 @@ const mockTicket: Ticket = {
   updated_at: '2024-01-15T12:00:00Z',
   completed_at: null,
   metadata: {},
+  branch: null,
+  working_repo: null,
 }
 
 const mockTicketResponse: TicketListResponse = {

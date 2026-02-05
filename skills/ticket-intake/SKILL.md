@@ -225,6 +225,7 @@ Proceeding with available data...
 | `transitionState(id, state, reason)`                        | Move ticket to a new state (e.g., `'RESEARCH'`)  |
 | `setPRCreated(id, prUrl)`                                   | Mark ticket as having a PR created               |
 | `queueSync(id, action, payload)`                            | Queue a sync action (e.g., Notion status update) |
+| `registerBranch(id, branch, repo)`                          | Register working branch for automatic PR detection |
 
 ### Error Handling
 

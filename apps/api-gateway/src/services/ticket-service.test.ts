@@ -39,6 +39,8 @@ const mockTicket: Ticket = {
   locked_by: null,
   locked_at: null,
   lock_expires_at: null,
+  branch: 'ticket/test-ticket',
+  working_repo: null,
 }
 
 vi.mock('@pipeline/db', () => ({
@@ -126,6 +128,8 @@ describe('ticket-service', () => {
         'agent-001',
         JSON.stringify({ key: 'value' }),
         null, // context
+        'ticket/test-title',
+        null,
       ])
     })
 
@@ -155,6 +159,8 @@ describe('ticket-service', () => {
         null,
         JSON.stringify({}),
         null, // context
+        'ticket/pending',
+        null,
       ])
     })
 
