@@ -26,23 +26,23 @@ const stateCounts = computed(() => {
 })
 
 const activeStates = computed(() =>
-  TICKET_STATES.filter((s) => !['DONE', 'ABANDONED', 'FAILED'].includes(s))
+  TICKET_STATES.filter((s) => !['ABANDONED', 'FAILED'].includes(s))
 )
 
-const getStateColor = (state: TicketState): string => {
-  const colors: Record<TicketState, string> = {
-    INTAKE: 'bg-blue-100 text-blue-800 border-blue-200',
-    RESEARCH: 'bg-blue-100 text-blue-800 border-blue-200',
-    PLANNING: 'bg-blue-100 text-blue-800 border-blue-200',
-    IMPLEMENTATION: 'bg-amber-100 text-amber-800 border-amber-200',
-    PR_CREATED: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    DONE: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    BLOCKED: 'bg-red-100 text-red-800 border-red-200',
-    ABANDONED: 'bg-gray-100 text-gray-800 border-gray-200',
-    FAILED: 'bg-red-100 text-red-800 border-red-200',
-  }
-  return colors[state]
+const stateConfig: Record<TicketState, { color: string; label: string }> = {
+  INTAKE: { color: 'bg-slate-100 text-slate-800 border-slate-200', label: 'Intake' },
+  RESEARCH: { color: 'bg-blue-100 text-blue-800 border-blue-200', label: 'Research' },
+  PLANNING: { color: 'bg-indigo-100 text-indigo-800 border-indigo-200', label: 'Planning' },
+  IMPLEMENTATION: { color: 'bg-amber-100 text-amber-800 border-amber-200', label: 'Building' },
+  PR_CREATED: { color: 'bg-purple-100 text-purple-800 border-purple-200', label: 'PR Open' },
+  DONE: { color: 'bg-emerald-100 text-emerald-800 border-emerald-200', label: 'Done' },
+  BLOCKED: { color: 'bg-red-100 text-red-800 border-red-200', label: 'Blocked' },
+  ABANDONED: { color: 'bg-gray-100 text-gray-800 border-gray-200', label: 'Abandoned' },
+  FAILED: { color: 'bg-red-100 text-red-800 border-red-200', label: 'Failed' },
 }
+
+const getStateColor = (state: TicketState): string => stateConfig[state].color
+const getStateLabel = (state: TicketState): string => stateConfig[state].label
 </script>
 
 <template>
@@ -57,7 +57,7 @@ const getStateColor = (state: TicketState): string => {
         :class="`px-4 py-2 flex flex-col items-center min-w-[100px] border-2 transition-all ${getStateColor(state)} ${selectedState === state ? 'ring-2 ring-offset-2 ring-primary' : 'hover:scale-105'}`"
       >
         <span class="text-2xl font-bold font-mono">{{ stateCounts[state] }}</span>
-        <span class="text-xs font-medium uppercase tracking-wide">{{ state }}</span>
+        <span class="text-xs font-medium tracking-wide">{{ getStateLabel(state) }}</span>
       </Card>
     </button>
   </div>

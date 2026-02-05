@@ -133,7 +133,7 @@ describe('DashboardView', () => {
     const wrapper = mount(DashboardView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Showing 1 of 1 tickets')
+    expect(wrapper.text()).toMatch(/Showing 1\s+of 1 tickets/)
   })
 
   it('has refresh button', async () => {
@@ -170,7 +170,7 @@ describe('DashboardView', () => {
     const wrapper = mount(DashboardView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('INTAKE')
+    expect(wrapper.text()).toContain('Intake')
   })
 
   it('shows state filter', async () => {

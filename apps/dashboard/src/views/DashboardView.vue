@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { listTickets, checkHealth } from '@/lib/api/client'
 import type { Ticket, TicketState } from '@/lib/api/types'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import TicketCard from '@/components/TicketCard.vue'
 import TicketDetail from '@/components/TicketDetail.vue'
 import StateFilter from '@/components/StateFilter.vue'
 import StateSummary from '@/components/StateSummary.vue'
-import { RefreshCw, CheckCircle2, XCircle, Loader2 } from 'lucide-vue-next'
+import { RefreshCw, CheckCircle2, XCircle, Loader2, Search } from 'lucide-vue-next'
 
 const tickets = ref<Ticket[]>([])
 const allTickets = ref<Ticket[]>([])
@@ -17,11 +18,32 @@ const total = ref(0)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const selectedState = ref<TicketState | ''>('')
+const searchQuery = ref('')
 const autoRefresh = ref(true)
 const lastUpdated = ref<Date | null>(null)
 const apiHealthy = ref<boolean | null>(null)
 const selectedTicket = ref<Ticket | null>(null)
 const detailOpen = ref(false)
+
+const filteredTickets = computed(() => {
+  if (!searchQuery.value.trim()) return tickets.value
+  const query = searchQuery.value.toLowerCase()
+  return tickets.value.filter(
+    (t) =>
+      t.title?.toLowerCase().includes(query) ||
+      t.id.toLowerCase().includes(query) ||
+      t.metadata?.taskId?.toString().toLowerCase().includes(query)
+  )
+})
+
+const stats = computed(() => {
+  const done = allTickets.value.filter((t) => t.state === 'DONE').length
+  const active = allTickets.value.filter(
+    (t) => !['DONE', 'ABANDONED', 'FAILED'].includes(t.state)
+  ).length
+  const blocked = allTickets.value.filter((t) => t.state === 'BLOCKED').length
+  return { done, active, blocked, total: allTickets.value.length }
+})
 
 let refreshInterval: ReturnType<typeof setInterval> | null = null
 
@@ -142,9 +164,33 @@ onUnmounted(() => {
         />
       </section>
 
+      <!-- Stats Row -->
+      <section class="mb-4 flex items-center gap-6 text-sm text-muted-foreground">
+        <span
+          ><strong class="text-foreground">{{ stats.total }}</strong> total</span
+        >
+        <span
+          ><strong class="text-emerald-600">{{ stats.done }}</strong> completed</span
+        >
+        <span
+          ><strong class="text-amber-600">{{ stats.active }}</strong> active</span
+        >
+        <span v-if="stats.blocked > 0" class="text-red-600">
+          <strong>{{ stats.blocked }}</strong> blocked
+        </span>
+      </section>
+
       <!-- Filter Bar -->
-      <section class="mb-6 flex items-center justify-between">
-        <StateFilter v-model="selectedState" />
+      <section class="mb-6 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-4 flex-1">
+          <StateFilter v-model="selectedState" />
+          <div class="relative max-w-xs flex-1">
+            <Search
+              class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+            />
+            <Input v-model="searchQuery" placeholder="Search tickets..." class="pl-9" />
+          </div>
+        </div>
         <p v-if="lastUpdated" class="text-xs text-muted-foreground">
           Last updated: {{ lastUpdated.toLocaleTimeString() }}
         </p>
@@ -171,17 +217,17 @@ onUnmounted(() => {
       </Card>
 
       <!-- Empty State -->
-      <Card v-else-if="tickets.length === 0" class="p-12 text-center">
+      <Card v-else-if="filteredTickets.length === 0" class="p-12 text-center">
         <p class="text-muted-foreground">No tickets found</p>
-        <p v-if="selectedState" class="text-sm text-muted-foreground mt-1">
-          Try clearing the filter or selecting a different state
+        <p v-if="selectedState || searchQuery" class="text-sm text-muted-foreground mt-1">
+          Try clearing the filter or search
         </p>
       </Card>
 
       <!-- Ticket List -->
       <div v-else class="space-y-2">
         <TicketCard
-          v-for="ticket in tickets"
+          v-for="ticket in filteredTickets"
           :key="ticket.id"
           :ticket="ticket"
           @click="openDetail"
@@ -190,10 +236,12 @@ onUnmounted(() => {
 
       <!-- Footer Stats -->
       <p
-        v-if="!loading && tickets.length > 0"
+        v-if="!loading && filteredTickets.length > 0"
         class="text-xs text-muted-foreground mt-6 text-center"
       >
-        Showing {{ tickets.length }} of {{ total }} tickets
+        Showing {{ filteredTickets.length }}
+        <span v-if="searchQuery"> matching</span>
+        of {{ total }} tickets
       </p>
     </main>
 

@@ -37,7 +37,7 @@ const displayTitle = computed(() => props.ticket?.title || `Ticket ${props.ticke
         <DialogHeader>
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0 flex-1">
-              <DialogTitle class="text-xl font-semibold font-mono leading-tight">
+              <DialogTitle class="text-xl font-semibold font-mono leading-tight break-words">
                 {{ displayTitle }}
               </DialogTitle>
               <p class="text-sm text-muted-foreground font-mono mt-1">
