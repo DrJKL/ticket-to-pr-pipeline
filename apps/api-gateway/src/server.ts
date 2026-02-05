@@ -40,7 +40,6 @@ v1.use(
 v1.route('/tickets', tickets)
 v1.route('/tickets', claim)
 v1.route('/sync', sync)
-v1.route('/health', health)
 
 app.route('/v1', v1)
 

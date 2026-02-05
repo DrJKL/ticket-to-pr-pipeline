@@ -3,7 +3,11 @@ import { Hono } from 'hono'
 import { createLogger } from '@pipeline/logger'
 import { getPool, closePool } from '@pipeline/db'
 import { handlePRCheck, type PRCheckMessage } from './handler.js'
-import { handleGitHubWebhook, type PullRequestWebhookPayload } from './webhook.js'
+import {
+  handleGitHubWebhook,
+  verifyGitHubSignature,
+  type PullRequestWebhookPayload,
+} from './webhook.js'
 import { publishPendingOutbox } from './outbox-publisher.js'
 
 const logger = createLogger({ service: 'pr-checker' })
@@ -76,6 +80,27 @@ app.post('/webhook/github', async (c) => {
     const event = c.req.header('X-GitHub-Event')
     if (event !== 'pull_request') {
       return c.json({ message: 'Ignored non-pull_request event' })
+    }
+
+    const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET
+    if (webhookSecret) {
+      const rawBody = await c.req.text()
+      const signature = c.req.header('X-Hub-Signature-256')
+
+      if (!verifyGitHubSignature(rawBody, signature, webhookSecret)) {
+        logger.warn('Invalid GitHub webhook signature')
+        return c.json({ error: 'Invalid signature' }, 401)
+      }
+
+      const payload: PullRequestWebhookPayload = JSON.parse(rawBody)
+      const pool = getPool()
+      const result = await handleGitHubWebhook(pool, payload)
+
+      return c.json({
+        success: true,
+        processed: result.processed,
+        ticketId: result.ticketId,
+      })
     }
 
     const payload: PullRequestWebhookPayload = await c.req.json()

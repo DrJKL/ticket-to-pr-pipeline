@@ -1,8 +1,28 @@
+import crypto from 'crypto'
 import { PubSub } from '@google-cloud/pubsub'
 import type { Pool } from 'pg'
 import { createLogger } from '@pipeline/logger'
 
 const logger = createLogger({ service: 'pr-checker' })
+
+export function verifyGitHubSignature(
+  payload: string,
+  signature: string | undefined,
+  secret: string
+): boolean {
+  if (!signature) {
+    logger.warn('Missing X-Hub-Signature-256 header')
+    return false
+  }
+
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(payload).digest('hex')
+
+  try {
+    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  } catch {
+    return false
+  }
+}
 
 const PR_CHECK_TOPIC = process.env.PR_CHECK_TOPIC || 'pr-check-requests'
 
