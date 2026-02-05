@@ -2,6 +2,18 @@ import { getPool } from '@pipeline/db'
 import type { Ticket, TicketState, AgentContext } from '@pipeline/shared'
 import type { CreateTicketInput, ListTicketsQuery } from '../types/index.js'
 
+function generateBranchName(title: string | null | undefined, ticketId: string): string {
+  if (!title) return `ticket/${ticketId.slice(0, 8)}`
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 50)
+  return slug ? `ticket/${slug}` : `ticket/${ticketId.slice(0, 8)}`
+}
+
 function parseGitHubIssueUrl(url: string): { repo: string; issueId: number } | null {
   const match = url.match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/)
   if (!match) return null
@@ -30,15 +42,18 @@ export async function createTicket(
   const contextJson = context ? JSON.stringify(context) : null
 
   if (input.notion_page_id) {
+    const branchName = generateBranchName(input.title, 'pending')
     const result = await pool.query<Ticket>(
-      `INSERT INTO tickets (notion_page_id, github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+      `INSERT INTO tickets (notion_page_id, github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context, branch, working_repo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11)
        ON CONFLICT (notion_page_id) WHERE notion_page_id IS NOT NULL DO UPDATE SET
          title = COALESCE(EXCLUDED.title, tickets.title),
          agent_vm_id = COALESCE(EXCLUDED.agent_vm_id, tickets.agent_vm_id),
          github_issue_url = COALESCE(EXCLUDED.github_issue_url, tickets.github_issue_url),
          github_issue_id = COALESCE(EXCLUDED.github_issue_id, tickets.github_issue_id),
          github_issue_repo = COALESCE(EXCLUDED.github_issue_repo, tickets.github_issue_repo),
+         branch = COALESCE(tickets.branch, EXCLUDED.branch),
+         working_repo = COALESCE(tickets.working_repo, EXCLUDED.working_repo),
          metadata = tickets.metadata || EXCLUDED.metadata,
          last_context = COALESCE(EXCLUDED.last_context, tickets.last_context),
          updated_at = NOW()
@@ -53,17 +68,22 @@ export async function createTicket(
         agentId,
         JSON.stringify(input.metadata || {}),
         contextJson,
+        branchName,
+        githubIssueRepo,
       ]
     )
     return result.rows[0]
   }
 
+  const branchName = generateBranchName(input.title, 'pending')
   const result = await pool.query<Ticket>(
-    `INSERT INTO tickets (github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+    `INSERT INTO tickets (github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context, branch, working_repo)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10)
      ON CONFLICT (github_issue_repo, github_issue_id) WHERE github_issue_id IS NOT NULL DO UPDATE SET
        title = COALESCE(EXCLUDED.title, tickets.title),
        agent_vm_id = COALESCE(EXCLUDED.agent_vm_id, tickets.agent_vm_id),
+       branch = COALESCE(tickets.branch, EXCLUDED.branch),
+       working_repo = COALESCE(tickets.working_repo, EXCLUDED.working_repo),
        metadata = tickets.metadata || EXCLUDED.metadata,
        last_context = COALESCE(EXCLUDED.last_context, tickets.last_context),
        updated_at = NOW()
@@ -77,6 +97,8 @@ export async function createTicket(
       agentId,
       JSON.stringify(input.metadata || {}),
       contextJson,
+      branchName,
+      githubIssueRepo,
     ]
   )
 
@@ -211,6 +233,7 @@ export async function setPRCreated(
      SET github_pr_url = $1, 
          github_repo = $2, 
          github_pr_number = $3,
+         working_repo = COALESCE(working_repo, $2),
          updated_at = NOW()
      WHERE id = $4
      RETURNING *`,
@@ -221,7 +244,32 @@ export async function setPRCreated(
     throw new Error('Ticket not found')
   }
 
-  const _ticket = result.rows[0]
-
   return transitionState(id, 'PR_CREATED', agentId, 'PR created')
+}
+
+export async function registerBranch(
+  id: string,
+  branch: string,
+  repo: string,
+  agentId: string | null
+): Promise<Ticket> {
+  const pool = getPool()
+
+  const result = await pool.query<Ticket>(
+    `UPDATE tickets
+     SET branch = $1,
+         working_repo = $2,
+         github_repo = COALESCE(github_repo, $2),
+         agent_vm_id = COALESCE($4, agent_vm_id),
+         updated_at = NOW()
+     WHERE id = $3
+     RETURNING *`,
+    [branch, repo, id, agentId]
+  )
+
+  if (result.rows.length === 0) {
+    throw new Error('Ticket not found')
+  }
+
+  return result.rows[0]
 }

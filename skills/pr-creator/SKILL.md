@@ -44,6 +44,24 @@ git fetch origin main
 git merge-base --is-ancestor origin/main HEAD || echo "CONFLICTS_POSSIBLE"
 ```
 
+### 1b. Register Branch
+
+Register the working branch with the pipeline API for automatic PR detection:
+
+```typescript
+// Get branch and repo info
+const branch = execSync('git branch --show-current').toString().trim()
+const remoteUrl = execSync('git remote get-url origin').toString().trim()
+const repoMatch = remoteUrl.match(/github\.com[/:]([^/]+\/[^/.]+)/)
+const repo = repoMatch ? repoMatch[1] : null
+
+if (repo) {
+  await client.registerBranch(ticketId, branch, repo)
+}
+```
+
+This enables the reconciler to detect your PR even if subsequent API calls fail.
+
 ### 2. Handle Conflicts
 
 If conflicts detected, present options:
@@ -97,7 +115,11 @@ Use this template:
 {Key decisions or edge cases from plan.md}
 
 Fixes #{issue_number}
+
+<!-- Pipeline-Ticket: {ticket_id} -->
 ```
+
+**Important:** Always include the `Pipeline-Ticket: {ticket_id}` HTML comment. This enables automatic state reconciliation even if the API call to register the PR fails.
 
 Remove Breaking/Dependencies sections if not applicable. Keep it SHORT.
 
@@ -226,6 +248,7 @@ If user chooses to wait, invoke ci-checker skill automatically.
 | `setPRCreated(id, prUrl)`            | Record PR URL, transition state, queue Notion sync |
 | `queueSync(id, action, payload)`     | Manually queue a sync action (usually not needed)  |
 | `transitionState(id, state, reason)` | Manually transition ticket state                   |
+| `registerBranch(id, branch, repo)`   | Register working branch for automatic PR detection |
 
 ### Error Handling
 

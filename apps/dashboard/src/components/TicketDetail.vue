@@ -105,6 +105,14 @@ const displayTitle = computed(() => props.ticket?.title || `Ticket ${props.ticke
             </div>
           </div>
 
+          <div v-if="ticket.branch || ticket.working_repo" class="space-y-1 text-sm">
+            <p class="text-muted-foreground">Branch</p>
+            <code class="font-mono text-xs">
+              <template v-if="ticket.working_repo">{{ ticket.working_repo }}:</template
+              >{{ ticket.branch }}
+            </code>
+          </div>
+
           <div class="flex flex-wrap gap-2">
             <a v-if="sourceUrl" :href="sourceUrl" target="_blank" rel="noopener noreferrer">
               <Button variant="outline" size="sm">

@@ -16,6 +16,8 @@ export interface MockTicketOptions {
   origin_context?: AgentContext | null
   last_context?: AgentContext | null
   metadata?: Record<string, unknown>
+  branch?: string | null
+  working_repo?: string | null
 }
 
 let ticketCounter = 0
@@ -51,6 +53,8 @@ export function createMockTicket(options: MockTicketOptions = {}): Ticket {
     locked_by: null,
     locked_at: null,
     lock_expires_at: null,
+    branch: options.branch ?? null,
+    working_repo: options.working_repo ?? null,
   }
 }
 

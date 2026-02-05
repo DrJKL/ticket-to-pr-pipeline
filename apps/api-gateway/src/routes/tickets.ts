@@ -7,6 +7,7 @@ import {
   TransitionStateSchema,
   SetPRCreatedSchema,
   ListTicketsQuerySchema,
+  RegisterBranchSchema,
 } from '../types/index.js'
 import {
   createTicket,
@@ -16,6 +17,7 @@ import {
   listTickets,
   transitionState,
   setPRCreated,
+  registerBranch,
 } from '../services/ticket-service.js'
 import { auditMiddleware } from '../middleware/audit.js'
 
@@ -177,6 +179,34 @@ tickets.post(
 
       logger.error({ err, ticketId: id }, 'Failed to set PR')
       throw new HTTPException(500, { message: 'Failed to set PR' })
+    }
+  }
+)
+
+tickets.post(
+  '/:id/branch',
+  zValidator('json', RegisterBranchSchema),
+  auditMiddleware({
+    action: 'ticket.register_branch',
+    resourceType: 'ticket',
+    getResourceId: (c) => c.req.param('id'),
+    getRequestBody: (c) => c.req.valid('json' as never) as Record<string, unknown>,
+  }),
+  async (c) => {
+    const id = c.req.param('id')
+    const { branch, repo } = c.req.valid('json')
+    const { agentId } = c.get('auth')
+
+    try {
+      const ticket = await registerBranch(id, branch, repo, agentId)
+      return c.json(ticket)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to register branch'
+      if (message.includes('not found')) {
+        throw new HTTPException(404, { message })
+      }
+      logger.error({ err, ticketId: id }, 'Failed to register branch')
+      throw new HTTPException(500, { message: 'Failed to register branch' })
     }
   }
 )

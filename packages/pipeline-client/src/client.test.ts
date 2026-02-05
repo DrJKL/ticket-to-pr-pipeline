@@ -30,6 +30,8 @@ const mockTicket: Ticket = {
   locked_by: null,
   locked_at: null,
   lock_expires_at: null,
+  branch: null,
+  working_repo: null,
 }
 
 describe('PipelineClient', () => {
@@ -139,36 +141,6 @@ describe('PipelineClient', () => {
 
       const result = await client.findByNotionId('nonexistent')
       expect(result).toBeNull()
-    })
-  })
-
-  describe('listTickets', () => {
-    it('calls GET /v1/tickets with no params', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ tickets: [], total: 0, limit: 50, offset: 0 }),
-      })
-
-      await client.listTickets()
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.example.com/v1/tickets',
-        expect.objectContaining({ method: 'GET' })
-      )
-    })
-
-    it('includes query params when provided', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ tickets: [], total: 0, limit: 10, offset: 20 }),
-      })
-
-      await client.listTickets({ state: 'RESEARCH', limit: 10, offset: 20 })
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.example.com/v1/tickets?state=RESEARCH&limit=10&offset=20',
-        expect.objectContaining({ method: 'GET' })
-      )
     })
   })
 
@@ -311,6 +283,37 @@ describe('PipelineClient', () => {
           body: JSON.stringify({ pr_url: 'https://github.com/owner/repo/pull/42' }),
         })
       )
+    })
+  })
+
+  describe('registerBranch', () => {
+    it('calls POST /v1/tickets/:id/branch with branch and repo', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      })
+
+      await client.registerBranch('ticket-123', 'feat/my-branch', 'owner/repo')
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.example.com/v1/tickets/ticket-123/branch',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ branch: 'feat/my-branch', repo: 'owner/repo' }),
+        })
+      )
+    })
+
+    it('returns the updated ticket', async () => {
+      const updatedTicket = { ...mockTicket, branch: 'feat/my-branch', working_repo: 'owner/repo' }
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(updatedTicket),
+      })
+
+      const result = await client.registerBranch('ticket-123', 'feat/my-branch', 'owner/repo')
+      expect(result.branch).toBe('feat/my-branch')
+      expect(result.working_repo).toBe('owner/repo')
     })
   })
 

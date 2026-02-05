@@ -44,6 +44,8 @@ export interface Ticket {
   updated_at: string
   completed_at: string | null
   metadata: Record<string, unknown>
+  branch: string | null
+  working_repo: string | null
 }
 
 export interface TicketListResponse {
