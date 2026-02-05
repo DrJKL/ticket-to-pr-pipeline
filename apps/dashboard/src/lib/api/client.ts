@@ -1,7 +1,7 @@
 import type { Ticket, TicketListResponse, TicketState, HealthResponse } from './types'
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app/v1'
+  import.meta.env.VITE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app/public'
 
 class ApiError extends Error {
   constructor(

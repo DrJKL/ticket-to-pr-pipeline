@@ -1,0 +1,47 @@
+import { Hono } from 'hono'
+import { zValidator } from '@hono/zod-validator'
+import { HTTPException } from 'hono/http-exception'
+import { createLogger } from '@pipeline/logger'
+import { ListTicketsQuerySchema } from '../types/index.js'
+import { getTicketById, listTickets } from '../services/ticket-service.js'
+
+const logger = createLogger({ service: 'api-gateway' })
+
+const publicRoutes = new Hono()
+
+publicRoutes.get('/tickets', zValidator('query', ListTicketsQuerySchema), async (c) => {
+  const query = c.req.valid('query')
+
+  try {
+    const result = await listTickets(query)
+    return c.json({
+      tickets: result.tickets,
+      total: result.total,
+      limit: query.limit,
+      offset: query.offset,
+    })
+  } catch (err) {
+    logger.error({ err }, 'Failed to list tickets')
+    throw new HTTPException(500, { message: 'Failed to list tickets' })
+  }
+})
+
+publicRoutes.get('/tickets/:id', async (c) => {
+  const id = c.req.param('id')
+
+  try {
+    const ticket = await getTicketById(id)
+
+    if (!ticket) {
+      throw new HTTPException(404, { message: 'Ticket not found' })
+    }
+
+    return c.json(ticket)
+  } catch (err) {
+    if (err instanceof HTTPException) throw err
+    logger.error({ err, ticketId: id }, 'Failed to get ticket')
+    throw new HTTPException(500, { message: 'Failed to get ticket' })
+  }
+})
+
+export { publicRoutes }

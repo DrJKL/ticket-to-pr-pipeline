@@ -12,6 +12,7 @@ import { health } from './routes/health.js'
 import { tickets } from './routes/tickets.js'
 import { sync } from './routes/sync.js'
 import { claim } from './routes/claim.js'
+import { publicRoutes } from './routes/public.js'
 
 const log = createLogger({ service: 'api-gateway' })
 
@@ -22,6 +23,7 @@ app.use('*', logger())
 app.use('*', loggingMiddleware)
 
 app.route('/health', health)
+app.route('/public', publicRoutes)
 
 const v1 = new Hono()
 
