@@ -35,12 +35,6 @@ else
     echo "✓ All required CLIs found"
 fi
 
-# Create runs directory
-echo
-echo "Creating runs/ directory..."
-mkdir -p "$SCRIPT_DIR/runs"
-echo "✓ runs/ directory ready"
-
 # Function to create symlinks for a directory (handles both dirs and files)
 create_symlinks() {
     local source_dir="$1"

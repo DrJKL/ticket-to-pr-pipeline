@@ -7,12 +7,14 @@ import { authMiddleware } from './middleware/auth.js'
 import { rateLimitMiddleware } from './middleware/rate-limit.js'
 import { loggingMiddleware } from './middleware/logging.js'
 import { corsMiddleware } from './middleware/cors.js'
+import { metricsMiddleware } from './middleware/metrics.js'
 
 import { health } from './routes/health.js'
 import { tickets } from './routes/tickets.js'
 import { sync } from './routes/sync.js'
 import { claim } from './routes/claim.js'
 import { publicRoutes } from './routes/public.js'
+import { metrics } from './routes/metrics.js'
 
 const log = createLogger({ service: 'api-gateway' })
 
@@ -21,8 +23,10 @@ const app = new Hono()
 app.use('*', corsMiddleware)
 app.use('*', logger())
 app.use('*', loggingMiddleware)
+app.use('*', metricsMiddleware)
 
 app.route('/health', health)
+app.route('/metrics', metrics)
 app.route('/public', publicRoutes)
 
 const v1 = new Hono()

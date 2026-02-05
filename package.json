@@ -26,11 +26,7 @@
     "dev:infra": "docker-compose -f docker/docker-compose.yml up -d",
     "dev:migrate": "dbmate --url $DATABASE_URL up",
     "dev:dashboard": "pnpm --filter @pipeline/dashboard dev",
-    "graph": "nx graph",
-    "migrate:runs": "tsx scripts/migrate-runs.ts",
-    "migrate:local-to-cloud": "tsx scripts/migrate/migrate-local-to-cloud.ts",
-    "migrate:validate": "tsx scripts/migrate/validate-migration.ts",
-    "migrate:rollback": "tsx scripts/migrate/rollback-migration.ts"
+    "graph": "nx graph"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",

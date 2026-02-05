@@ -3,6 +3,7 @@ import { getPool } from '@pipeline/db'
 import Redis from 'ioredis'
 import { PubSub } from '@google-cloud/pubsub'
 import { createLogger } from '@pipeline/logger'
+import { getUptimeSeconds, getVersion } from '../services/metrics.js'
 
 const logger = createLogger({ service: 'api-gateway' })
 
@@ -17,6 +18,8 @@ interface HealthCheck {
 interface FullHealthResponse {
   status: 'healthy' | 'degraded' | 'unhealthy'
   timestamp: string
+  uptime_seconds: number
+  version: string
   checks: {
     database: HealthCheck
     redis: HealthCheck
@@ -102,7 +105,12 @@ async function checkPubSub(): Promise<HealthCheck> {
 }
 
 health.get('/', (c) => {
-  return c.json({ status: 'ok', timestamp: new Date().toISOString() })
+  return c.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptime_seconds: getUptimeSeconds(),
+    version: getVersion(),
+  })
 })
 
 health.get('/ready', async (c) => {
@@ -133,7 +141,11 @@ health.get('/ready', async (c) => {
 })
 
 health.get('/live', (c) => {
-  return c.json({ status: 'alive', timestamp: new Date().toISOString() })
+  return c.json({
+    status: 'alive',
+    timestamp: new Date().toISOString(),
+    uptime_seconds: getUptimeSeconds(),
+  })
 })
 
 health.get('/full', async (c) => {
@@ -162,6 +174,8 @@ health.get('/full', async (c) => {
   const response: FullHealthResponse = {
     status: overallStatus,
     timestamp: new Date().toISOString(),
+    uptime_seconds: getUptimeSeconds(),
+    version: getVersion(),
     checks,
   }
 
