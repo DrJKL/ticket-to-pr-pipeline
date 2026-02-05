@@ -12,6 +12,23 @@ export const TICKET_STATES = [
 
 export type TicketState = (typeof TICKET_STATES)[number]
 
+/**
+ * Context information about the agent/machine performing an operation.
+ * Captured automatically by the pipeline client.
+ */
+export interface AgentContext {
+  /** System hostname (e.g., "gjp8", "desktop-ubuntu") */
+  hostname: string
+  /** Optional friendly VM identifier from VM_ID env var */
+  vm_id?: string
+  /** Current working directory when operation was performed */
+  cwd: string
+  /** Git repository root path (or cwd if not in a git repo) */
+  repo_path: string
+  /** ISO timestamp when context was captured */
+  timestamp?: string
+}
+
 export const VALID_TRANSITIONS: Record<TicketState, TicketState[]> = {
   INTAKE: ['RESEARCH', 'BLOCKED', 'ABANDONED'],
   RESEARCH: ['PLANNING', 'BLOCKED', 'ABANDONED', 'FAILED'],
@@ -42,6 +59,10 @@ export interface Ticket {
   title: string | null
   source: 'notion' | 'github'
   agent_vm_id: string | null
+  /** Context from when ticket was first created */
+  origin_context: AgentContext | null
+  /** Context from the most recent state transition */
+  last_context: AgentContext | null
   created_at: Date
   updated_at: Date
   completed_at: Date | null

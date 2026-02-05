@@ -76,6 +76,35 @@ const displayTitle = computed(() => props.ticket?.title || `Ticket ${props.ticke
             <StateBadge :state="ticket.state" />
           </div>
 
+          <!-- Agent Context Section -->
+          <div
+            v-if="ticket.origin_context || ticket.last_context"
+            class="grid grid-cols-2 gap-4 text-sm border-t pt-4"
+          >
+            <div v-if="ticket.origin_context" class="space-y-1">
+              <p class="text-muted-foreground">Created From</p>
+              <div class="font-mono text-xs space-y-0.5">
+                <p class="font-medium">
+                  {{ ticket.origin_context.vm_id || ticket.origin_context.hostname }}
+                </p>
+                <p class="text-muted-foreground truncate" :title="ticket.origin_context.repo_path">
+                  {{ ticket.origin_context.repo_path }}
+                </p>
+              </div>
+            </div>
+            <div v-if="ticket.last_context" class="space-y-1">
+              <p class="text-muted-foreground">Last Worked From</p>
+              <div class="font-mono text-xs space-y-0.5">
+                <p class="font-medium">
+                  {{ ticket.last_context.vm_id || ticket.last_context.hostname }}
+                </p>
+                <p class="text-muted-foreground truncate" :title="ticket.last_context.repo_path">
+                  {{ ticket.last_context.repo_path }}
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div class="flex flex-wrap gap-2">
             <a v-if="sourceUrl" :href="sourceUrl" target="_blank" rel="noopener noreferrer">
               <Button variant="outline" size="sm">

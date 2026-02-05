@@ -30,6 +30,8 @@ const mockTicket: Ticket = {
   notion_synced_at: null,
   notion_sync_error: null,
   agent_vm_id: 'agent-123',
+  origin_context: null,
+  last_context: null,
   created_at: new Date(),
   updated_at: new Date(),
   completed_at: null,
@@ -109,7 +111,8 @@ describe('ticket-service', () => {
           source: 'github',
           metadata: { key: 'value' },
         },
-        'agent-001'
+        'agent-001',
+        null // no context
       )
 
       const callArgs = mockPool.query.mock.calls[0]
@@ -122,6 +125,7 @@ describe('ticket-service', () => {
         'github',
         'agent-001',
         JSON.stringify({ key: 'value' }),
+        null, // context
       ])
     })
 
@@ -136,7 +140,8 @@ describe('ticket-service', () => {
           notion_page_id: 'notion-abc',
           source: 'notion',
         },
-        null
+        null,
+        null // no context
       )
 
       const callArgs = mockPool.query.mock.calls[0]
@@ -149,6 +154,7 @@ describe('ticket-service', () => {
         'notion',
         null,
         JSON.stringify({}),
+        null, // context
       ])
     })
 
@@ -263,28 +269,32 @@ describe('ticket-service', () => {
   })
 
   describe('transitionState', () => {
-    it('calls transition_state DB function', async () => {
+    it('calls transition_state DB function with context', async () => {
       const transitionedTicket = { ...mockTicket, state: 'RESEARCH' as const }
-      mockPool.query.mockResolvedValue({
-        rows: [transitionedTicket],
-        rowCount: 1,
-      } as QueryResult)
+      // First call: transition_state function returns success
+      // Second call: getTicketById returns the updated ticket
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [{ success: true, error_message: null }], rowCount: 1 })
+        .mockResolvedValueOnce({ rows: [transitionedTicket], rowCount: 1 })
 
-      await transitionState('uuid-123', 'RESEARCH', 'agent-abc', 'intake complete')
+      const context = { hostname: 'test-host', cwd: '/test', repo_path: '/test' }
+      await transitionState('uuid-123', 'RESEARCH', 'agent-abc', 'intake complete', context)
 
       expect(mockPool.query).toHaveBeenCalledWith(expect.stringContaining('transition_state'), [
         'uuid-123',
         'RESEARCH',
+        'api_call',
         'agent-abc',
-        'intake complete',
+        JSON.stringify({ reason: 'intake complete' }),
+        JSON.stringify(context),
       ])
     })
 
     it('casts parameters to correct types', async () => {
-      mockPool.query.mockResolvedValue({
-        rows: [mockTicket],
-        rowCount: 1,
-      } as QueryResult)
+      const transitionedTicket = { ...mockTicket, state: 'PLANNING' as const }
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [{ success: true, error_message: null }], rowCount: 1 })
+        .mockResolvedValueOnce({ rows: [transitionedTicket], rowCount: 1 })
 
       await transitionState('uuid-123', 'PLANNING', null)
 
@@ -295,26 +305,40 @@ describe('ticket-service', () => {
     })
 
     it('throws error when ticket not found', async () => {
-      mockPool.query.mockResolvedValue(mockQueryResult([]))
+      mockPool.query.mockResolvedValue({ rows: [], rowCount: 0 })
 
       await expect(transitionState('nonexistent', 'RESEARCH', null)).rejects.toThrow(
         'Ticket not found or transition failed'
       )
     })
+
+    it('throws error with message from DB function', async () => {
+      mockPool.query.mockResolvedValue({
+        rows: [{ success: false, error_message: 'Invalid transition from DONE to INTAKE' }],
+        rowCount: 1,
+      })
+
+      await expect(transitionState('uuid-123', 'INTAKE', null)).rejects.toThrow(
+        'Invalid transition from DONE to INTAKE'
+      )
+    })
   })
 
   describe('setPRCreated', () => {
+    const setupMocksForSetPRCreated = () => {
+      const prCreatedTicket = { ...mockTicket, state: 'PR_CREATED' as const }
+      mockPool.query
+        // First: UPDATE tickets with PR details
+        .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
+        // Second: transition_state function returns success
+        .mockResolvedValueOnce({ rows: [{ success: true, error_message: null }], rowCount: 1 })
+        // Third: getTicketById returns the updated ticket
+        .mockResolvedValueOnce({ rows: [prCreatedTicket], rowCount: 1 })
+    }
+
     describe('PR URL parsing', () => {
       it('extracts repo and PR number from valid URL', async () => {
-        const updatedTicket = {
-          ...mockTicket,
-          github_pr_url: 'https://github.com/owner/repo/pull/123',
-          github_pr_number: 123,
-          github_repo: 'owner/repo',
-        }
-        mockPool.query
-          .mockResolvedValueOnce({ rows: [updatedTicket], rowCount: 1 } as QueryResult)
-          .mockResolvedValueOnce({ rows: [updatedTicket], rowCount: 1 } as QueryResult)
+        setupMocksForSetPRCreated()
 
         await setPRCreated('ticket-id', 'https://github.com/owner/repo/pull/123', 'agent-xyz')
 
@@ -326,12 +350,9 @@ describe('ticket-service', () => {
       })
 
       it('handles repos with multiple path segments', async () => {
-        const prUrl = 'https://github.com/some-org/my-repo/pull/456'
-        mockPool.query
-          .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
-          .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
+        setupMocksForSetPRCreated()
 
-        await setPRCreated('ticket-id', prUrl, null)
+        await setPRCreated('ticket-id', 'https://github.com/some-org/my-repo/pull/456', null)
 
         expect(mockPool.query).toHaveBeenNthCalledWith(
           1,
@@ -360,9 +381,7 @@ describe('ticket-service', () => {
     })
 
     it('updates ticket with PR details', async () => {
-      mockPool.query
-        .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
-        .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
+      setupMocksForSetPRCreated()
 
       await setPRCreated('ticket-123', 'https://github.com/test/project/pull/99', 'agent-abc')
 
@@ -373,12 +392,7 @@ describe('ticket-service', () => {
     })
 
     it('transitions state to PR_CREATED after update', async () => {
-      mockPool.query
-        .mockResolvedValueOnce({ rows: [mockTicket], rowCount: 1 } as QueryResult)
-        .mockResolvedValueOnce({
-          rows: [{ ...mockTicket, state: 'PR_CREATED' }],
-          rowCount: 1,
-        } as QueryResult)
+      setupMocksForSetPRCreated()
 
       await setPRCreated('ticket-id', 'https://github.com/owner/repo/pull/1', 'agent-xyz')
 
@@ -390,7 +404,7 @@ describe('ticket-service', () => {
     })
 
     it('throws error when ticket not found', async () => {
-      mockPool.query.mockResolvedValue(mockQueryResult([]))
+      mockPool.query.mockResolvedValue({ rows: [], rowCount: 0 })
 
       await expect(
         setPRCreated('nonexistent', 'https://github.com/owner/repo/pull/1', null)

@@ -1,10 +1,13 @@
-import type { Ticket, TicketState } from '@pipeline/shared'
+import type { Ticket, TicketState, AgentContext } from '@pipeline/shared'
 import { PipelineAPIError } from './errors.js'
+import { captureAgentContext } from './context.js'
 
 export interface PipelineClientConfig {
   apiUrl?: string
   apiKey?: string
   agentId: string
+  /** If true, don't auto-capture context on requests. Default: false */
+  disableContextCapture?: boolean
 }
 
 export interface CreateTicketRequest {
@@ -60,11 +63,24 @@ export class PipelineClient {
   private agentId: string
   private apiKey?: string
   private heartbeatIntervals: Map<string, NodeJS.Timeout> = new Map()
+  private disableContextCapture: boolean
 
   constructor(config: PipelineClientConfig) {
     this.baseUrl = config.apiUrl ?? process.env.PIPELINE_API_URL ?? 'http://localhost:3000'
     this.agentId = config.agentId
     this.apiKey = config.apiKey
+    this.disableContextCapture = config.disableContextCapture ?? false
+  }
+
+  /**
+   * Captures the current agent context (hostname, VM_ID, cwd, repo_path).
+   * Returns null if context capture is disabled.
+   */
+  private getContext(): AgentContext | null {
+    if (this.disableContextCapture) {
+      return null
+    }
+    return captureAgentContext()
   }
 
   private async getToken(): Promise<string> {
@@ -107,7 +123,11 @@ export class PipelineClient {
   }
 
   async createTicket(data: CreateTicketRequest): Promise<Ticket> {
-    return this.request('POST', '/v1/tickets', data)
+    const context = this.getContext()
+    return this.request('POST', '/v1/tickets', {
+      ...data,
+      context,
+    })
   }
 
   async getTicket(id: string): Promise<Ticket> {
@@ -145,9 +165,11 @@ export class PipelineClient {
   }
 
   async transitionState(id: string, toState: TicketState, reason?: string): Promise<Ticket> {
+    const context = this.getContext()
     return this.request('POST', `/v1/tickets/${id}/transition`, {
       to_state: toState,
       reason,
+      context,
     })
   }
 

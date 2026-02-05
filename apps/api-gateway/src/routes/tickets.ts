@@ -36,7 +36,7 @@ tickets.post(
     const { agentId } = c.get('auth')
 
     try {
-      const ticket = await createTicket(input, agentId)
+      const ticket = await createTicket(input, agentId, input.context)
       return c.json(ticket, 201)
     } catch (err) {
       logger.error({ err }, 'Failed to create ticket')
@@ -136,12 +136,12 @@ tickets.post(
     const { agentId } = c.get('auth')
 
     try {
-      const ticket = await transitionState(id, input.to_state, agentId, input.reason)
+      const ticket = await transitionState(id, input.to_state, agentId, input.reason, input.context)
       return c.json(ticket)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to transition state'
 
-      if (message.includes('Invalid state transition') || message.includes('not found')) {
+      if (message.includes('Invalid') || message.includes('not found')) {
         throw new HTTPException(400, { message })
       }
 

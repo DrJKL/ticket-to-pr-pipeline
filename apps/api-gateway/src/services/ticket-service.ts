@@ -1,5 +1,5 @@
 import { getPool } from '@pipeline/db'
-import type { Ticket, TicketState } from '@pipeline/shared'
+import type { Ticket, TicketState, AgentContext } from '@pipeline/shared'
 import type { CreateTicketInput, ListTicketsQuery } from '../types/index.js'
 
 function parseGitHubIssueUrl(url: string): { repo: string; issueId: number } | null {
@@ -10,7 +10,8 @@ function parseGitHubIssueUrl(url: string): { repo: string; issueId: number } | n
 
 export async function createTicket(
   input: CreateTicketInput,
-  agentId: string | null
+  agentId: string | null,
+  context?: AgentContext | null
 ): Promise<Ticket> {
   const pool = getPool()
 
@@ -26,10 +27,12 @@ export async function createTicket(
     githubIssueId = parsed.issueId
   }
 
+  const contextJson = context ? JSON.stringify(context) : null
+
   if (input.notion_page_id) {
     const result = await pool.query<Ticket>(
-      `INSERT INTO tickets (notion_page_id, github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO tickets (notion_page_id, github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
        ON CONFLICT (notion_page_id) WHERE notion_page_id IS NOT NULL DO UPDATE SET
          title = COALESCE(EXCLUDED.title, tickets.title),
          agent_vm_id = COALESCE(EXCLUDED.agent_vm_id, tickets.agent_vm_id),
@@ -37,6 +40,7 @@ export async function createTicket(
          github_issue_id = COALESCE(EXCLUDED.github_issue_id, tickets.github_issue_id),
          github_issue_repo = COALESCE(EXCLUDED.github_issue_repo, tickets.github_issue_repo),
          metadata = tickets.metadata || EXCLUDED.metadata,
+         last_context = COALESCE(EXCLUDED.last_context, tickets.last_context),
          updated_at = NOW()
        RETURNING *`,
       [
@@ -48,18 +52,20 @@ export async function createTicket(
         input.source,
         agentId,
         JSON.stringify(input.metadata || {}),
+        contextJson,
       ]
     )
     return result.rows[0]
   }
 
   const result = await pool.query<Ticket>(
-    `INSERT INTO tickets (github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO tickets (github_issue_url, github_issue_id, github_issue_repo, title, source, agent_vm_id, metadata, origin_context, last_context)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
      ON CONFLICT (github_issue_repo, github_issue_id) WHERE github_issue_id IS NOT NULL DO UPDATE SET
        title = COALESCE(EXCLUDED.title, tickets.title),
        agent_vm_id = COALESCE(EXCLUDED.agent_vm_id, tickets.agent_vm_id),
        metadata = tickets.metadata || EXCLUDED.metadata,
+       last_context = COALESCE(EXCLUDED.last_context, tickets.last_context),
        updated_at = NOW()
      RETURNING *`,
     [
@@ -70,6 +76,7 @@ export async function createTicket(
       input.source || 'github',
       agentId,
       JSON.stringify(input.metadata || {}),
+      contextJson,
     ]
   )
 
@@ -149,20 +156,39 @@ export async function transitionState(
   id: string,
   toState: TicketState,
   agentId: string | null,
-  reason?: string
+  reason?: string,
+  context?: AgentContext | null
 ): Promise<Ticket> {
   const pool = getPool()
 
-  const result = await pool.query<Ticket>(
-    `SELECT * FROM transition_state($1::uuid, $2::text, $3, $4)`,
-    [id, toState, agentId, reason || null]
+  const contextJson = context ? JSON.stringify(context) : null
+
+  // Call the updated transition_state function with agent context
+  const transitionResult = await pool.query<{ success: boolean; error_message: string | null }>(
+    `SELECT * FROM transition_state($1::uuid, $2::text, $3, $4, $5::jsonb, $6::jsonb)`,
+    [
+      id,
+      toState,
+      'api_call',
+      agentId || 'system',
+      JSON.stringify({ reason: reason || null }),
+      contextJson,
+    ]
   )
 
-  if (result.rows.length === 0) {
-    throw new Error('Ticket not found or transition failed')
+  if (transitionResult.rows.length === 0 || !transitionResult.rows[0].success) {
+    const errorMsg =
+      transitionResult.rows[0]?.error_message || 'Ticket not found or transition failed'
+    throw new Error(errorMsg)
   }
 
-  return result.rows[0]
+  // Fetch and return the updated ticket
+  const ticket = await getTicketById(id)
+  if (!ticket) {
+    throw new Error('Ticket not found after transition')
+  }
+
+  return ticket
 }
 
 export async function setPRCreated(

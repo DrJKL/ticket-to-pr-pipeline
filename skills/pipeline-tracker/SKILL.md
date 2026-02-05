@@ -18,26 +18,34 @@ Parse the user's request to determine which command to run:
 
 ## Configuration
 
-**Required environment variables:**
+The skill uses the **production API** by default. No configuration needed for read-only operations.
+
+**Defaults (no setup required):**
+
+- API URL: `https://api-gateway-856475788601.us-central1.run.app`
+- Read-only endpoints at `/public/*` require no authentication
+
+**For write operations** (transitions, sync), set:
 
 ```bash
-export PIPELINE_API_URL="http://localhost:3000"  # Pipeline API server
-export AGENT_ID="pipeline-tracker"               # Identifies this agent in logs
+export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
 ```
 
 ## Command: status (default)
 
-1. **Query tickets from API:**
+1. **Query tickets from public API (no auth required):**
+
+   ```bash
+   # Use the public endpoint directly - no auth needed
+   curl -s "https://api-gateway-856475788601.us-central1.run.app/public/tickets" | jq
+   ```
+
+   Or fetch with standard HTTP request:
 
    ```typescript
-   import { PipelineClient } from '@pipeline/client'
-
-   const client = new PipelineClient({
-     apiUrl: process.env.PIPELINE_API_URL!,
-     agentId: process.env.AGENT_ID!,
-   })
-
-   const { tickets } = await client.listTickets({})
+   const API_URL = process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app'
+   const response = await fetch(`${API_URL}/public/tickets`)
+   const { tickets } = await response.json()
    ```
 
 2. **Present dashboard:**
@@ -83,10 +91,14 @@ export AGENT_ID="pipeline-tracker"               # Identifies this agent in logs
 
 Queue Notion updates for all tickets via the sync queue.
 
-1. **List tickets from API:**
+**Requires `PIPELINE_API_KEY` for authentication.**
+
+1. **List tickets from public API:**
 
    ```typescript
-   const { tickets } = await client.listTickets({})
+   const API_URL = process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app'
+   const response = await fetch(`${API_URL}/public/tickets`)
+   const { tickets } = await response.json()
    ```
 
 2. **Map state to Notion Status:**

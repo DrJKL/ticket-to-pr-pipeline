@@ -55,7 +55,22 @@ export async function getTicket(id: string): Promise<Ticket> {
 }
 
 export async function checkHealth(): Promise<HealthResponse> {
-  return request<HealthResponse>('/health')
+  // Health endpoint is at root, not under /public
+  const baseUrl = API_BASE_URL.replace(/\/public$/, '')
+  const response = await fetch(`${baseUrl}/health`, {
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+  if (!response.ok) {
+    throw new ApiError(response.status, `API error: ${response.statusText}`)
+  }
+
+  const data = await response.json()
+  // API returns { status: 'ok' }, normalize to dashboard expected format
+  return {
+    status: data.status === 'ok' ? 'healthy' : 'unhealthy',
+    timestamp: data.timestamp,
+  }
 }
 
 export { ApiError }

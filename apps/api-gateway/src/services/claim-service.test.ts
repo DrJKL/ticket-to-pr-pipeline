@@ -30,6 +30,8 @@ const mockTicket: Ticket = {
   notion_synced_at: null,
   notion_sync_error: null,
   agent_vm_id: 'agent-123',
+  origin_context: null,
+  last_context: null,
   created_at: new Date(),
   updated_at: new Date(),
   completed_at: null,

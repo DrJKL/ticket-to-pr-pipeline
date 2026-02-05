@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   createMockTicket,
+  createMockAgentContext,
   resetTicketCounter,
   createMockQueryResult,
   createMockPool,
@@ -100,6 +101,83 @@ describe('createMockTicket', () => {
     expect(ticket.locked_by).toBeNull()
     expect(ticket.locked_at).toBeNull()
     expect(ticket.lock_expires_at).toBeNull()
+  })
+
+  it('sets context fields to null by default', () => {
+    const ticket = createMockTicket()
+
+    expect(ticket.origin_context).toBeNull()
+    expect(ticket.last_context).toBeNull()
+  })
+
+  it('allows setting origin_context', () => {
+    const context = createMockAgentContext({ hostname: 'test-host', vm_id: 'test-vm' })
+    const ticket = createMockTicket({ origin_context: context })
+
+    expect(ticket.origin_context).toEqual(context)
+    expect(ticket.origin_context?.hostname).toBe('test-host')
+    expect(ticket.origin_context?.vm_id).toBe('test-vm')
+  })
+
+  it('allows setting last_context', () => {
+    const context = createMockAgentContext({ hostname: 'last-host' })
+    const ticket = createMockTicket({ last_context: context })
+
+    expect(ticket.last_context).toEqual(context)
+    expect(ticket.last_context?.hostname).toBe('last-host')
+  })
+
+  it('allows setting both contexts independently', () => {
+    const originContext = createMockAgentContext({ hostname: 'origin', vm_id: 'vm1' })
+    const lastContext = createMockAgentContext({ hostname: 'last', vm_id: 'vm2' })
+    const ticket = createMockTicket({
+      origin_context: originContext,
+      last_context: lastContext,
+    })
+
+    expect(ticket.origin_context?.hostname).toBe('origin')
+    expect(ticket.last_context?.hostname).toBe('last')
+    expect(ticket.origin_context?.vm_id).toBe('vm1')
+    expect(ticket.last_context?.vm_id).toBe('vm2')
+  })
+})
+
+describe('createMockAgentContext', () => {
+  it('creates context with default values', () => {
+    const context = createMockAgentContext()
+
+    expect(context.hostname).toBe('test-host')
+    expect(context.cwd).toBe('/home/test/project')
+    expect(context.repo_path).toBe('/home/test/project')
+    expect(context.timestamp).toBeDefined()
+  })
+
+  it('allows overriding all properties', () => {
+    const context = createMockAgentContext({
+      hostname: 'custom-host',
+      vm_id: 'custom-vm',
+      cwd: '/custom/path',
+      repo_path: '/custom/repo',
+      timestamp: '2026-02-05T00:00:00Z',
+    })
+
+    expect(context.hostname).toBe('custom-host')
+    expect(context.vm_id).toBe('custom-vm')
+    expect(context.cwd).toBe('/custom/path')
+    expect(context.repo_path).toBe('/custom/repo')
+    expect(context.timestamp).toBe('2026-02-05T00:00:00Z')
+  })
+
+  it('vm_id is undefined when not provided', () => {
+    const context = createMockAgentContext()
+
+    expect(context.vm_id).toBeUndefined()
+  })
+
+  it('vm_id is set when provided', () => {
+    const context = createMockAgentContext({ vm_id: 'my-vm' })
+
+    expect(context.vm_id).toBe('my-vm')
   })
 })
 
@@ -239,6 +317,54 @@ describe('TEST_FIXTURES', () => {
       const ticket2 = TEST_FIXTURES.tickets.intake()
 
       expect(ticket1.id).not.toBe(ticket2.id)
+    })
+
+    it('creates ticket with context', () => {
+      const ticket = TEST_FIXTURES.tickets.withContext()
+
+      expect(ticket.state).toBe('RESEARCH')
+      expect(ticket.title).toBe('Ticket With Context')
+      expect(ticket.origin_context).not.toBeNull()
+      expect(ticket.last_context).not.toBeNull()
+      expect(ticket.origin_context?.hostname).toBe('origin-host')
+      expect(ticket.origin_context?.vm_id).toBe('origin')
+      expect(ticket.last_context?.hostname).toBe('last-host')
+      expect(ticket.last_context?.vm_id).toBe('last')
+    })
+  })
+
+  describe('agentContext factories', () => {
+    it('creates desktop context', () => {
+      const context = TEST_FIXTURES.agentContext.desktop()
+
+      expect(context.hostname).toBe('desktop-ubuntu')
+      expect(context.vm_id).toBe('desktop')
+      expect(context.cwd).toContain('/home')
+      expect(context.repo_path).toBeDefined()
+    })
+
+    it('creates remote VM context', () => {
+      const context = TEST_FIXTURES.agentContext.remoteVm()
+
+      expect(context.hostname).toBe('gjp8.internal')
+      expect(context.vm_id).toBe('gjp8')
+      expect(context.cwd).toContain('worktrees')
+    })
+
+    it('creates context without VM ID', () => {
+      const context = TEST_FIXTURES.agentContext.noVmId()
+
+      expect(context.hostname).toBe('anonymous-host')
+      expect(context.vm_id).toBeUndefined()
+    })
+
+    it('context factories create unique timestamps', () => {
+      const context1 = TEST_FIXTURES.agentContext.desktop()
+      const context2 = TEST_FIXTURES.agentContext.desktop()
+
+      // Timestamps should both be defined (might be same if called quickly)
+      expect(context1.timestamp).toBeDefined()
+      expect(context2.timestamp).toBeDefined()
     })
   })
 })

@@ -21,6 +21,8 @@ const mockTicket: Ticket = {
   notion_synced_at: null,
   notion_sync_error: null,
   agent_vm_id: null,
+  origin_context: null,
+  last_context: null,
   created_at: new Date(),
   updated_at: new Date(),
   completed_at: null,
@@ -57,7 +59,7 @@ describe('PipelineClient', () => {
   })
 
   describe('createTicket', () => {
-    it('calls POST /v1/tickets with correct payload', async () => {
+    it('calls POST /v1/tickets with correct payload including context', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
         json: () => Promise.resolve(mockTicket),
@@ -76,9 +78,37 @@ describe('PipelineClient', () => {
         'https://api.example.com/v1/tickets',
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify(input),
         })
       )
+
+      // Verify body includes context
+      const call = mockFetch.mock.calls[0]
+      const body = JSON.parse(call[1].body)
+      expect(body.notion_page_id).toBe('notion-page-123')
+      expect(body.title).toBe('New Ticket')
+      expect(body.context).toBeDefined()
+      expect(body.context.hostname).toBeDefined()
+      expect(body.context.cwd).toBeDefined()
+      expect(body.context.repo_path).toBeDefined()
+    })
+
+    it('does not include context when disableContextCapture is true', async () => {
+      const noContextClient = new PipelineClient({
+        apiUrl: 'https://api.example.com',
+        agentId: 'test-agent',
+        disableContextCapture: true,
+      })
+
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      })
+
+      await noContextClient.createTicket({ notion_page_id: 'test-123', source: 'notion' })
+
+      const call = mockFetch.mock.calls[0]
+      const body = JSON.parse(call[1].body)
+      expect(body.context).toBeNull()
     })
   })
 
@@ -185,7 +215,7 @@ describe('PipelineClient', () => {
   })
 
   describe('transitionState', () => {
-    it('calls POST /v1/tickets/:id/transition with reason', async () => {
+    it('calls POST /v1/tickets/:id/transition with reason and context', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
         json: () => Promise.resolve(mockTicket),
@@ -197,12 +227,16 @@ describe('PipelineClient', () => {
         'https://api.example.com/v1/tickets/ticket-123/transition',
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({
-            to_state: 'RESEARCH',
-            reason: 'intake completed',
-          }),
         })
       )
+
+      // Verify body includes context
+      const call = mockFetch.mock.calls[0]
+      const body = JSON.parse(call[1].body)
+      expect(body.to_state).toBe('RESEARCH')
+      expect(body.reason).toBe('intake completed')
+      expect(body.context).toBeDefined()
+      expect(body.context.hostname).toBeDefined()
     })
 
     it('returns the updated ticket', async () => {
@@ -214,6 +248,25 @@ describe('PipelineClient', () => {
       const result = await client.transitionState('ticket-123', 'RESEARCH')
 
       expect(result.state).toBe('RESEARCH')
+    })
+
+    it('does not include context when disableContextCapture is true', async () => {
+      const noContextClient = new PipelineClient({
+        apiUrl: 'https://api.example.com',
+        agentId: 'test-agent',
+        disableContextCapture: true,
+      })
+
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(mockTicket),
+      })
+
+      await noContextClient.transitionState('ticket-123', 'RESEARCH')
+
+      const call = mockFetch.mock.calls[0]
+      const body = JSON.parse(call[1].body)
+      expect(body.context).toBeNull()
     })
   })
 
@@ -230,12 +283,15 @@ describe('PipelineClient', () => {
         'https://api.example.com/v1/tickets/ticket-123/transition',
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({
-            to_state: 'PLANNING',
-            reason: 'test reason',
-          }),
         })
       )
+
+      // Verify body includes context (since it calls transitionState)
+      const call = mockFetch.mock.calls[0]
+      const body = JSON.parse(call[1].body)
+      expect(body.to_state).toBe('PLANNING')
+      expect(body.reason).toBe('test reason')
+      expect(body.context).toBeDefined()
     })
   })
 

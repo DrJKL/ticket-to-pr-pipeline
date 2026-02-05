@@ -11,12 +11,22 @@ Dispatches parallel research subagents to gather comprehensive context for imple
 
 ## Configuration
 
-```bash
-# Required - API endpoint for distributed pipeline
-PIPELINE_API_URL="http://localhost:3000"
-AGENT_ID="research-orchestrator"
+Uses the **production API** by default. No configuration needed for read operations.
 
-# Local directory for working artifacts
+**Defaults (no setup required):**
+
+- API URL: `https://api-gateway-856475788601.us-central1.run.app`
+- Read-only endpoints at `/public/*` require no authentication
+
+**For write operations** (transitions), set:
+
+```bash
+export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
+```
+
+**Local directory for working artifacts:**
+
+```bash
 PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 ```
 
@@ -25,12 +35,11 @@ PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 - `ticket-intake` completed - ticket exists in API
 - `gh` CLI authenticated for GitHub research
 - Notion MCP connected (for Notion-sourced tickets)
-- `PIPELINE_API_URL` and `AGENT_ID` environment variables set
 
 ## Quick Start
 
-1. Get ticket data via API
-2. Transition to RESEARCH state
+1. Get ticket data via public API
+2. Transition to RESEARCH state (requires API key)
 3. **Detect source type** from ticket data
 4. **Load source-specific strategy** for conditional dispatch
 5. Dispatch universal + source-specific subagents in parallel
@@ -41,20 +50,19 @@ PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 
 ### Step 1: Load Ticket Data
 
-Get ticket data via the Pipeline API:
+Get ticket data via the public API (no auth required):
 
 ```typescript
-import { PipelineClient } from '@pipeline/client'
+const API_URL = process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app'
 
-const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL,
-  agentId: process.env.AGENT_ID ?? 'research-orchestrator',
-})
+// Get ticket by ID
+const response = await fetch(`${API_URL}/public/tickets/${ticketId}`)
+const ticket = await response.json()
 
-const ticket = await client.getTicket(ticketId)
-
-// Or find by Notion page ID
-const ticket = await client.findByNotionId(notionPageId)
+// Or list all tickets to find by Notion page ID
+const listResponse = await fetch(`${API_URL}/public/tickets`)
+const { tickets } = await listResponse.json()
+const ticket = tickets.find((t) => t.notion_page_id === notionPageId)
 ```
 
 Extract core fields:

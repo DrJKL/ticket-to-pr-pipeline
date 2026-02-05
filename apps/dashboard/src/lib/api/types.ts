@@ -12,6 +12,14 @@ export const TICKET_STATES = [
 
 export type TicketState = (typeof TICKET_STATES)[number]
 
+export interface AgentContext {
+  hostname: string
+  vm_id?: string
+  cwd: string
+  repo_path: string
+  timestamp?: string
+}
+
 export interface Ticket {
   id: string
   notion_page_id: string | null
@@ -30,6 +38,8 @@ export interface Ticket {
   title: string | null
   source: 'notion' | 'github'
   agent_vm_id: string | null
+  origin_context: AgentContext | null
+  last_context: AgentContext | null
   created_at: string
   updated_at: string
   completed_at: string | null

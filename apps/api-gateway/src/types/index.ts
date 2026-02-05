@@ -3,6 +3,23 @@ import { TICKET_STATES } from '@pipeline/shared'
 
 export const TicketStateSchema = z.enum(TICKET_STATES)
 
+/**
+ * Schema for agent context - captures machine/directory info for tracking
+ * where tickets were created and last worked on.
+ */
+export const AgentContextSchema = z
+  .object({
+    hostname: z.string(),
+    vm_id: z.string().optional(),
+    cwd: z.string(),
+    repo_path: z.string(),
+    timestamp: z.string().optional(),
+  })
+  .nullable()
+  .optional()
+
+export type AgentContextInput = z.infer<typeof AgentContextSchema>
+
 export const CreateTicketSchema = z
   .object({
     notion_page_id: z.string().min(1).optional(),
@@ -10,6 +27,7 @@ export const CreateTicketSchema = z
     title: z.string().optional(),
     source: z.enum(['notion', 'github']).default('notion'),
     metadata: z.record(z.unknown()).optional(),
+    context: AgentContextSchema,
   })
   .refine((data) => data.notion_page_id || data.github_issue_url, {
     message: 'Either notion_page_id or github_issue_url must be provided',
@@ -20,6 +38,7 @@ export type CreateTicketInput = z.infer<typeof CreateTicketSchema>
 export const TransitionStateSchema = z.object({
   to_state: TicketStateSchema,
   reason: z.string().optional(),
+  context: AgentContextSchema,
 })
 
 export type TransitionStateInput = z.infer<typeof TransitionStateSchema>

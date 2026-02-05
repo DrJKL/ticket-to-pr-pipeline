@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { listTickets, getTicket, checkHealth, ApiError } from './client'
-import type { Ticket, TicketListResponse, HealthResponse } from './types'
+import type { Ticket, TicketListResponse } from './types'
 
 const mockTicket: Ticket = {
   id: 'test-ticket-123',
@@ -20,6 +20,8 @@ const mockTicket: Ticket = {
   title: 'Test Ticket',
   source: 'notion',
   agent_vm_id: null,
+  origin_context: null,
+  last_context: null,
   created_at: '2024-01-15T10:00:00Z',
   updated_at: '2024-01-15T12:00:00Z',
   completed_at: null,
@@ -147,22 +149,19 @@ describe('API Client', () => {
   })
 
   describe('checkHealth', () => {
-    it('returns healthy status', async () => {
-      const mockHealth: HealthResponse = {
-        status: 'healthy',
-        timestamp: '2024-01-15T12:00:00Z',
-      }
-
+    it('returns healthy status when API returns ok', async () => {
+      // API returns { status: 'ok' }, client normalizes to { status: 'healthy' }
       ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve(mockHealth),
+        json: () => Promise.resolve({ status: 'ok', timestamp: '2024-01-15T12:00:00Z' }),
       })
 
       const result = await checkHealth()
 
-      expect(result).toEqual(mockHealth)
+      expect(result).toEqual({ status: 'healthy', timestamp: '2024-01-15T12:00:00Z' })
+      // Health endpoint is at root, not under /public
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/health'),
+        expect.stringMatching(/\/health$/),
         expect.anything()
       )
     })
