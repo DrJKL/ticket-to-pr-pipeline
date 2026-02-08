@@ -67,11 +67,12 @@ create_symlinks() {
         fi
         
         if [ -e "$target_link" ]; then
-            echo "   ⚠️  Skipping $item_name (non-symlink exists at target)"
+            rm -rf "$target_link"
+            echo "   ✓ $item_name (replaced stale copy)"
         else
-            ln -s "$item_path" "$target_link"
             echo "   ✓ $item_name"
         fi
+        ln -s "$item_path" "$target_link"
     done
 }
 
