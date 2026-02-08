@@ -40,7 +40,11 @@ const client = new PipelineClient({
   agentId: process.env.AGENT_ID!,
 })
 
-const ticket = await client.getTicket(ticketId)
+const ticket = await client.getTicket(ticketId).catch(() => null)
+if (!ticket) {
+  console.error('❌ No pipeline ticket found. Run ticket-intake first to register this ticket.')
+  // Stop here - ticket-intake must run before this skill
+}
 ```
 
 ### 2. Determine Server Type
