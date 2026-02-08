@@ -9,19 +9,29 @@ Fetches Slack thread content when tickets reference Slack discussions. Uses the 
 
 ## Configuration
 
-Required environment variables:
+Uses the **production API** by default. No configuration needed for read operations.
+
+**Defaults (no setup required):**
+
+- API URL: `https://api-gateway-856475788601.us-central1.run.app`
+- Read-only endpoints at `/public/*` require no authentication
+
+**For write operations** (state transitions), set:
 
 ```bash
-PIPELINE_API_URL="http://localhost:3000"  # Pipeline API endpoint (required)
-AGENT_ID="slack-context-fetcher"          # Agent identifier (required)
-SLACK_BOT_TOKEN="xoxb-..."                # Slack bot token (required)
+export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
+```
+
+**Required for Slack access:**
+
+```bash
+SLACK_BOT_TOKEN="xoxb-..."  # Slack bot token
 ```
 
 ## Prerequisites
 
 - `SLACK_BOT_TOKEN` env var set (xoxb-... token)
 - Bot added to relevant channels
-- Pipeline API running and accessible
 
 ## Workflow
 
@@ -91,7 +101,7 @@ echo "$SLACK_CONTEXT" > "$RUN_DIR/slack-context.md"
 import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL,
+  apiUrl: process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app',
   agentId: process.env.AGENT_ID,
 })
 

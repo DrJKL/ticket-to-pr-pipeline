@@ -9,11 +9,17 @@ Creates a GitHub PR from committed changes with proper description, labels, and 
 
 ## Configuration
 
-**Required environment variables:**
+Uses the **production API** by default. No configuration needed for read operations.
+
+**Defaults (no setup required):**
+
+- API URL: `https://api-gateway-856475788601.us-central1.run.app`
+- Read-only endpoints at `/public/*` require no authentication
+
+**For write operations** (PR registration, state transitions), set:
 
 ```bash
-export PIPELINE_API_URL="http://localhost:3000"  # Pipeline API server
-export AGENT_ID="agent-001"                      # Identifies this agent instance
+export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
 ```
 
 **Optional (for local working artifacts like plan.md):**
@@ -171,7 +177,7 @@ After creating the PR, register it with the pipeline API:
 import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL!,
+  apiUrl: process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app',
   agentId: process.env.AGENT_ID!,
 })
 

@@ -66,7 +66,10 @@ export class PipelineClient {
   private disableContextCapture: boolean
 
   constructor(config: PipelineClientConfig) {
-    this.baseUrl = config.apiUrl ?? process.env.PIPELINE_API_URL ?? 'http://localhost:3000'
+    this.baseUrl =
+      config.apiUrl ??
+      process.env.PIPELINE_API_URL ??
+      'https://api-gateway-856475788601.us-central1.run.app'
     this.agentId = config.agentId
     this.apiKey = config.apiKey
     this.disableContextCapture = config.disableContextCapture ?? false
