@@ -14,7 +14,7 @@ pnpm add @pipeline/client
 import { PipelineClient } from '@pipeline/client'
 
 const client = new PipelineClient({
-  apiUrl: 'https://pipeline-api.example.com', // optional, defaults to PIPELINE_API_URL env var or localhost:3000
+  apiUrl: 'https://pipeline-api.example.com', // optional, defaults to PIPELINE_API_URL env var or production API
   apiKey: 'your-api-key', // optional, defaults to PIPELINE_API_KEY env var
   agentId: 'agent-123',
 })
@@ -22,11 +22,11 @@ const client = new PipelineClient({
 
 ### Configuration Options
 
-| Option    | Description                             | Default                                               |
-| --------- | --------------------------------------- | ----------------------------------------------------- |
-| `apiUrl`  | Base URL of the pipeline API            | `PIPELINE_API_URL` env var or `http://localhost:3000` |
-| `apiKey`  | API key for authentication              | `PIPELINE_API_KEY` env var                            |
-| `agentId` | Unique identifier for the calling agent | Required                                              |
+| Option    | Description                             | Default                                      |
+| --------- | --------------------------------------- | -------------------------------------------- |
+| `apiUrl`  | Base URL of the pipeline API            | `PIPELINE_API_URL` env var or production API |
+| `apiKey`  | API key for authentication              | `PIPELINE_API_KEY` env var                   |
+| `agentId` | Unique identifier for the calling agent | Required                                     |
 
 ### Environment Variables
 
@@ -43,7 +43,7 @@ Set the `PIPELINE_API_KEY` environment variable or pass `apiKey` to the construc
 
 ```bash
 export PIPELINE_API_KEY="your-api-key"
-export PIPELINE_API_URL="http://localhost:3000"
+export PIPELINE_API_URL="http://localhost:3000"  # Only needed for local development
 ```
 
 ### Cloud Run (GCP Identity Token)

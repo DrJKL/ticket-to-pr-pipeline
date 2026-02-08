@@ -9,10 +9,17 @@ Checks GitHub CI status for PRs and guides fixing any failures.
 
 ## Configuration
 
+Uses the **production API** by default. No configuration needed for read operations.
+
+**Defaults (no setup required):**
+
+- API URL: `https://api-gateway-856475788601.us-central1.run.app`
+- Read-only endpoints at `/public/*` require no authentication
+
+**For write operations** (state transitions), set:
+
 ```bash
-# Required environment variables
-PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
-AGENT_ID=ci-checker                      # Agent identifier
+export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
 ```
 
 ## Prerequisites
@@ -20,7 +27,6 @@ AGENT_ID=ci-checker                      # Agent identifier
 - PR must exist
 - Must be in a git repository with GitHub remote
 - `gh` CLI authenticated
-- Pipeline API running and accessible
 
 ## Workflow
 
@@ -30,7 +36,7 @@ AGENT_ID=ci-checker                      # Agent identifier
 import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
 const client = new PipelineClient({
-  apiUrl: process.env.PIPELINE_API_URL!,
+  apiUrl: process.env.PIPELINE_API_URL || 'https://api-gateway-856475788601.us-central1.run.app',
   agentId: process.env.AGENT_ID!,
 })
 

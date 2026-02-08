@@ -380,7 +380,7 @@ describe('PipelineClient', () => {
       await clientDefault.getTicket('test-id')
 
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/v1/tickets/test-id',
+        'https://api-gateway-856475788601.us-central1.run.app/v1/tickets/test-id',
         expect.any(Object)
       )
     })

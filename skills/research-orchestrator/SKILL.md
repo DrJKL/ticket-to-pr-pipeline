@@ -311,7 +311,7 @@ When ready, load the `plan-generator` skill to begin planning.
 ```
 ❌ Missing required environment variables.
 
-PIPELINE_API_URL and AGENT_ID must be set.
+PIPELINE_API_KEY must be set for write operations. Get it from GCP Secret Manager or ask admin.
 ```
 
 ### Unknown Source Type
