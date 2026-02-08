@@ -215,8 +215,12 @@ const client = new PipelineClient({
   agentId: process.env.AGENT_ID,
 })
 
-// Fetch ticket for context
-const ticket = await client.getTicket(ticketId)
+// Verify ticket exists - fail loudly if ticket-intake wasn't run
+const ticket = await client.getTicket(ticketId).catch(() => null)
+if (!ticket) {
+  console.error('❌ No pipeline ticket found. Run ticket-intake first to register this ticket.')
+  // Stop here - ticket-intake must run before this skill
+}
 // Stack info is stored in ticket.metadata.stack
 ```
 

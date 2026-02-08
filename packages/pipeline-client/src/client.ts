@@ -95,6 +95,19 @@ export class PipelineClient {
       return process.env.PIPELINE_API_KEY
     }
 
+    try {
+      const { execSync } = await import('node:child_process')
+      const key = execSync(
+        'gcloud secrets versions access latest --secret=pipeline-api-key-dev --project=ticket-pipeline-486202',
+        { timeout: 10_000, stdio: ['pipe', 'pipe', 'pipe'] }
+      )
+        .toString()
+        .trim()
+      if (key) return key
+    } catch {
+      // gcloud not available or not authenticated, fall through to metadata server
+    }
+
     const res = await fetch(
       `http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${this.baseUrl}`,
       { headers: { 'Metadata-Flavor': 'Google' } }

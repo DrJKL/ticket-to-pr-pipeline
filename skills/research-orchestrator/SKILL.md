@@ -48,6 +48,28 @@ PIPELINE_DIR="${PIPELINE_DIR:-$HOME/repos/ticket-to-pr-pipeline}"
 
 ## Workflow
 
+### Step 0: Verify Pipeline Ticket Exists
+
+Before proceeding, confirm a ticket exists in the pipeline API. If not, run `ticket-intake` first.
+
+```typescript
+const ticket = await client.getTicket(ticketId)
+if (!ticket) {
+  throw new Error('❌ No pipeline ticket found. Run ticket-intake first to register this ticket in the pipeline API.')
+}
+```
+
+If no `ticketId` is available, search by Notion page ID or list recent tickets:
+
+```typescript
+const ticket = await client.findByNotionId(notionPageId)
+if (!ticket) {
+  console.error('❌ No pipeline ticket found for this Notion page. Run ticket-intake first.')
+  process.exit(1)
+}
+const ticketId = ticket.id
+```
+
 ### Step 1: Load Ticket Data
 
 Get ticket data via the public API (no auth required):
