@@ -48,7 +48,11 @@ Extract these properties (names may vary):
 
 **⚠️ DO NOT SKIP THIS STEP. This is a required action, not optional.**
 
-**⚠️ Follow [Notion Write Safety](docs/notion-write-safety.md) rules.**
+**⚠️ Notion Write Safety rules apply (see `$PIPELINE_DIR/docs/notion-write-safety.md` for full reference):**
+
+- **Whitelist**: Only `Status`, `GitHub PR`, and `Assignee` fields may be written
+- **Valid transitions**: Not Started → In Progress, In Progress → In Review, In Review → Done
+- **Logging**: Every write attempt MUST be logged with timestamp, field, value, previous value, skill name, and success status
 
 Use `Notion:notion-update-page` to update the ticket:
 
@@ -104,12 +108,7 @@ Store via API using `client.createTicket()`:
 
 ## Slack Thread Handling
 
-If a Slack link exists:
-
-1. Convert to browser-friendly URL format
-2. Print the link prominently
-3. Instruct user to manually copy thread content
-4. Thread content can be pasted into research phase
+If a Slack link exists, use the `slackdump` skill to fetch the thread content programmatically.
 
 ### Slack URL Conversion
 
@@ -132,15 +131,21 @@ https://comfy-organization.slack.com/archives/CHANNEL_ID/pMESSAGE_TS_NO_DOT
 
 (Remove the dot from the last timestamp and prefix with `p`)
 
-### Output Format
+### Fetching Thread Content
 
-```
-📋 **Manual Action Required:**
-Slack MCP not available. Please copy the thread content from:
-https://comfy-organization.slack.com/archives/{CHANNEL_ID}/p{MESSAGE_TS}
+Load the `slackdump` skill and use the **export-thread** workflow:
 
-Paste into the research phase when prompted.
+```bash
+# Export thread by URL
+slackdump dump "https://comfy-organization.slack.com/archives/CHANNEL_ID/pMESSAGE_TS"
+
+# Or by colon notation (channel_id:thread_ts)
+slackdump dump CHANNEL_ID:THREAD_TS
 ```
+
+Save the thread content to `$RUN_DIR/slack-context.md` and include it in the ticket metadata.
+
+> **No manual action required.** The slackdump CLI handles authentication via stored credentials at `~/.cache/slackdump/comfy-organization.bin`.
 
 ## Database Reference: Comfy Tasks
 

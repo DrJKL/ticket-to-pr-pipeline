@@ -22,16 +22,11 @@ Uses the **production API** by default. No configuration needed for read operati
 export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
 ```
 
-**Required for Slack access:**
-
-```bash
-SLACK_BOT_TOKEN="xoxb-..."  # Slack bot token
-```
-
 ## Prerequisites
 
-- `SLACK_BOT_TOKEN` env var set (xoxb-... token)
-- Bot added to relevant channels
+- `slackdump` CLI installed at `/usr/bin/slackdump`
+- Credentials stored at `~/.cache/slackdump/comfy-organization.bin`
+- If auth fails, load `slackdump` skill and read `reference/auth.md`
 
 ## Workflow
 
@@ -49,24 +44,32 @@ Extract:
 - `channel_id`: C07ABCD1234
 - `thread_ts`: 1234567890.123456 (insert decimal before last 6 digits)
 
-### 2. Fetch Thread Content
+### 2. Fetch Thread Content via slackdump
+
+Use the `slackdump` skill's **export-thread** workflow:
 
 ```bash
-CHANNEL="C07ABCD1234"
-THREAD_TS="1234567890.123456"
+THREAD_URL="https://comfy-organization.slack.com/archives/$CHANNEL/$THREAD_TS_NO_DOT"
 
-curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
-  "https://slack.com/api/conversations.replies?channel=$CHANNEL&ts=$THREAD_TS" | \
-  jq '.messages[] | {user: .user, text: .text, ts: .ts}'
+# Export the thread
+slackdump dump "$THREAD_URL"
+
+# Or using colon notation
+slackdump dump "$CHANNEL:$THREAD_TS"
 ```
+
+> **Note:** Load the `slackdump` skill for detailed instructions. Use the `reference/export-thread.md` workflow.
 
 ### 3. Resolve User Names
 
+User names are included in slackdump export output. If additional resolution is needed:
+
 ```bash
-curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
-  "https://slack.com/api/users.info?user=$USER_ID" | \
-  jq -r '.user.real_name'
+# List users in the workspace
+slackdump list users
 ```
+
+> Load the `slackdump` skill and use `reference/discover.md` for user lookup.
 
 ### 4. Format for Context
 
@@ -135,11 +138,11 @@ During ticket-intake, if Slack URLs detected:
 
 ## Error Handling
 
-| Error               | Cause              | Resolution            |
-| ------------------- | ------------------ | --------------------- |
-| `channel_not_found` | Invalid channel ID | Verify URL            |
-| `not_in_channel`    | Bot not added      | Add bot to channel    |
-| `invalid_auth`      | Bad token          | Check SLACK_BOT_TOKEN |
+| Error               | Cause              | Resolution                                      |
+| ------------------- | ------------------ | ----------------------------------------------- |
+| `channel_not_found` | Invalid channel ID | Verify URL                                      |
+| `not_in_channel`    | Bot not added      | Add bot to channel                              |
+| `invalid_auth`      | Bad credentials    | Load `slackdump` skill, see `reference/auth.md` |
 
 ## Output Artifacts
 

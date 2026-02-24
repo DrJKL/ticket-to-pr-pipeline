@@ -680,8 +680,8 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 
 const ALLOWED_ORIGINS = [
-  'https://dashboard-ticket-pipeline.web.app',
-  'https://dashboard-ticket-pipeline.firebaseapp.com',
+  'https://ticket-pipeline-dashboard.web.app',
+  'https://ticket-pipeline-dashboard.firebaseapp.com',
   'http://localhost:5173',
   'http://localhost:4173',
 ]
