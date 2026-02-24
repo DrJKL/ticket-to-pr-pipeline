@@ -621,7 +621,7 @@ gcloud auth application-default login
 6. **Step 3 - Firebase Console:**
    - Click **"Continue to console"**
 
-**Your dashboard URL will be:** `https://ticket-pipeline-486202.web.app`
+**Your dashboard URL will be:** `https://ticket-pipeline-dashboard.web.app`
 
 ### 7.3 Create Firebase Service Account for GitHub Actions
 
@@ -679,7 +679,7 @@ The dashboard will auto-deploy on pushes to `main` that modify `apps/dashboard/`
 
 1. Go to [Firebase Hosting Console](https://console.firebase.google.com/project/ticket-pipeline-486202/hosting/sites)
 2. You should see your deployment with a green checkmark
-3. Click the URL to view your dashboard: `https://ticket-pipeline-486202.web.app`
+3. Click the URL to view your dashboard: `https://ticket-pipeline-dashboard.web.app`
 
 ---
 

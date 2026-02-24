@@ -1,10 +1,10 @@
 import { cors } from 'hono/cors'
 
 const ALLOWED_ORIGINS = [
-  'https://dashboard-ticket-pipeline.web.app',
-  'https://dashboard-ticket-pipeline.firebaseapp.com',
-  'https://ticket-pipeline-486202.web.app',
-  'https://ticket-pipeline-486202.firebaseapp.com',
+  'https://ticket-pipeline-dashboard.web.app',
+  'https://ticket-pipeline-dashboard.firebaseapp.com',
+  'https://ticket-pipeline-486202-ec4a0.web.app',
+  'https://ticket-pipeline-486202-ec4a0.firebaseapp.com',
   'http://localhost:5173',
   'http://localhost:4173',
 ]

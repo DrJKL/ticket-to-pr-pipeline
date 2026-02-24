@@ -14,6 +14,7 @@ A distributed, AI-powered pipeline that transforms tickets into production-ready
 
 | Resource                     | URL                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Dashboard**                | <https://ticket-pipeline-dashboard.web.app>                                                                      |
 | **API Gateway (Production)** | <https://api-gateway-856475788601.us-central1.run.app>                                                           |
 | **GCP Console**              | [Cloud Run Services](https://console.cloud.google.com/run?project=ticket-pipeline-486202)                        |
 | **Cloud SQL**                | [pipeline-db-dev](https://console.cloud.google.com/sql/instances/pipeline-db-dev?project=ticket-pipeline-486202) |
@@ -85,6 +86,10 @@ flowchart TB
         end
     end
 
+    subgraph UI["Dashboard"]
+        Dashboard[Vue 3 Dashboard<br/>Firebase Hosting]
+    end
+
     subgraph External["External APIs"]
         Notion[Notion API]
         GitHub[GitHub API]
@@ -92,6 +97,7 @@ flowchart TB
 
     A1 & A2 & AN --> S1 & S2 & S3 & S4 & S5
     S1 & S2 & S3 & S4 & S5 -->|state updates| GW
+    Dashboard -->|read state| GW
     GW --> DB
     GW --> Redis
     GW --> PS1 & PS2
@@ -105,14 +111,15 @@ flowchart TB
 
 ### Key Components
 
-| Component        | Purpose                                                             |
-| ---------------- | ------------------------------------------------------------------- |
-| **API Gateway**  | REST API for agents to read/write ticket state (with audit logging) |
-| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues, audits |
-| **Redis**        | Distributed locks, rate limiting, caching                           |
-| **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates             |
-| **notion-sync**  | Updates Notion pages with pipeline state                            |
-| **retry-worker** | Handles failed messages with exponential backoff                    |
+| Component        | Purpose                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| **Dashboard**    | Vue 3 web UI for visualizing pipeline state ([live](https://ticket-pipeline-dashboard.web.app)) |
+| **API Gateway**  | REST API for agents to read/write ticket state (with audit logging)                             |
+| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues, audits                             |
+| **Redis**        | Distributed locks, rate limiting, caching                                                       |
+| **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates                                         |
+| **notion-sync**  | Updates Notion pages with pipeline state                                                        |
+| **retry-worker** | Handles failed messages with exponential backoff                                                |
 
 ---
 
@@ -129,7 +136,7 @@ flowchart TB
 
 ```bash
 # Clone and install dependencies
-git clone https://github.com/your-org/ticket-to-pr-pipeline.git
+git clone https://github.com/christian-byrne/ticket-to-pr-pipeline.git
 cd ticket-to-pr-pipeline
 pnpm install
 
@@ -165,6 +172,7 @@ pnpm nx serve pr-checker
 ticket-to-pr-pipeline/
 ├── apps/                      # Deployable services
 │   ├── api-gateway/           # REST API for agent state management
+│   ├── dashboard/             # Vue 3 pipeline dashboard (Firebase Hosting)
 │   ├── notion-sync/           # Notion synchronization worker
 │   ├── pr-checker/            # GitHub PR status checker
 │   └── retry-worker/          # Dead letter queue processor
@@ -263,6 +271,8 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 
 ## Documentation
 
+- [Dashboard](https://ticket-pipeline-dashboard.web.app) — Live pipeline dashboard (ticket states, progress tracking)
+- [Dashboard README](apps/dashboard/README.md) — Dashboard development and deployment guide
 - [API-First Design](docs/api-first-design.md) — Contract-first workflow, OpenAPI spec, type generation
 - [OpenAPI Spec](apps/api-gateway/openapi.yaml) — Full API specification (source of truth)
 - [Client SDK Reference](packages/pipeline-client/README.md) — TypeScript client usage
@@ -270,6 +280,7 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 - [Architecture Design](docs/distributed-architecture.md) — Full system design, state machine, monitoring
 - [Development Guide](docs/development.md) — Local setup, running tests, adding workers, debugging
 - [Monitoring & Alerting](docs/monitoring.md) — GCP Cloud Monitoring and Grafana integration
+- [Notion Write Safety](docs/notion-write-safety.md) — Rules for writing to Notion (field whitelist, transitions, logging)
 - [ADR 001: Distributed Architecture](docs/adr/001-distributed-architecture.md) — Why we chose this approach
 - [ADR 002: API Key Authentication](docs/adr/002-api-key-authentication.md) — Proposed auth design
 - [Contributing](CONTRIBUTING.md) — Development workflow and guidelines
