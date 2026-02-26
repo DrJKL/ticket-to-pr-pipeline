@@ -5,7 +5,7 @@ description: 'Review external GitHub PRs with human approval for each comment. U
 
 # Reviewing External PRs
 
-Reviews GitHub pull requests and posts human-approved inline comments. Checkout the PR branch locally, analyze changes, compile review findings, get approval for each comment, then post approved comments as natural-sounding inline reviews.
+Reviews GitHub pull requests and posts human-approved inline comments as a single batched review. Checks out the PR branch locally, analyzes changes, compiles review findings using conventional comments format, gets human approval, then posts all approved comments in one review submission.
 
 ## When to Use
 
@@ -26,7 +26,7 @@ Reviews GitHub pull requests and posts human-approved inline comments. Checkout 
 Use worktree-utils to create a local worktree tracking the PR branch:
 
 ```bash
-# Extract branch name from PR
+# Extract repo info and branch name from PR
 gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headRefName
 
 # Create worktree tracking the branch
@@ -41,11 +41,11 @@ Focus only on commits from this PR, not upstream changes:
 # List PR commits
 git log --oneline origin/main..HEAD
 
+# Get the actual diff for PR-only changes
+git diff origin/main...HEAD
+
 # Get changed files specific to PR
 git diff origin/main...HEAD --name-only
-
-# Get the actual diff
-git diff origin/main...HEAD
 ```
 
 ### 3. Read and Understand Changes
@@ -55,119 +55,242 @@ For each changed file:
 1. Read the full file to understand context
 2. Read the diff to understand what changed
 3. Check for AGENTS.md or project conventions
-4. Understand the PR's purpose from description/commits
+4. Understand the PR's purpose from description and commits
 
 ### 4. Compile Review Findings
 
-Generate a list of potential comments. For each finding, include:
-
-- File path and line number
-- Category: Question, Suggestion, Issue, or Nitpick
-- Draft comment text
+Generate a list of potential comments using conventional comments format.
 
 **Important filtering rules:**
 
-- Skip positive feedback entirely (not helpful, always skipped)
-- Skip obvious/trivial observations
-- Focus on actionable items: bugs, improvements, clarifying questions
-- Prefix nitpicks with "nit:" to signal low priority
+- Never include positive feedback or praise (always skipped, not actionable)
+- Skip obvious or trivial observations
+- Focus on actionable items: bugs, questions, improvements
+- Make it clear whether each comment is optional or required
+- For optional items that should be done eventually, mark for followup issue creation
 
 ### 5. Present Findings for Approval
 
-Show the user each finding with its draft comment:
+Show the user each finding with its draft comment text:
 
 ```
 ## Review Findings
 
-**[1] src/components/Foo.vue:42 - Question**
-Draft: Just confirming: both key and label are set to item.id here. Is that intentional given the interface expects different values?
+[1] src/components/Foo.vue:42 - question
+Draft: question: both key and label are set to item.id here. Is that the intended mapping? The naming is a bit confusing since item.label is the translated value.
 
-**[2] src/utils/parser.ts:128 - Nitpick**
-Draft: nit: this split assumes the delimiter won't appear in the value. Probably fine since the format is controlled, but worth noting.
+[2] src/utils/parser.ts:128 - nitpick
+Draft: nitpick (non-blocking): this split assumes the delimiter won't appear in the value. Probably fine since the format is controlled, but worth keeping in mind.
 
-**[3] src/stores/userStore.ts:55 - Issue**
-Draft: This computed property recalculates on every access. Consider memoizing if called frequently.
+@coderabbitai Make an Issue to do this in a followup PR on a future date
+
+[3] src/stores/userStore.ts:55 - issue
+Draft: issue: this computed recalculates on every access since the dependency array changes each render. Consider memoizing or restructuring to avoid repeated work.
 
 ---
 
 Which comments should I post? (e.g., "1, 2" or "all" or "none")
 ```
 
-### 6. Revise Approved Comments
+Wait for human decision.
 
-Before posting, ensure each approved comment:
+### 6. Choose Review Event Type
 
-- Uses natural, conversational language
-- Avoids metadata tags, bold formatting, or emdashes
-- Sounds like a human wrote it (not formal or robotic)
-- Is concise and direct
-- Asks questions genuinely, not rhetorically
-
-**Good examples:**
-- "nit: the HTML entity works fine, though you might consider a CSS approach if this pattern shows up elsewhere."
-- "This split assumes the delimiter won't appear in values. Probably fine since the format is controlled, but worth keeping in mind."
-- "Just confirming: both key and label are set to item.id here. Is that the intended mapping?"
-
-**Bad examples:**
-- "**Issue:** The implementation does not handle edge cases properly."
-- "I noticed that this code — while functional — could be improved."
-- "Great job on this implementation! One small suggestion..."
-
-### 7. Show Final Draft Before Posting
-
-Present the exact comment that will be posted:
+After approval, ask the user what type of review to submit:
 
 ```
-Posting to src/components/Foo.vue:42:
-> Just confirming: both key and label are set to item.id here. Is that the intended mapping?
+How should I submit this review?
+1. COMMENT - just leave feedback, no approval decision
+2. APPROVE - approve the PR (use when all comments are nits/non-blocking)
+3. REQUEST_CHANGES - request changes before merge (use when blocking issues exist)
+```
+
+Use this decision tree from the team's guidelines:
+- All comments are nits/non-blocking -> APPROVE with comments
+- Has blocking issues -> REQUEST_CHANGES
+- Just questions/discussion -> COMMENT
+- Not confident enough to approve -> COMMENT with "LGTM" in body
+
+### 7. Revise Approved Comments
+
+Before posting, ensure each approved comment follows conventional comments format and sounds natural:
+
+**Format:** `<label> [decorations]: <subject>`
+
+Labels:
+- `nitpick:` - trivial preference-based, always non-blocking
+- `suggestion:` - proposes an improvement, explain what and why
+- `issue:` - highlights a specific problem
+- `question:` - potential concern, asking for clarification
+- `todo:` - small necessary change
+- `note:` - always non-blocking, informational
+
+Decorations (in parentheses after label):
+- `(non-blocking)` - should not prevent merge
+- `(blocking)` - must be resolved before merge
+- `(if-minor)` - resolve only if the fix is trivial
+
+**For nits and non-blocking suggestions intended as followup work**, append this at the end of the comment in a new paragraph:
+
+```
+@coderabbitai Make an Issue to do this in a followup PR on a future date
+```
+
+**Good examples:**
+- "nitpick (non-blocking): the HTML entity works fine, though you might consider a CSS approach if this separator pattern shows up elsewhere.\n\n@coderabbitai Make an Issue to do this in a followup PR on a future date"
+- "question: both key and label are set to item.id here. Is that the intended mapping?"
+- "issue: this split assumes the delimiter won't appear in values. If a subcategory ever contains `/` this will silently break."
+- "suggestion (non-blocking): consider extracting this into a shared utility since the pattern appears in three places."
+
+**Bad examples:**
+- "**Issue:** The implementation does not handle edge cases properly." (bold formatting)
+- "I noticed that this code -- while functional -- could be improved." (emdashes, vague)
+- "Great job on this! One small suggestion..." (praise, filler)
+
+### 8. Show Final Review Before Posting
+
+Present the complete review that will be submitted:
+
+```
+Submitting as: COMMENT
+
+Comment 1 on src/components/Foo.vue:42:
+> question: both key and label are set to item.id here. Is that the intended mapping?
+
+Comment 2 on src/utils/parser.ts:128:
+> nitpick (non-blocking): this split assumes the delimiter won't appear in values.
+>
+> @coderabbitai Make an Issue to do this in a followup PR on a future date
 
 Proceed? (y/n)
 ```
 
-### 8. Post Inline Comments
+### 9. Post as a Single Batched Review
 
-Use GitHub API to post inline review comments:
+Use the GitHub Reviews API to submit all comments in one review:
 
 ```bash
-gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments \
-  -f body="<comment text>" \
-  -f path="<file path>" \
-  -f commit_id="$(git rev-parse HEAD)" \
-  -F line=<line number> \
-  -f side=RIGHT
+# Build the JSON payload with all comments
+gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/reviews \
+  --method POST \
+  -f event="COMMENT" \
+  -f body="" \
+  --input comments.json
 ```
 
-### 9. Summary
+The JSON payload structure:
 
-After posting all approved comments:
+```json
+{
+  "event": "COMMENT",
+  "body": "",
+  "comments": [
+    {
+      "path": "src/components/Foo.vue",
+      "line": 42,
+      "side": "RIGHT",
+      "body": "question: both key and label are set to item.id here. Is that the intended mapping?"
+    },
+    {
+      "path": "src/utils/parser.ts",
+      "line": 128,
+      "side": "RIGHT",
+      "body": "nitpick (non-blocking): this split assumes the delimiter won't appear in values.\n\n@coderabbitai Make an Issue to do this in a followup PR on a future date"
+    }
+  ]
+}
+```
+
+In practice, construct and POST this with `gh api`:
+
+```bash
+gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/reviews \
+  --method POST \
+  --input <(cat <<'EOF'
+{
+  "commit_id": "<HEAD_SHA>",
+  "event": "COMMENT",
+  "body": "",
+  "comments": [ ... ]
+}
+EOF
+)
+```
+
+### 10. Reassign PR After Review
+
+Per team guidelines, `Assignee` signals whose turn it is next. After posting the review:
+
+1. Remove yourself from Assignees
+2. Add the PR author as Assignee (so they know it's their turn)
+
+```bash
+# Get your own GitHub username
+SELF=$(gh api user -q .login)
+
+# Get PR author
+AUTHOR=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json author -q .author.login)
+
+# Remove self from assignees
+gh api repos/<OWNER>/<REPO>/issues/<PR_NUMBER>/assignees \
+  --method DELETE \
+  -f "assignees[]=$SELF"
+
+# Add author as assignee
+gh api repos/<OWNER>/<REPO>/issues/<PR_NUMBER>/assignees \
+  --method POST \
+  -f "assignees[]=$AUTHOR"
+```
+
+### 11. Summary
+
+After posting:
 
 ```
-Posted 3 inline review comments on PR #9195:
+Posted review with 3 inline comments on PR #9195 (as COMMENT):
 - src/components/SettingGroup.vue:12 (nitpick)
-- src/utils/useSettingSearch.ts:148 (observation)
-- src/components/SettingDialog.vue:129 (question)
+- src/utils/useSettingSearch.ts:148 (question)
+- src/components/SettingDialog.vue:129 (issue)
+
+Assignee updated: removed @you, added @author
 
 View at: https://github.com/OWNER/REPO/pull/9195
 ```
 
-## Comment Categories
+## Conventional Comments Reference
 
-| Category | When to Use | Prefix |
-|----------|-------------|--------|
-| Question | Need clarification on intent or behavior | None |
-| Suggestion | Proposing an improvement (optional) | "Consider..." |
-| Issue | Potential bug or problem | Describe the issue directly |
-| Nitpick | Minor style/preference | "nit:" |
+| Label | When to Use | Blocking? |
+|-------|-------------|-----------|
+| `nitpick:` | Trivial preference, author chooses | Never |
+| `suggestion:` | Proposes improvement, explain why | Varies |
+| `issue:` | Specific problem found | Usually |
+| `question:` | Potential concern, need clarification | No |
+| `todo:` | Small necessary change | Yes |
+| `note:` | Informational, highlight for reader | Never |
+
+Decorations: `(non-blocking)`, `(blocking)`, `(if-minor)`, `(security)`, `(test)`
+
+## Team PR Review Guidelines
+
+These rules come from the team's Frontend PR Guidelines:
+
+1. **Assignee = whose turn it is.** After reviewing, reassign to author. Author reassigns back when changes are addressed.
+2. **Comment clarity.** Always make it clear if a comment is optional (`nitpick:`, `(non-blocking)`) or required (no prefix, `issue:`, `(blocking)`).
+3. **Follow-up work.** If deferring work, must create a tracking issue. Use `@coderabbitai please make a tracking issue for this and assign me` in the comment.
+4. **Reviewers resolve their own comments.** Authors should not resolve reviewer comments (except bot comments and acknowledged nits).
+5. **No prefix = required change.** A comment without a conventional label is treated as blocking and must be addressed before merge.
 
 ## Rules
 
-1. **Never post positive feedback** - it's not actionable and wastes reviewer/author time
-2. **Never use bold, italics, or markdown formatting** in comments
-3. **Never use emdashes** (use regular dashes or commas)
-4. **Never sound robotic** - write like a helpful colleague, not a linter
+1. **Never post positive feedback** - not actionable, wastes time
+2. **Never use bold, italics, or markdown formatting in labels** - write plaintext conventional comments
+3. **Never use emdashes** - use regular dashes or commas
+4. **Never sound robotic** - write like a helpful colleague
 5. **Always get human approval** before posting any comment
-6. **Always show the exact text** that will be posted
-7. **Prefix nitpicks with "nit:"** so authors know it's low priority
+6. **Always show the exact review** that will be posted
+7. **Always batch comments into a single review** - never post individual comments
+8. **Always reassign** after posting the review
+9. **Tag @coderabbitai for followup issues** on non-blocking items that should be done eventually
 
 ## Cleanup
 
