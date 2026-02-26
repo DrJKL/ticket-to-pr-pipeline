@@ -89,15 +89,15 @@ For each unresolved thread, do the following:
 3. **Check if the author replied** to the thread
 4. **Categorize** the thread into one of these buckets:
 
-| Situation                                           | Action                                                                    |
-| --------------------------------------------------- | ------------------------------------------------------------------------- |
-| Fix is implemented in code, no reply from author    | Resolve silently (no comment needed)                                      |
-| Fix is implemented in code, author replied          | Reply briefly acknowledging + Resolve                                     |
-| Author replied with valid pushback                  | Reply agreeing with concise friendly message + Resolve                    |
-| Author replied with invalid pushback                | Reply gently explaining why the original feedback stands. Do NOT resolve. |
-| Feedback is a nit/non-blocking, author acknowledged | Resolve (nits can be resolved once acknowledged)                          |
-| Not yet addressed, no reply                         | Leave unresolved - report to user                                         |
-| Should be a followup issue                          | Tag @coderabbitai + Resolve (see below)                                   |
+| Situation                                           | Action                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Fix is implemented in code, no reply from author    | Resolve silently (no comment needed)                                                    |
+| Fix is implemented in code, author replied          | Reply briefly acknowledging + Resolve                                                   |
+| Author replied with valid pushback                  | Reply agreeing with concise friendly message + Resolve                                  |
+| Author replied with invalid pushback                | Reply gently explaining why the original feedback stands. Do NOT resolve.               |
+| Feedback is a nit/non-blocking, author acknowledged | Tag @coderabbitai for followup issue + Resolve (nits can be resolved once acknowledged) |
+| Not yet addressed, no reply                         | Leave unresolved - report to user                                                       |
+| Should be a followup issue                          | Tag @coderabbitai + Resolve (see below)                                                 |
 
 ### 5. Resolve a Thread
 
@@ -192,7 +192,7 @@ When replying to threads, use these labels where appropriate. This keeps communi
 
 | Label         | When to Use                           | Blocking? |
 | ------------- | ------------------------------------- | --------- |
-| `nitpick:`    | Trivial preference, author chooses    | Never     |
+| `nit:`        | Trivial preference, author chooses    | Never     |
 | `suggestion:` | Proposes improvement, explain why     | Varies    |
 | `issue:`      | Specific problem found                | Usually   |
 | `question:`   | Potential concern, need clarification | No        |
