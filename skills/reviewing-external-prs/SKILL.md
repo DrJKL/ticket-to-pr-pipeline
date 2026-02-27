@@ -89,6 +89,7 @@ Convert EVERY finding from the orchestrator into a conventional comment. **Do NO
 The ONLY things to exclude:
 - Positive feedback or praise (not actionable)
 - Exact duplicates (same file:line, same issue — already handled by orchestrator dedup)
+- Factually wrong findings (agent misread the code, references a line that doesn't exist, or describes behavior that is demonstrably incorrect — verify before dropping)
 
 **For each finding, convert to conventional comment format:**
 
