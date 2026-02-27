@@ -82,22 +82,23 @@ Pass to the orchestrator:
 
 **Do NOT skip this step.** Do NOT manually review files instead. Do NOT use `gh pr diff` — use `git diff` from the local worktree. The orchestrator must run.
 
-### 4. Compile Review Findings
+### 4. Convert ALL Findings to Review Comments
 
-Take the orchestrator's compiled findings and convert them into conventional comments suitable for a PR review.
+Convert EVERY finding from the orchestrator into a conventional comment. **Do NOT drop, filter, or condense findings.** The human decides what to post in step 5.
 
-**Important filtering rules:**
+The ONLY things to exclude:
+- Positive feedback or praise (not actionable)
+- Exact duplicates (same file:line, same issue — already handled by orchestrator dedup)
 
-- Never include positive feedback or praise (always skipped, not actionable)
-- Skip obvious or trivial observations
-- Focus on actionable items: bugs, questions, improvements
-- Make it clear whether each comment is optional or required
-- For optional items that should be done eventually, mark for followup issue creation
+**For each finding, convert to conventional comment format:**
+
 - Map orchestrator severities to conventional comment labels:
   - Critical → `issue:` or `todo:` (blocking)
   - Major → `issue:` or `suggestion:` (varies)
   - Minor → `suggestion: (non-blocking)` or `nitpick:`
   - Nitpick → `nitpick: (non-blocking)`
+- Make it clear whether each comment is optional or required
+- For optional items that should be done eventually, mark for followup issue creation
 
 ### 5. Present Findings for Approval
 
