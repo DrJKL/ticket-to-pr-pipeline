@@ -103,28 +103,38 @@ The ONLY things to exclude:
 
 ### 5. Present Findings for Approval
 
-Show the user each finding with its draft comment text:
+Show the user each finding with its draft comment text. **Do NOT auto-add `@coderabbitai` tags.** The human chooses which comments get tracking issues.
 
 ```
 ## Review Findings
 
 [1] src/components/Foo.vue:42 - question
-Draft: question: both key and label are set to item.id here. Is that the intended mapping? The naming is a bit confusing since item.label is the translated value.
+Draft: question: both key and label are set to item.id here. Is that the intended mapping?
 
 [2] src/utils/parser.ts:128 - nitpick
-Draft: nitpick (non-blocking): this split assumes the delimiter won't appear in the value. Probably fine since the format is controlled, but worth keeping in mind.
-
-@coderabbitai Make an Issue to do this in a followup PR on a future date
+Draft: nitpick (non-blocking): this split assumes the delimiter won't appear in the value.
 
 [3] src/stores/userStore.ts:55 - issue
-Draft: issue: this computed recalculates on every access since the dependency array changes each render. Consider memoizing or restructuring to avoid repeated work.
+Draft: issue: this computed recalculates on every access since the dependency array changes each render.
 
 ---
 
-Which comments should I post? (e.g., "1, 2" or "all" or "none")
+Which comments should I post?
+- Numbers to post: "1, 2, 3"
+- Add "cr" suffix to create a @coderabbitai tracking issue: "1, 2cr, 3"
+- "all" or "none"
+
+Example: "1, 3cr" → post comment 1 as-is, post comment 3 with @coderabbitai tag appended
 ```
 
 Wait for human decision.
+
+**Handling the response:**
+- Plain number (e.g., `2`): post the comment as drafted
+- Number with `cr` suffix (e.g., `2cr`): append `\n\n@coderabbitai Make an Issue to do this in a followup PR on a future date` to the comment body before posting
+- `all`: post all comments as drafted (no cr tags unless specified)
+- `allcr`: post all with cr tags
+- `none`: skip posting
 
 ### 6. Choose Review Event Type
 
