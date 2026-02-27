@@ -48,18 +48,24 @@ git diff origin/main...HEAD
 git diff origin/main...HEAD --name-only
 ```
 
-### 3. Read and Understand Changes
+### 3. Analyze Changes Using Review Orchestrator
 
-For each changed file:
+Use the `review-orchestrator` skill to run the full suite of 12 parallel review agents against the PR changes. This replaces manual file-by-file reading with comprehensive automated analysis.
 
-1. Read the full file to understand context
-2. Read the diff to understand what changed
-3. Check for AGENTS.md or project conventions
-4. Understand the PR's purpose from description and commits
+```
+Use skill: review-orchestrator
+
+Context:
+- Changed files: (from step 2)
+- Diff: git diff origin/main...HEAD
+- PR description and purpose from step 2
+```
+
+The orchestrator dispatches all 12 agents (AI multi-model reviewers, static analysis tools, and skill-based reviewers) and returns a compiled, deduplicated, severity-sorted report.
 
 ### 4. Compile Review Findings
 
-Generate a list of potential comments using conventional comments format.
+Take the orchestrator's compiled findings and convert them into conventional comments suitable for a PR review.
 
 **Important filtering rules:**
 
@@ -68,6 +74,11 @@ Generate a list of potential comments using conventional comments format.
 - Focus on actionable items: bugs, questions, improvements
 - Make it clear whether each comment is optional or required
 - For optional items that should be done eventually, mark for followup issue creation
+- Map orchestrator severities to conventional comment labels:
+  - Critical → `issue:` or `todo:` (blocking)
+  - Major → `issue:` or `suggestion:` (varies)
+  - Minor → `suggestion: (non-blocking)` or `nitpick:`
+  - Nitpick → `nitpick: (non-blocking)`
 
 ### 5. Present Findings for Approval
 
