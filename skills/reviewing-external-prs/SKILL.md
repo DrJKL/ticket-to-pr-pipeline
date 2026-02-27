@@ -21,31 +21,46 @@ Reviews GitHub pull requests and posts human-approved inline comments as a singl
 
 ## Workflow
 
-### 1. Checkout the PR Branch
+### 1. Checkout the PR Branch Locally
 
-Use worktree-utils to create a local worktree tracking the PR branch:
+**You MUST create a local worktree before doing anything else.** This gives all review agents access to full file context, enables static analysis tools, and enables git blame.
 
 ```bash
 # Extract repo info and branch name from PR
-gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headRefName
+BRANCH=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headRefName)
 
-# Create worktree tracking the branch
-wt-continue <repo-name> <branch-name>
+# Create worktree tracking the branch (wt-continue is available on all workers)
+wt-continue <repo-name> "$BRANCH"
 ```
+
+After checkout, **cd into the worktree directory** and confirm you're on the right branch:
+
+```bash
+cd /path/to/worktree
+git branch --show-current  # Should show the PR branch
+```
+
+**All subsequent steps run from inside this worktree.**
 
 ### 2. Identify PR-Specific Changes
 
 Focus only on commits from this PR, not upstream changes:
 
 ```bash
-# List PR commits
-git log --oneline origin/main..HEAD
+# Get the base branch (usually main or master)
+BASE=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json baseRefName -q .baseRefName)
 
-# Get the actual diff for PR-only changes
-git diff origin/main...HEAD
+# Fetch latest base
+git fetch origin "$BASE"
+
+# List PR commits
+git log --oneline "origin/${BASE}..HEAD"
 
 # Get changed files specific to PR
-git diff origin/main...HEAD --name-only
+git diff "origin/${BASE}...HEAD" --name-only
+
+# Get the actual diff for PR-only changes
+git diff "origin/${BASE}...HEAD"
 ```
 
 ### 3. Analyze Changes Using Review Orchestrator
@@ -56,14 +71,16 @@ git diff origin/main...HEAD --name-only
 {"name": "review-orchestrator"}
 ```
 
-After loading, follow the review-orchestrator's workflow to dispatch all 12 parallel review agents against the PR changes. Pass in:
-- Changed files from step 2
-- The diff: `git diff origin/main...HEAD`
-- PR description and purpose
+After loading, follow the review-orchestrator workflow. You are in a **local worktree**, so ALL 13 agents can run (including B-group static analysis and C1 regression risk).
 
-The orchestrator dispatches all 12 agents (AI multi-model reviewers, static analysis tools, and skill-based reviewers) and returns a compiled, deduplicated, severity-sorted report.
+Pass to the orchestrator:
+- **Repo path:** the current worktree directory (pwd)
+- **Changed files:** from step 2
+- **Diff command:** `git diff origin/${BASE}...HEAD`
+- **PR context:** title, body, author from `gh pr view`
+- **PR number and repo:** for CodeRabbit bot comment parsing
 
-**Do NOT skip this step.** Do NOT manually review files instead. The orchestrator must run.
+**Do NOT skip this step.** Do NOT manually review files instead. Do NOT use `gh pr diff` — use `git diff` from the local worktree. The orchestrator must run.
 
 ### 4. Compile Review Findings
 
