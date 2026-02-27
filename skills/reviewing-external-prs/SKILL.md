@@ -34,23 +34,27 @@ BRANCH=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headR
 wt-continue <repo-name> "$BRANCH"
 ```
 
-**Method 2: gh pr checkout (fallback)**
+**Method 2: git fetch PR ref (most reliable for fork PRs)**
 
 ```bash
-# Clone the repo if needed, then checkout the PR branch
-gh repo clone <OWNER/REPO> /tmp/review-<REPO>-<PR_NUMBER> -- --depth=50
+# Clone via HTTPS (SSH often fails on workers)
+gh repo clone "https://github.com/<OWNER>/<REPO>.git" /tmp/review-<REPO>-<PR_NUMBER> -- --depth=100
+cd /tmp/review-<REPO>-<PR_NUMBER>
+
+# Fetch the PR head ref directly — this always works, even for fork PRs
+git fetch origin pull/<PR_NUMBER>/head:pr-<PR_NUMBER>
+git checkout pr-<PR_NUMBER>
+```
+
+**Method 3: gh pr checkout (sometimes fails for fork PRs)**
+
+```bash
+gh repo clone "https://github.com/<OWNER>/<REPO>.git" /tmp/review-<REPO>-<PR_NUMBER> -- --depth=100
 cd /tmp/review-<REPO>-<PR_NUMBER>
 gh pr checkout <PR_NUMBER>
 ```
 
-**Method 3: git fetch + checkout (last resort)**
-
-```bash
-gh repo clone <OWNER/REPO> /tmp/review-<REPO>-<PR_NUMBER> -- --depth=50
-cd /tmp/review-<REPO>-<PR_NUMBER>
-git fetch origin pull/<PR_NUMBER>/head:pr-<PR_NUMBER>
-git checkout pr-<PR_NUMBER>
-```
+> **Note:** `gh pr checkout` frequently fails for fork PRs with "starting point is not a branch" errors. Prefer Method 2.
 
 After checkout, confirm you're on the right branch:
 
@@ -90,16 +94,20 @@ git diff "origin/${BASE}...HEAD"
 {"name": "review-orchestrator"}
 ```
 
-After loading, follow the review-orchestrator workflow. You are in a **local worktree**, so ALL 13 agents can run (including B-group static analysis and C1 regression risk).
+After loading, follow the review-orchestrator workflow.
 
 Pass to the orchestrator:
 - **Repo path:** the current worktree directory (pwd)
+- **Base ref:** `origin/${BASE}` (from step 2)
 - **Changed files:** from step 2
 - **Diff command:** `git diff origin/${BASE}...HEAD`
 - **PR context:** title, body, author from `gh pr view`
 - **PR number and repo:** for CodeRabbit bot comment parsing
+- **Clone depth:** mention `--depth=100` so agents know blame history is limited
 
-**Do NOT skip this step.** Do NOT manually review files instead. Do NOT use `gh pr diff` — use `git diff` from the local worktree. The orchestrator must run.
+> **Expected agent availability in temp clones:** A-group and C-group always run. B-group (static analysis) will usually be skipped because `node_modules` is not installed. This is fine — the minimum viable review is A2-A8 + C2.
+
+**Do NOT skip this step.** Do NOT manually review files instead. Do NOT use `gh pr diff` — use `git diff` from the local worktree. The orchestrator must run. Do NOT run tests or install dependencies — the temp clone is for code review only.
 
 ### 4. Convert ALL Findings to Review Comments
 
@@ -352,6 +360,8 @@ These rules come from the team's Frontend PR Guidelines:
 7. **Always batch comments into a single review** - never post individual comments
 8. **Always reassign** after posting the review
 9. **Tag @coderabbitai for followup issues** on non-blocking items that should be done eventually
+10. **Never run tests or install dependencies** in the temp checkout — it's for code review only
+11. **Never skip the reassignment step** (step 10) — always reassign to the PR author after posting
 
 ## Cleanup
 

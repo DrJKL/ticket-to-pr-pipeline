@@ -8,9 +8,14 @@ General code quality review using CodeRabbit's AST-aware analysis engine.
 
 CodeRabbit has its own CLI and does not use the [fallback cascade](../reference/fallback-cascade.md).
 
-**Internal mode (local checkout):**
+**Try these in order:**
+
+**1. CLI (preferred — always try first):**
 
 ```bash
+# Check if installed
+which coderabbit
+
 # For uncommitted changes
 coderabbit --prompt-only --type uncommitted
 
@@ -18,9 +23,9 @@ coderabbit --prompt-only --type uncommitted
 coderabbit --prompt-only --type committed
 ```
 
-**External PR mode (CodeRabbit bot already commented):**
+**2. Parse existing bot comments (fallback when CLI unavailable):**
 
-If reviewing an external PR where the CodeRabbit bot has already posted a review, parse the existing bot comments instead of running the CLI:
+If reviewing an external PR AND the CLI is not installed, check if the CodeRabbit bot already commented:
 
 ```bash
 # Fetch CodeRabbit's review comments
@@ -31,6 +36,10 @@ gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/reviews --jq '.[] | select(.user.l
 ```
 
 Parse the bot's findings and convert them to the [standard output format](../reference/output-format.md).
+
+**3. Skip:** If CLI is not installed AND no bot comments exist, skip with reason.
+
+> **Do NOT skip just because no bot comments exist.** The CLI is the primary method. Bot comments are only a fallback when the CLI is unavailable.
 
 ## Prerequisites
 

@@ -24,7 +24,7 @@ Dispatches 13 review agents across three groups in parallel, compiles and dedupl
 **This skill requires running inside a local git repository.** All agents need access to the full codebase, not just a diff.
 
 - For internal reviews: you're already in the repo
-- For external PR reviews: the calling skill (reviewing-external-prs) checks out the branch via `wt-continue` BEFORE invoking this orchestrator
+- For external PR reviews: the calling skill (reviewing-external-prs) checks out the branch locally BEFORE invoking this orchestrator. The clone may be shallow (`--depth=100`) — B-group tools and deep blame history may be unavailable.
 
 If you are not in a git repo, stop and checkout first.
 
@@ -45,7 +45,7 @@ If you are not in a git repo, stop and checkout first.
 | B1 SonarJS Lint | Yes | npx unavailable, eslint errors |
 | B2 Semgrep SAST | Yes | semgrep not installed |
 | B3 Dep & Secrets | Yes | pnpm/gitleaks not installed |
-| C1 Regression Risk | Yes | Shallow clone (no blame history) |
+| C1 Regression Risk | Yes | Shallow clone (no blame history). Must receive base ref — never use HEAD~1 for PR reviews. |
 | C2 Pattern Compliance | **ALWAYS** | Never skip |
 
 **Minimum viable review:** A2-A8 + C2 must ALWAYS run.
@@ -122,6 +122,8 @@ Then review the following changes using those instructions.
 
 You have full access to the repository. Read any file you need for context using the Read tool.
 
+Base ref for diffs: {BASE_REF} (e.g., "origin/main"). Use this instead of HEAD~1.
+
 Changed files:
 {FILES}
 
@@ -138,11 +140,16 @@ Output your findings in the standard format documented in the agent instructions
 - B2: `semgrep --config=auto --json {files}`
 - B3: `pnpm audit --json` + `gitleaks detect`
 
-**For A1 (CodeRabbit)**, if a PR number is provided, first check for existing bot comments:
-```bash
-gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments --jq '[.[] | select(.user.login == "coderabbitai")]'
-```
-If found, parse those. Otherwise run `coderabbit --prompt-only`.
+**For A1 (CodeRabbit)**, try these in order:
+1. Check if CLI is installed: `which coderabbit`. If yes, run `coderabbit --prompt-only --type committed`.
+2. If CLI unavailable AND a PR number is provided, check for existing bot comments:
+   ```bash
+   gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments --jq '[.[] | select(.user.login == "coderabbitai")]'
+   ```
+   If bot comments exist, parse those into standard format.
+3. If neither works, skip A1 with reason.
+
+**Do NOT skip A1 just because no bot comments exist.** "No bot comments" + "CLI not installed" = skip. "No bot comments" + "CLI installed" = run CLI.
 
 **For A8 (Ecosystem Compat)**, the Task must use `mcp__comfy_codesearch__search_code` to search for changed exports across the custom node ecosystem.
 
@@ -286,6 +293,9 @@ See [reference/severity-definitions.md](./reference/severity-definitions.md) for
 4. **Do NOT skip A3 (Security) or A4 (Performance).** They are always relevant.
 5. **Do NOT use `gh pr diff`.** You are in a local checkout — use `git diff` for the full diff with file context.
 6. **Do NOT tell agents they lack workspace access.** They are Task subagents with full Read/Grep/Bash access to the local checkout.
+7. **Do NOT skip A1 because no bot comments exist.** Try the CLI first. Only skip if CLI is unavailable AND no bot comments exist.
+8. **Do NOT run tests or install dependencies** in temp clones. The checkout is for code review only.
+9. **Do NOT use `HEAD~1` as diff base for PR reviews.** Use `origin/${BASE}...HEAD` where BASE is the PR's target branch. `HEAD~1` compares against the PR's own commits, producing false positives.
 
 ## Notes
 
