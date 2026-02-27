@@ -50,18 +50,20 @@ git diff origin/main...HEAD --name-only
 
 ### 3. Analyze Changes Using Review Orchestrator
 
-Use the `review-orchestrator` skill to run the full suite of 12 parallel review agents against the PR changes. This replaces manual file-by-file reading with comprehensive automated analysis.
+**You MUST call the `skill` tool now** to load the `review-orchestrator` skill:
 
+```json
+{"name": "review-orchestrator"}
 ```
-Use skill: review-orchestrator
 
-Context:
-- Changed files: (from step 2)
-- Diff: git diff origin/main...HEAD
-- PR description and purpose from step 2
-```
+After loading, follow the review-orchestrator's workflow to dispatch all 12 parallel review agents against the PR changes. Pass in:
+- Changed files from step 2
+- The diff: `git diff origin/main...HEAD`
+- PR description and purpose
 
 The orchestrator dispatches all 12 agents (AI multi-model reviewers, static analysis tools, and skill-based reviewers) and returns a compiled, deduplicated, severity-sorted report.
+
+**Do NOT skip this step.** Do NOT manually review files instead. The orchestrator must run.
 
 ### 4. Compile Review Findings
 

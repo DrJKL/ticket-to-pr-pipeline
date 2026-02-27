@@ -15,7 +15,7 @@ Dispatches 12 review agents across three groups in parallel, compiles and dedupl
 
 | Group | Agents | Method | Details |
 | ----- | ------ | ------ | ------- |
-| **A: AI Multi-Model** | A1 CodeRabbit, A2 Bug Hunter, A3 Security Auditor, A4 Performance Profiler, A5 Architecture Reviewer, A6 DX & Readability, A7 Test Quality | Headless CLI via [fallback cascade](./reference/fallback-cascade.md) (codex → claude → gemini → qwen → amp) | Each agent has a specialized prompt in [agents/](./agents/) |
+| **A: AI Multi-Model** | A1 CodeRabbit, A2 Bug Hunter, A3 Security Auditor, A4 Performance Profiler, A5 Architecture Reviewer, A6 DX & Readability, A7 Test Quality, A8 Ecosystem Compat | Headless CLI via [fallback cascade](./reference/fallback-cascade.md) (codex → claude → gemini → qwen → amp). A8 uses ComfyUI code search MCP. | Each agent has a specialized prompt in [agents/](./agents/) |
 | **B: Static Analysis** | B1 SonarJS Lint, B2 Semgrep SAST, B3 Dependency & Secrets | Deterministic tools (npx/CLI) | Parse JSON output into standard format |
 | **C: Skill-Based** | C1 Regression Risk, C2 Pattern Compliance | Task subagents | Use git blame and AGENTS.md conventions |
 
@@ -92,6 +92,8 @@ Each Task runs the deterministic tool and parses output:
 - B1: `npx eslint` with [configs/eslint.strict.config.js](./configs/eslint.strict.config.js) - see [agents/sonarjs-lint.md](./agents/sonarjs-lint.md)
 - B2: `semgrep --config=auto --json` - see [agents/semgrep-sast.md](./agents/semgrep-sast.md)
 - B3: `pnpm audit --json` + `gitleaks detect` - see [agents/dep-secrets-scan.md](./agents/dep-secrets-scan.md)
+
+**A8 (Ecosystem Compat):** Dispatched as a Task subagent. Uses `mcp__comfy_codesearch__search_code` to check if changed exports are used by custom nodes. See [agents/ecosystem-compat.md](./agents/ecosystem-compat.md).
 
 **Group C dispatch (2 agents):**
 
