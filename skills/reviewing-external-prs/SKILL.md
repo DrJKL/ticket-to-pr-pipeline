@@ -16,31 +16,50 @@ Reviews GitHub pull requests and posts human-approved inline comments as a singl
 ## Prerequisites
 
 - GitHub CLI authenticated: `gh auth status`
-- worktree-utils installed and sourced (for wt-continue)
-- Repository already cloned in WORKTREE_BASE
 
 ## Workflow
 
 ### 1. Checkout the PR Branch Locally
 
-**You MUST create a local worktree before doing anything else.** This gives all review agents access to full file context, enables static analysis tools, and enables git blame.
+**You MUST get a local checkout before doing anything else.** Try these methods in order until one works:
+
+**Method 1: wt-continue (preferred)**
 
 ```bash
-# Extract repo info and branch name from PR
-BRANCH=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headRefName)
+# Check if wt-continue is available
+which wt-continue
 
-# Create worktree tracking the branch (wt-continue is available on all workers)
+# If available:
+BRANCH=$(gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefName -q .headRefName)
 wt-continue <repo-name> "$BRANCH"
 ```
 
-After checkout, **cd into the worktree directory** and confirm you're on the right branch:
+**Method 2: gh pr checkout (fallback)**
 
 ```bash
-cd /path/to/worktree
-git branch --show-current  # Should show the PR branch
+# Clone the repo if needed, then checkout the PR branch
+gh repo clone <OWNER/REPO> /tmp/review-<REPO>-<PR_NUMBER> -- --depth=50
+cd /tmp/review-<REPO>-<PR_NUMBER>
+gh pr checkout <PR_NUMBER>
 ```
 
-**All subsequent steps run from inside this worktree.**
+**Method 3: git fetch + checkout (last resort)**
+
+```bash
+gh repo clone <OWNER/REPO> /tmp/review-<REPO>-<PR_NUMBER> -- --depth=50
+cd /tmp/review-<REPO>-<PR_NUMBER>
+git fetch origin pull/<PR_NUMBER>/head:pr-<PR_NUMBER>
+git checkout pr-<PR_NUMBER>
+```
+
+After checkout, confirm you're on the right branch:
+
+```bash
+pwd  # Note this path — all subsequent steps run from here
+git branch --show-current
+```
+
+**All subsequent steps run from inside the checked-out repo. Do NOT proceed without a local checkout.**
 
 ### 2. Identify PR-Specific Changes
 
