@@ -15,6 +15,7 @@ Dispatched via [run-headless-review.sh](../scripts/run-headless-review.sh) with 
 | A5  | [Architecture Reviewer](./architecture-reviewer.md) | SOLID, coupling, over-engineering, API design    |
 | A6  | [DX & Readability](./dx-readability.md)        | Naming, complexity, dead code, docs gaps             |
 | A7  | [Test Quality](./test-quality.md)              | Coverage gaps, change-detectors, mock-heavy tests    |
+| A8  | [Ecosystem Compat](./ecosystem-compat.md)      | Breaking changes to APIs used by custom nodes        |
 
 ## Group B: Deterministic Static Analysis
 
