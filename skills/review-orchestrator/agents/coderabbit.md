@@ -8,13 +8,29 @@ General code quality review using CodeRabbit's AST-aware analysis engine.
 
 CodeRabbit has its own CLI and does not use the [fallback cascade](../reference/fallback-cascade.md).
 
+**Internal mode (local checkout):**
+
 ```bash
-# Primary: prompt-only mode for uncommitted changes
+# For uncommitted changes
 coderabbit --prompt-only --type uncommitted
 
-# For committed changes (PR review)
+# For committed changes
 coderabbit --prompt-only --type committed
 ```
+
+**External PR mode (CodeRabbit bot already commented):**
+
+If reviewing an external PR where the CodeRabbit bot has already posted a review, parse the existing bot comments instead of running the CLI:
+
+```bash
+# Fetch CodeRabbit's review comments
+gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json comments --jq '.comments[] | select(.author.login == "coderabbitai")'
+
+# Also check review threads
+gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/reviews --jq '.[] | select(.user.login == "coderabbitai")'
+```
+
+Parse the bot's findings and convert them to the [standard output format](../reference/output-format.md).
 
 ## Prerequisites
 
