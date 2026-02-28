@@ -99,6 +99,19 @@ If an agent finds nothing, output:
 No issues found.
 ```
 
+## Disk Output Contract
+
+Agents **write findings to disk** and return only a short receipt to the parent thread. This is critical for context budget.
+
+1. Write full findings to: `.review-orch/agents/{agent-id}.findings.md`
+2. Return to parent ONLY this receipt:
+   ```
+   Agent: {agent-id}
+   Findings: critical=0 major=1 minor=2 nitpick=0
+   File: .review-orch/agents/{agent-id}.findings.md
+   ```
+3. **Do NOT paste findings into the chat response.** The parent thread must not receive raw findings.
+
 ## Notes for Agent Authors
 
 1. **One finding per block** - don't combine multiple issues
@@ -107,3 +120,4 @@ No issues found.
 4. **Descriptions must explain why** - not just what. "Missing null check" is insufficient; explain the consequence
 5. **Suggestions are optional** - omit rather than guess if the fix is unclear
 6. **Deterministic tools** (B-group) should parse tool JSON output into this format
+7. **Read review bundle from disk** - changed files, diff, and context are in `.review-orch/`, not in your prompt
