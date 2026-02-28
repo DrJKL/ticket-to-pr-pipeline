@@ -1,6 +1,6 @@
 # Worker Environment Issues Report
 
-Issues observed across 5+ review-orchestrator runs on Amp workers. These prevent agents from running at full capacity — currently only 9/13 agents succeed in a typical external PR review.
+Issues observed across 5+ review-orchestrator runs on Amp workers. These prevent agents from running at full capacity — currently only 16-17/22 agents succeed in a typical external PR review.
 
 ## Quick Diagnostic
 
@@ -73,6 +73,7 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 |------|---------|---------|--------|---------|
 | Semgrep | `semgrep` | B2 (SAST) | ❌ Not installed | `pip3 install semgrep` or `pipx install semgrep` |
 | Gitleaks | `gitleaks` | B3 (Secrets) | ❌ Not installed | `brew install gitleaks` or `go install github.com/gitleaks/gitleaks/v8@latest` |
+| dependency-cruiser | `depcruise` | B4 (Import Graph) | ❌ Not installed | `npm i -g dependency-cruiser` |
 
 **Impact:** B2 and B3 agents always skipped. These are deterministic security scanners — they catch things AI reviewers miss (hardcoded secrets, known vulnerability patterns).
 
@@ -122,16 +123,21 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 | Agent | Internal Review | External PR Review (temp clone) |
 |-------|----------------|--------------------------------|
 | A1 CodeRabbit | ❌ CLI missing | ❌ CLI missing |
-| A2-A7 AI Reviewers | ✅ via Task fallback | ✅ via Task fallback |
-| A8 Ecosystem Compat | ✅ | ✅ |
+| A2-A9 AI Reviewers | ✅ via Task fallback | ✅ via Task fallback |
+| A10-A11 Error Handling, API Contract | ✅ via Task fallback | ✅ via Task fallback |
+| A12 Accessibility | ✅ (if .vue/.tsx in diff) | ✅ (if .vue/.tsx in diff) |
+| A13 Memory Leak | ✅ via Task fallback | ✅ via Task fallback |
+| A14 Vue Patterns | ✅ (if .vue in diff) | ✅ (if .vue in diff) |
+| A15-A16 Doc Freshness, Complexity | ✅ via Task fallback | ✅ via Task fallback |
 | B1 SonarJS Lint | ⚠️ needs node_modules | ❌ no node_modules |
 | B2 Semgrep SAST | ❌ not installed | ❌ not installed |
 | B3 Dep & Secrets | ❌ not installed | ❌ not installed |
+| B4 Import Graph | ❌ not installed | ❌ not installed |
 | C1 Regression Risk | ✅ | ⚠️ shallow clone, false positives |
 | C2 Pattern Compliance | ✅ | ✅ |
 
-**Current effective rate:** 9/13 agents (internal), 8-9/13 agents (external)
-**With fixes:** 13/13 agents possible
+**Current effective rate:** 17/22 agents (internal), 16-17/22 agents (external)
+**With fixes:** 22/22 agents possible
 
 ---
 
@@ -155,6 +161,7 @@ coderabbit auth login
 # Static analysis (fix #5)
 pip3 install semgrep
 go install github.com/gitleaks/gitleaks/v8@latest
+npm i -g dependency-cruiser
 
 # Worktree utils (fix #6)
 # Follow setup in skills/worktree-utils/

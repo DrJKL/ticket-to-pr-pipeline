@@ -105,7 +105,7 @@ Pass to the orchestrator:
 - **PR number and repo:** for CodeRabbit bot comment parsing
 - **Clone depth:** mention `--depth=100` so agents know blame history is limited
 
-> **Expected agent availability in temp clones:** A-group and C-group always run. B-group (static analysis) will usually be skipped because `node_modules` is not installed. This is fine — the minimum viable review is A2-A8 + C2.
+> **Expected agent availability in temp clones:** A-group (A1-A16) and C-group always run. B-group (static analysis) will usually be skipped because `node_modules` is not installed. This is fine — the minimum viable review is A2-A11, A13, A15-A16 + C2. A12 (Accessibility) and A14 (Vue Patterns) are skipped if no relevant files are in the diff.
 
 **Do NOT skip this step.** Do NOT manually review files instead. Do NOT use `gh pr diff` — use `git diff` from the local worktree. The orchestrator must run. Do NOT run tests or install dependencies — the temp clone is for code review only.
 

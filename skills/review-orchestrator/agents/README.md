@@ -16,6 +16,14 @@ Dispatched via [run-headless-review.sh](../scripts/run-headless-review.sh) with 
 | A6  | [DX & Readability](./dx-readability.md)        | Naming, complexity, dead code, docs gaps             |
 | A7  | [Test Quality](./test-quality.md)              | Coverage gaps, change-detectors, mock-heavy tests    |
 | A8  | [Ecosystem Compat](./ecosystem-compat.md)      | Breaking changes to APIs used by custom nodes        |
+| A9  | [DDD Structure](./ddd-structure.md)            | Domain organization, layer violations, flat folder smell |
+| A10 | [Error Handling](./error-handling.md)           | Empty catches, swallowed errors, missing async handling  |
+| A11 | [API Contract](./api-contract.md)               | Breaking changes to window globals, exports, events      |
+| A12 | [Accessibility](./accessibility.md)             | WCAG 2.1 AA violations, ARIA, keyboard nav, focus mgmt   |
+| A13 | [Memory Leak](./memory-leak.md)                 | Listeners without cleanup, timers, unbounded caches      |
+| A14 | [Vue Patterns](./vue-patterns.md)               | Composition API, reactivity bugs, flush timing, VueUse   |
+| A15 | [Doc Freshness](./doc-freshness.md)             | Stale docs, missing JSDoc, docs.comfy.org gaps           |
+| A16 | [Complexity](./complexity.md)                   | Cyclomatic complexity, deep nesting, god classes         |
 
 ## Group B: Deterministic Static Analysis
 
@@ -26,6 +34,7 @@ Run deterministic tools and parse their output into the [standard format](../ref
 | B1  | [SonarJS Lint](./sonarjs-lint.md)              | eslint-plugin-sonarjs                                |
 | B2  | [Semgrep SAST](./semgrep-sast.md)              | semgrep --config=auto                                |
 | B3  | [Dependency & Secrets](./dep-secrets-scan.md)  | pnpm audit + gitleaks                                |
+| B4  | [Import Graph](./import-graph.md)              | dependency-cruiser (circular deps, layer violations) |
 
 ## Group C: Specialized Skill-Based Reviewers
 

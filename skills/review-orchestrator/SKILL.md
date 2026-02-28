@@ -1,11 +1,11 @@
 ---
 name: review-orchestrator
-description: 'Dispatch 13 parallel review agents, compile feedback, triage for human decision. Use after quality gates pass.'
+description: 'Dispatch 22 parallel review agents, compile feedback, triage for human decision. Use after quality gates pass.'
 ---
 
 # Review Orchestrator
 
-Dispatches 13 review agents across three groups in parallel, compiles and deduplicates findings, and presents a triaged list for human decision.
+Dispatches 22 review agents across three groups in parallel, compiles and deduplicates findings, and presents a triaged list for human decision.
 
 **Agent catalog:** [agents/README.md](./agents/README.md)
 **Output format:** [reference/output-format.md](./reference/output-format.md)
@@ -15,8 +15,8 @@ Dispatches 13 review agents across three groups in parallel, compiles and dedupl
 
 | Group | Agents | Method | Details |
 | ----- | ------ | ------ | ------- |
-| **A: AI Reviewers** | A1 CodeRabbit, A2 Bug Hunter, A3 Security Auditor, A4 Performance Profiler, A5 Architecture Reviewer, A6 DX & Readability, A7 Test Quality, A8 Ecosystem Compat | Task subagents with full file access | Each agent has a specialized prompt in [agents/](./agents/) |
-| **B: Static Analysis** | B1 SonarJS Lint, B2 Semgrep SAST, B3 Dependency & Secrets | Deterministic tools run locally | Parse JSON output into standard format |
+| **A: AI Reviewers** | A1 CodeRabbit, A2 Bug Hunter, A3 Security Auditor, A4 Performance Profiler, A5 Architecture Reviewer, A6 DX & Readability, A7 Test Quality, A8 Ecosystem Compat, A9 DDD Structure, A10 Error Handling, A11 API Contract, A12 Accessibility, A13 Memory Leak, A14 Vue Patterns, A15 Doc Freshness, A16 Complexity | Task subagents with full file access | Each agent has a specialized prompt in [agents/](./agents/) |
+| **B: Static Analysis** | B1 SonarJS Lint, B2 Semgrep SAST, B3 Dependency & Secrets, B4 Import Graph | Deterministic tools run locally | Parse JSON output into standard format |
 | **C: Skill-Based** | C1 Regression Risk, C2 Pattern Compliance | Task subagents | Use git blame and AGENTS.md conventions |
 
 ## Prerequisite: Local Checkout
@@ -42,13 +42,22 @@ If you are not in a git repo, stop and checkout first.
 | A6 DX & Readability | **ALWAYS** | Never skip |
 | A7 Test Quality | **ALWAYS** | Never skip |
 | A8 Ecosystem Compat | **ALWAYS** | Never skip |
+| A9 DDD Structure | **ALWAYS** | Never skip |
+| A10 Error Handling | **ALWAYS** | Never skip |
+| A11 API Contract | **ALWAYS** | Never skip |
+| A12 Accessibility | Yes | No .vue/.tsx/.jsx files in diff |
+| A13 Memory Leak | **ALWAYS** | Never skip |
+| A14 Vue Patterns | Yes | No .vue files in diff |
+| A15 Doc Freshness | **ALWAYS** | Never skip |
+| A16 Complexity | **ALWAYS** | Never skip |
 | B1 SonarJS Lint | Yes | npx unavailable, eslint errors |
 | B2 Semgrep SAST | Yes | semgrep not installed |
 | B3 Dep & Secrets | Yes | pnpm/gitleaks not installed |
+| B4 Import Graph | Yes | dependency-cruiser not installed, npx unavailable |
 | C1 Regression Risk | Yes | Shallow clone (no blame history). Must receive base ref — never use HEAD~1 for PR reviews. |
 | C2 Pattern Compliance | **ALWAYS** | Never skip |
 
-**Minimum viable review:** A2-A8 + C2 must ALWAYS run.
+**Minimum viable review:** A2-A11, A13, A15-A16 + C2 must ALWAYS run.
 
 ## When to Use
 
@@ -101,7 +110,7 @@ DIFF=$(git diff "${BASE}...HEAD")
 TICKET=$(curl -s "${PIPELINE_API_URL:-https://api-gateway-856475788601.us-central1.run.app}/public/tickets/${TICKET_ID}" 2>/dev/null || echo "")
 ```
 
-### 2. Dispatch All 13 Agents in Parallel
+### 2. Dispatch All 22 Agents in Parallel
 
 Use the Task tool to dispatch ALL agents simultaneously. **You MUST dispatch them in a SINGLE parallel batch** — do not dispatch sequentially.
 
@@ -139,6 +148,7 @@ Output your findings in the standard format documented in the agent instructions
 - B1: `npx eslint --config ... --format json {files}`
 - B2: `semgrep --config=auto --json {files}`
 - B3: `pnpm audit --json` + `gitleaks detect`
+- B4: `npx depcruise --output-type json {dirs}` (import graph validation + circular deps)
 
 **For A1 (CodeRabbit)**, try these in order:
 1. Check if CLI is installed: `which coderabbit`. If yes, run `coderabbit --prompt-only --type committed`.
@@ -156,7 +166,7 @@ Output your findings in the standard format documented in the agent instructions
 **After dispatching, immediately log:**
 
 ```
-Dispatched: A1, A2, A3, A4, A5, A6, A7, A8, B1, B2, B3, C1, C2 (13 agents)
+Dispatched: A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, B1, B2, B3, B4, C1, C2 (22 agents)
 Skipped: {list with reasons, or "none"}
 ```
 
@@ -179,7 +189,7 @@ After ALL agents complete:
 # Code Review Summary
 
 ## Statistics
-- Agents dispatched: {count}/13 (skipped: {list with reasons})
+- Agents dispatched: {count}/22 (skipped: {list with reasons})
 - Total findings: {count}
 - Critical: {count} | Major: {count} | Minor: {count} | Nitpick: {count}
 - Duplicates removed: {count}
@@ -228,7 +238,7 @@ After ALL agents complete:
 ### 5. Present Triage Interface
 
 ```
-Review complete. {X} findings across {Y} files from {Z}/13 agents.
+Review complete. {X} findings across {Y} files from {Z}/22 agents.
 
 For each finding, respond with:
 - Numbers to implement: "C1, M1, M3"
@@ -288,7 +298,7 @@ See [reference/severity-definitions.md](./reference/severity-definitions.md) for
 ## Common Mistakes to Avoid
 
 1. **Do NOT silently skip agents.** Every agent must be dispatched or explicitly logged as skipped with a reason.
-2. **Do NOT dispatch agents sequentially.** Use a single parallel batch of Task calls.
+2. **Do NOT dispatch agents sequentially.** Use a single parallel batch of Task calls. All 22 agents dispatch at once.
 3. **Do NOT condense the findings list.** Show ALL findings in the review summary before triage.
 4. **Do NOT skip A3 (Security) or A4 (Performance).** They are always relevant.
 5. **Do NOT use `gh pr diff`.** You are in a local checkout — use `git diff` for the full diff with file context.
