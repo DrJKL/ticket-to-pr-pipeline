@@ -13,6 +13,7 @@ Dispatched as a Task subagent. Uses the `mcp__comfy_codesearch__search_code` too
 This agent runs when the PR touches any code that could be considered a public API surface. Since ComfyUI_frontend has no formally defined public API, treat all exports besides Vue components and stores as potentially consumed by extensions.
 
 **Always check:**
+
 - Renamed or removed exported functions/classes/types
 - Changed function signatures (parameters added/removed/reordered)
 - Changed return types
@@ -78,12 +79,12 @@ No issues found.
 
 ## What Counts as "Widely Used"
 
-| Ecosystem Usage | Severity | Threshold |
-| --------------- | -------- | --------- |
-| 5+ repos        | critical | Must address before merge |
+| Ecosystem Usage | Severity | Threshold                  |
+| --------------- | -------- | -------------------------- |
+| 5+ repos        | critical | Must address before merge  |
 | 2-4 repos       | major    | Should address or document |
 | 1 repo          | minor    | Note in PR, author decides |
-| 0 repos         | (skip)   | No finding needed |
+| 0 repos         | (skip)   | No finding needed          |
 
 ## Standard Review Comment
 
@@ -95,8 +96,8 @@ issue: this changes `{symbol}` which is used by {N} custom node repos ({repo_lis
 
 ## Error Handling
 
-| Error                         | Action                              |
-| ----------------------------- | ----------------------------------- |
-| MCP tool unavailable          | Skip, note in summary               |
-| Search returns too many hits  | Sample first 20, note total count   |
-| No exports changed            | Skip early, "No issues found"       |
+| Error                        | Action                            |
+| ---------------------------- | --------------------------------- |
+| MCP tool unavailable         | Skip, note in summary             |
+| Search returns too many hits | Sample first 20, note total count |
+| No exports changed           | Skip early, "No issues found"     |

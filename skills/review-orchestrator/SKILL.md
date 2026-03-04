@@ -1,205 +1,274 @@
 ---
 name: review-orchestrator
-description: 'Dispatch 22 parallel review agents, compile feedback, triage for human decision. Use after quality gates pass.'
+description: 'Dispatch review subagents, compile feedback, triage for human decision. Use after quality gates pass.'
 ---
 
 # Review Orchestrator
 
-Dispatches 22 review agents in parallel, compiles findings to disk, presents triaged results.
+Dispatches multiple review subagents in parallel, compiles and deduplicates their feedback, and presents a triaged list for human decision.
 
-**References:** [agents/](./agents/README.md) | [output format](./reference/output-format.md) | [severity scale](./reference/severity-definitions.md)
+## Configuration
 
-## Context Budget Rules
+```bash
+# Required environment variables
+PIPELINE_API_URL=http://localhost:3000  # Pipeline API endpoint
+AGENT_ID=review-orchestrator             # Agent identifier
+```
 
-This skill is designed for minimal parent-thread token usage. **Never inline large text into chat.**
+## When to Use
 
-1. **Diffs, file lists, and PR context live on disk** in `.review-orch/` — never paste them into Task prompts
-2. **Agent findings are written to disk** — agents return only a 3-line receipt to parent
-3. **Compilation is delegated** to a compiler subagent — parent never reads raw agent output
-4. **Triage display is paginated** — Critical+Major first, then Minor+Nitpick on request
+- Quality gates have passed (lint, typecheck, tests)
+- Code changes are ready for review
+- Before creating a PR
 
-## Agent Groups
+## Prerequisites
 
-| Group | Agents | Method |
-| ----- | ------ | ------ |
-| **A: AI Reviewers** | A1-A16 (see [agents/](./agents/README.md)) | Task subagents reading from disk |
-| **B: Static Analysis** | B1-B4 | Deterministic tools, parse JSON output |
-| **C: Skill-Based** | C1 Regression Risk, C2 Pattern Compliance | Task subagents |
-
-## Prerequisite
-
-Must be inside a local git repo. For external PRs, the calling skill checks out the branch first.
-
-## Mandatory Dispatch Checklist
-
-| Agent | Skip conditions |
-| ----- | --------------- |
-| A1 CodeRabbit | CLI not installed AND no bot comments |
-| A2-A11, A13, A15-A16 | **Never skip** |
-| A12 Accessibility | No .vue/.tsx/.jsx in diff |
-| A14 Vue Patterns | No .vue in diff |
-| B1 SonarJS | npx unavailable or no node_modules |
-| B2 Semgrep | semgrep not installed |
-| B3 Dep & Secrets | pnpm/gitleaks not installed |
-| B4 Import Graph | depcruise not installed |
-| C1 Regression Risk | Shallow clone (no blame history) |
-| C2 Pattern Compliance | **Never skip** |
-
-**Minimum viable:** A2-A11, A13, A15-A16 + C2.
+- CodeRabbit CLI installed: `which coderabbit`
+- Authenticated: `coderabbit auth login`
+- Pro tier allows 8 reviews/hour
+- Pipeline API running and accessible
 
 ## Workflow
 
-### 1. Gather Context to Disk
+### 1. Verify Readiness
 
 ```bash
-# Determine base ref (origin/main for PRs, HEAD~1 for local)
-BASE="origin/main"
+# Check CodeRabbit installed
+which coderabbit
 
-# Write review bundle — output is a short summary, NOT the diff
-bash skills/review-orchestrator/scripts/gather-context.sh "$BASE" "PR title and context here"
+# Check there are changes to review
+git status --porcelain
+git diff --stat HEAD~1  # or vs base branch
 ```
 
-This creates `.review-orch/` with `changed-files.txt`, `diff.patch`, `context.md`, and `agents/` dir.
+If no changes or CodeRabbit missing, stop and inform user.
 
-**NEVER paste diff or file list into chat.** Only note the file count and diff size from the script output.
+### 2. Gather Context
 
-### 2. Dispatch All Agents in Parallel
+Get ticket context from the API and collect local data:
 
-Dispatch agents in a **single parallel batch** of Task calls. Each Task prompt must be SHORT — pass file paths, not content:
+```typescript
+import { PipelineClient, PipelineAPIError } from '@pipeline/client'
 
-**Task prompt template:**
+const client = new PipelineClient({
+  apiUrl: process.env.PIPELINE_API_URL!,
+  agentId: process.env.AGENT_ID!,
+})
 
-```
-Review code changes in repo at: {REPO_PATH}
-
-1. Read your instructions: skills/review-orchestrator/agents/{agent-id}.md
-2. Read the review bundle from disk:
-   - Changed files: .review-orch/changed-files.txt
-   - Diff: .review-orch/diff.patch
-   - Context: .review-orch/context.md
-   - Base ref: {BASE_REF}
-3. Use Read/Grep/Bash to examine full files as needed.
-4. Write findings to: .review-orch/agents/{agent-id}.findings.md
-5. Return ONLY this receipt:
-   Agent: {agent-id}
-   Findings: critical=N major=N minor=N nitpick=N
-   File: .review-orch/agents/{agent-id}.findings.md
+const ticket = await client.getTicket(ticketId)
+const ticketRequirements = ticket.description
 ```
 
-**B-group agents** run their tool first, then parse output:
-- B1: `npx eslint --format json {files}` → parse
-- B2: `semgrep --config=auto --json {files}` → parse
-- B3: `pnpm audit --json` + `gitleaks detect` → parse
-- B4: `npx depcruise --output-type json {dirs}` → parse
+Also collect:
 
-**A1 (CodeRabbit)**: try CLI first (`which coderabbit`), then check for bot comments via `gh api`, skip only if both fail.
+- List of changed files: `git diff --name-only HEAD~1`
+- Plan file if available locally
 
-**A8 (Ecosystem Compat)**: must use `mcp__comfy_codesearch__search_code` for changed exports.
+### 3. Dispatch Review Subagents
 
-After dispatch, log:
-```
-Dispatched: {list} ({count} agents)
-Skipped: {list with reasons, or "none"}
-```
+Use the Task tool to dispatch three parallel review subagents:
 
-### 3. Compile Findings (Delegated)
-
-Dispatch ONE compiler Task subagent:
+**Subagent 1: CodeRabbit Review**
 
 ```
-Compile review findings from .review-orch/agents/*.findings.md in repo at {REPO_PATH}.
+Run CodeRabbit CLI review on the current changes.
 
-1. Read all .findings.md files in .review-orch/agents/
-2. Merge into a single list
-3. Deduplicate: same file:line + similar description = one finding with "Found by: {agents}"
-4. Resolve severity conflicts: use higher severity, note both
-5. Sort: Critical → Major → Minor → Nitpick
-6. Write compiled output to .review-orch/compiled.md using this format:
+Commands:
+cd {REPO_PATH}
+coderabbit --prompt-only --type uncommitted
 
+Parse output and categorize findings by severity:
+- Critical: Security, race conditions, data loss
+- Major: Logic errors, performance, missing error handling
+- Minor: Code style, naming
+- Nitpick: Formatting preferences
+
+Return structured list with file:line, issue, suggested fix.
+```
+
+**Subagent 2: Agent Code Review**
+
+```
+Perform comprehensive code review of the changes.
+
+Files to review: {FILES_LIST}
+Ticket requirements: {TICKET_REQUIREMENTS}
+
+Review Checklist:
+1. Functionality: Implements requirements, handles edge cases, proper error handling
+2. Code Quality: TypeScript (no any), Vue (Composition API), Tailwind (no dark:), naming conventions
+3. Architecture: Follows existing patterns, no over-engineering, clean separation
+4. Testing: Tests added, behavioral not change detectors, edge cases covered
+5. Security: No secrets exposed, input validation, no XSS/injection
+6. Performance: No unnecessary re-renders, efficient data structures
+
+Return findings with severity (Critical/Major/Minor), location (file:line), and fix suggestion.
+```
+
+**Subagent 3: Pattern Compliance Review**
+
+```
+Check code against target repository patterns and AGENTS.md guidelines.
+
+Files to review: {FILES_LIST}
+
+Check for violations:
+- Vue: Reactive props destructuring (not withDefaults), separate type imports
+- Tailwind: No dark: variants (use semantic themes), use cn() utility, no !important
+- TypeScript: No any types, no as any assertions
+- State: No unnecessary computed/watch when simpler works
+- Testing: Behavioral tests, not change detectors or mock tests
+
+Return violations with file:line and the correct pattern to use.
+```
+
+### 4. Compile and Deduplicate
+
+After all subagents complete:
+
+1. **Merge findings** from all three reviewers
+2. **Remove duplicates**: Same issue found by multiple reviewers (note "Found by: CodeRabbit, Agent")
+3. **Resolve conflicts**: If reviewers disagree, note both perspectives with recommendation
+4. **Group by file**: Organize findings by file path
+5. **Sort by severity**: Critical → Major → Minor → Nitpick
+
+### 5. Generate Review Summary
+
+Create structured output:
+
+````markdown
 # Code Review Summary
+
 ## Statistics
-- Agents: {dispatched}/{total} (skipped: {list})
-- Findings: {total} (critical={n} major={n} minor={n} nitpick={n})
-- Duplicates removed: {n}
 
-## Critical Issues
+- Total findings: {count}
+- Critical: {count}
+- Major: {count}
+- Minor: {count}
+- Nitpicks: {count}
+- Duplicates removed: {count}
+
+## Critical Issues (Must Fix)
+
 ### [C1] {Title}
-- **File:** `path:line` | **Source:** {agents} | **Issue:** {desc} | **Fix:** {suggestion}
 
-## Major Issues
+- **File:** `path/to/file.ts:42`
+- **Source:** CodeRabbit / Agent / Pattern
+- **Issue:** {description}
+- **Fix:**
+
+```typescript
+// Suggested fix
+```
+````
+
+## Major Issues (Should Fix)
+
 ### [M1] {Title}
-- **File:** `path:line` | **Source:** {agents} | **Issue:** {desc} | **Fix:** {suggestion}
 
-## Minor Issues
-- [m1] `path:line` - {desc} (source: {agent})
+- **File:** `path/to/file.ts:55`
+- **Source:** {source}
+- **Issue:** {description}
+- **Fix:** {suggestion}
 
-## Nitpicks
-- [N1] `path:line` - {desc} (source: {agent})
+## Minor Issues (Consider)
 
-7. Return ONLY: finding counts and path to compiled.md
+### [m1] {Title}
+
+- **File:** `path/to/file.ts:10`
+- **Issue:** {description}
+- **Fix:** {suggestion}
+
+## Nitpicks (Optional)
+
+- [N1] `file.ts:10` - {description}
+- [N2] `file.ts:20` - {description}
+
+## Conflicting Opinions
+
+### {Topic}
+
+- **CodeRabbit says:** {opinion}
+- **Agent says:** {opinion}
+- **Recommendation:** {which to follow and why}
+
 ```
 
-### 4. Present Triage (Paginated)
-
-Read `.review-orch/compiled.md` and show findings in chunks to save context:
-
-**First:** Show statistics + Critical + Major findings. Then:
+### 6. Present Triage Interface
 
 ```
-{X} findings from {Z} agents. Showing {critical+major} Critical/Major above.
-{minor+nitpick} Minor/Nitpick findings in .review-orch/compiled.md.
 
-Type "more" to see Minor+Nitpick, or triage now:
-- "C1, M1, M3" - select specific items
-- "all critical" / "all major" / "all" - bulk select
-- "skip N1, N2" - exclude items
-- "clarify M2" - need more info
-```
+Review complete. {X} findings across {Y} files.
+
+For each finding, respond with:
+
+- Numbers to implement (e.g., "C1, M1, M3")
+- "all critical" - implement all critical
+- "all major" - implement all critical + major
+- "all" - implement everything
+- "skip N1, N2" - skip specific items
+- "clarify M2" - need more info on item
+
+Your response:
+
+````
 
 Wait for human decision.
 
-### 5. Save Triage Decisions
+### 7. Save Review Locally
 
-Append to `.review-orch/compiled.md`:
+Save full review to local `review-comments.md`:
+- Complete review summary
+- All findings with full details
+- Human's triage decisions
+- Timestamp
 
 ```markdown
 ## Triage Decisions
-- Selected: ["C1", "M1"]
-- Skipped: ["N1"]
-- Timestamp: {ISO}
-```
 
-### 6. Handoff or Implement
+- Selected: ["C1", "M1", "M2"]
+- Skipped: ["N1", "N2"]
+- Timestamp: {timestamp}
+````
 
-**For external PR reviews:** The calling skill (reviewing-external-prs) handles comment posting in a new thread. Stop here and report:
+### 8. Handle Implementation
 
-```
-Review complete. Artifacts in .review-orch/:
-- compiled.md: {N} findings ({selected} selected for posting)
-- agents/*.findings.md: raw agent output
+For selected items:
 
-Handoff to comment-posting phase.
-```
+- Dispatch fix subagents for each selected item, OR
+- Return to implementation phase with specific fix list
 
-**For internal reviews:** Dispatch fix subagents per selected item, then re-run quality gates.
+After fixes, re-run affected quality gates to verify.
 
 ## Severity Definitions
 
-| Severity | Action |
-| -------- | ------ |
-| Critical | Must fix before PR |
-| Major | Should fix |
-| Minor | Consider fixing |
-| Nitpick | Optional |
+| Severity | Description                                                | Action             |
+| -------- | ---------------------------------------------------------- | ------------------ |
+| Critical | Security issues, race conditions, data loss, breaking bugs | Must fix before PR |
+| Major    | Logic errors, performance issues, missing error handling   | Should fix         |
+| Minor    | Code style, naming, documentation                          | Consider fixing    |
+| Nitpick  | Formatting, personal preference                            | Optional           |
 
-## Common Mistakes
+## Rate Limiting
 
-1. **Do NOT inline diffs/file lists into Task prompts** — pass `.review-orch/` file paths
-2. **Do NOT read agent output into parent** — agents write to disk, return receipts only
-3. **Do NOT compile findings in the parent thread** — delegate to compiler subagent
-4. **Do NOT show all findings at once** — paginate Critical+Major first
-5. **Do NOT dispatch agents sequentially** — single parallel batch
-6. **Do NOT skip A3/A4** — always relevant
-7. **Do NOT use `gh pr diff`** — use `git diff` from local checkout
-8. **Do NOT use `HEAD~1` for PR reviews** — use `origin/${BASE}...HEAD`
-9. **Do NOT run tests or install deps** in temp clones
+CodeRabbit Pro: 8 reviews/hour. Track usage and warn if approaching limit.
+
+## Fallback
+
+If CodeRabbit is unavailable:
+
+1. Skip CodeRabbit subagent
+2. Note in review summary: "CodeRabbit review skipped: {reason}"
+3. Continue with Agent and Pattern reviews
+
+## Local Working Artifacts
+
+| Artifact        | Location             | Notes                           |
+| --------------- | -------------------- | ------------------------------- |
+| Review comments | `review-comments.md` | Full review output, stays local |
+
+## Notes
+
+- Review orchestrator does not change ticket state—it stays in IMPLEMENTATION
+- Ticket context comes from the API
+- Review output is saved locally as a working artifact

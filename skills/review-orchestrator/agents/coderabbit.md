@@ -98,10 +98,10 @@ Skipped: {reason}
 
 ## Error Handling
 
-| Error                  | Action                                  |
-| ---------------------- | --------------------------------------- |
-| CLI not installed      | Skip, note in summary                  |
-| Auth expired           | Skip, note in summary                  |
-| Rate limit hit         | Skip, note in summary                  |
-| Timeout (>120s)        | Kill, skip, note in summary            |
-| Parse error            | Return raw output with warning          |
+| Error             | Action                         |
+| ----------------- | ------------------------------ |
+| CLI not installed | Skip, note in summary          |
+| Auth expired      | Skip, note in summary          |
+| Rate limit hit    | Skip, note in summary          |
+| Timeout (>120s)   | Kill, skip, note in summary    |
+| Parse error       | Return raw output with warning |

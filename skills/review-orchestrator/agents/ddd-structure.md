@@ -50,8 +50,10 @@ You are a domain-driven design reviewer. Your job is to check whether new or mov
 This repo is migrating from flat technical folders to a VSCode-style layered architecture:
 
 ```
+
 base → platform → workbench → renderer
-```
+
+````
 
 | Layer | Purpose | Can Import From |
 |-------|---------|-----------------|
@@ -68,9 +70,10 @@ grep -r "from '@/renderer'" src/platform/ --include="*.ts" --include="*.vue"
 grep -r "from '@/workbench'" src/platform/ --include="*.ts" --include="*.vue"
 # base must NOT import from platform, workbench, or renderer
 grep -r "from '@/platform'" src/base/ --include="*.ts" --include="*.vue"
-```
+````
 
 **Flag new files added to these legacy flat folders** (they should go in a domain folder under the appropriate layer instead):
+
 - `src/components/` → should be `src/renderer/` or `src/workbench/extensions/{feature}/components/`
 - `src/stores/` → should be `src/platform/{domain}/` or `src/workbench/extensions/{feature}/stores/`
 - `src/services/` → should be `src/platform/{domain}/`
@@ -81,18 +84,19 @@ Do NOT flag modifications to existing files in legacy folders — only flag NEW 
 ### Other Repos
 
 If no domain structure is detected, check only for generic principles:
+
 - God files (>500 lines mixing concerns)
 - Circular imports between modules
 - Business logic in UI components
 
 ## Severity Guidelines
 
-| Issue | Severity |
-|-------|----------|
-| Import direction violation (lower imports higher) | major |
-| New file in flat technical folder when domain folders exist | minor |
-| Business logic in UI component | minor |
-| Missing domain boundary (cross-cutting import) | nitpick |
+| Issue                                                       | Severity |
+| ----------------------------------------------------------- | -------- |
+| Import direction violation (lower imports higher)           | major    |
+| New file in flat technical folder when domain folders exist | minor    |
+| Business logic in UI component                              | minor    |
+| Missing domain boundary (cross-cutting import)              | nitpick  |
 
 ## Output Format
 

@@ -80,9 +80,9 @@ If semgrep is not installed:
 
 ## Error Handling
 
-| Error                    | Action                              |
-| ------------------------ | ----------------------------------- |
-| semgrep not installed    | Skip, note in summary               |
-| Config download fails    | Skip, note in summary               |
-| Parse error on file      | Skip file, continue with others     |
-| Timeout (>60s)           | Kill, report partial results        |
+| Error                 | Action                          |
+| --------------------- | ------------------------------- |
+| semgrep not installed | Skip, note in summary           |
+| Config download fails | Skip, note in summary           |
+| Parse error on file   | Skip file, continue with others |
+| Timeout (>60s)        | Kill, report partial results    |

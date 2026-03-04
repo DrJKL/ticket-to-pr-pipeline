@@ -10,13 +10,13 @@ See also: [Output Format](./output-format.md) | [Severity Definitions](./severit
 codex  →  claude  →  gemini  →  qwen  →  amp (final)
 ```
 
-| Priority | Provider        | CLI Command                              | Timeout |
-| -------- | --------------- | ---------------------------------------- | ------- |
-| 1        | OpenAI Codex    | `codex exec -q "{prompt}"`               | 120s    |
-| 2        | Claude Code     | `CLAUDE_CODE_ENTRYPOINT='' claude -p "{prompt}"` | 120s    |
-| 3        | Gemini CLI      | `gemini -p "{prompt}"`                   | 120s    |
-| 4        | Qwen Code       | `qwen -p "{prompt}"`                     | 120s    |
-| 5 (final)| Amp (self)      | Task subagent within orchestrating session | None    |
+| Priority  | Provider     | CLI Command                                      | Timeout |
+| --------- | ------------ | ------------------------------------------------ | ------- |
+| 1         | OpenAI Codex | `codex exec -q "{prompt}"`                       | 120s    |
+| 2         | Claude Code  | `CLAUDE_CODE_ENTRYPOINT='' claude -p "{prompt}"` | 120s    |
+| 3         | Gemini CLI   | `gemini -p "{prompt}"`                           | 120s    |
+| 4         | Qwen Code    | `qwen -p "{prompt}"`                             | 120s    |
+| 5 (final) | Amp (self)   | Task subagent within orchestrating session       | None    |
 
 ## Usage
 
@@ -47,22 +47,22 @@ A provider attempt is considered **successful** if:
 
 ## Failure Modes
 
-| Failure              | Behavior                                    |
-| -------------------- | ------------------------------------------- |
-| CLI not installed    | Skip immediately, try next                  |
-| Auth error           | Skip, log warning                           |
-| Timeout              | Kill process, try next                      |
-| Empty output         | Treat as failure, try next                  |
-| Malformed output     | Accept anyway (orchestrator handles cleanup) |
-| All providers fail   | Return `FALLBACK_TO_TASK` marker             |
+| Failure            | Behavior                                     |
+| ------------------ | -------------------------------------------- |
+| CLI not installed  | Skip immediately, try next                   |
+| Auth error         | Skip, log warning                            |
+| Timeout            | Kill process, try next                       |
+| Empty output       | Treat as failure, try next                   |
+| Malformed output   | Accept anyway (orchestrator handles cleanup) |
+| All providers fail | Return `FALLBACK_TO_TASK` marker             |
 
 ## Environment Variables
 
-| Variable                    | Purpose                              | Default  |
-| --------------------------- | ------------------------------------ | -------- |
-| `HEADLESS_TIMEOUT`          | Per-provider timeout in seconds      | `120`    |
-| `HEADLESS_SKIP_PROVIDERS`   | Comma-separated providers to skip    | (none)   |
-| `HEADLESS_PRIMARY_ONLY`     | Set to `1` to skip fallbacks         | `0`      |
+| Variable                  | Purpose                           | Default |
+| ------------------------- | --------------------------------- | ------- |
+| `HEADLESS_TIMEOUT`        | Per-provider timeout in seconds   | `120`   |
+| `HEADLESS_SKIP_PROVIDERS` | Comma-separated providers to skip | (none)  |
+| `HEADLESS_PRIMARY_ONLY`   | Set to `1` to skip fallbacks      | `0`     |
 
 ## Model Diversity
 

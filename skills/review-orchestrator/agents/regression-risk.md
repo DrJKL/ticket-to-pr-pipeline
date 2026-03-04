@@ -24,6 +24,7 @@ Dispatched as a Task subagent. No [fallback cascade](../reference/fallback-casca
 - `origin/${BASE}...HEAD` compares against the merge base, showing only lines changed by this PR relative to the target branch.
 
 The orchestrator passes the base ref. Use it for both `git diff` and `git blame`:
+
 - Diff: `git diff origin/${BASE}...HEAD -- {file}`
 - Blame pre-change state: `git blame origin/${BASE} -L {start},{end} -- {file}`
 
@@ -69,14 +70,15 @@ No issues found.
 ## Shallow Clone Limitations
 
 When reviewing external PRs cloned with `--depth=100`, `git blame` may not have full history. If blame fails with "no such path in revision" or shows truncated history:
+
 - Report only findings where blame succeeds
 - Note in output: "Shallow clone — blame history limited to ~100 commits"
 
 ## Error Handling
 
-| Error                    | Action                              |
-| ------------------------ | ----------------------------------- |
-| Shallow clone (no blame) | Skip, note: "shallow clone"        |
-| Blame shows PR's own SHA | **Skip finding** (false positive)   |
-| File renamed             | Try blame with --follow             |
-| Binary file              | Skip file                           |
+| Error                    | Action                            |
+| ------------------------ | --------------------------------- |
+| Shallow clone (no blame) | Skip, note: "shallow clone"       |
+| Blame shows PR's own SHA | **Skip finding** (false positive) |
+| File renamed             | Try blame with --follow           |
+| Binary file              | Skip file                         |

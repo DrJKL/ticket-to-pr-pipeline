@@ -21,6 +21,7 @@ bash skills/review-orchestrator/scripts/setup-tools.sh --check-only
 **Impact:** Checkout step fails entirely, blocking the full review workflow. We work around this by using HTTPS URLs (`gh repo clone "https://github.com/OWNER/REPO.git"`), but the default SSH behavior causes a wasted failure + retry on every run.
 
 **Fix:** Either:
+
 - Configure SSH keys on workers, OR
 - Set `gh config set git_protocol https --host github.com` so `gh` defaults to HTTPS
 
@@ -46,12 +47,12 @@ bash skills/review-orchestrator/scripts/setup-tools.sh --check-only
 
 The review-orchestrator's fallback cascade tries 4 AI CLI providers before falling back to Task subagents. None are currently available on workers.
 
-| CLI | Command | Status | Install |
-|-----|---------|--------|---------|
-| Codex | `codex` | ❌ Not installed | `npm i -g @openai/codex` |
+| CLI         | Command  | Status           | Install                                      |
+| ----------- | -------- | ---------------- | -------------------------------------------- |
+| Codex       | `codex`  | ❌ Not installed | `npm i -g @openai/codex`                     |
 | Claude Code | `claude` | ❌ Not installed | See [claude.ai/code](https://claude.ai/code) |
-| Gemini CLI | `gemini` | ❌ Not installed | `npm i -g @anthropic-ai/gemini-cli` |
-| Qwen CLI | `qwen` | ❌ Not installed | `pip install qwen-agent` |
+| Gemini CLI  | `gemini` | ❌ Not installed | `npm i -g @anthropic-ai/gemini-cli`          |
+| Qwen CLI    | `qwen`   | ❌ Not installed | `pip install qwen-agent`                     |
 
 **Impact:** Every A-group agent falls through the entire cascade to the final "Task subagent" fallback. This works but sacrifices model diversity — all agents run on the same model instead of getting different perspectives from different providers.
 
@@ -59,8 +60,8 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 
 ### 4. CodeRabbit CLI Not Installed
 
-| CLI | Command | Status | Install |
-|-----|---------|--------|---------|
+| CLI        | Command      | Status           | Install                                         |
+| ---------- | ------------ | ---------------- | ----------------------------------------------- |
 | CodeRabbit | `coderabbit` | ❌ Not installed | `npm i -g coderabbit` + `coderabbit auth login` |
 
 **Impact:** A1 agent always skipped. CodeRabbit provides AST-aware analysis that other agents can't replicate. On external PRs where the CodeRabbit bot has already commented, we parse those instead — but on PRs without bot comments, we get nothing.
@@ -69,11 +70,11 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 
 ### 5. Static Analysis Tools Not Installed
 
-| Tool | Command | Used by | Status | Install |
-|------|---------|---------|--------|---------|
-| Semgrep | `semgrep` | B2 (SAST) | ❌ Not installed | `pip3 install semgrep` or `pipx install semgrep` |
-| Gitleaks | `gitleaks` | B3 (Secrets) | ❌ Not installed | `brew install gitleaks` or `go install github.com/gitleaks/gitleaks/v8@latest` |
-| dependency-cruiser | `depcruise` | B4 (Import Graph) | ❌ Not installed | `npm i -g dependency-cruiser` |
+| Tool               | Command     | Used by           | Status           | Install                                                                        |
+| ------------------ | ----------- | ----------------- | ---------------- | ------------------------------------------------------------------------------ |
+| Semgrep            | `semgrep`   | B2 (SAST)         | ❌ Not installed | `pip3 install semgrep` or `pipx install semgrep`                               |
+| Gitleaks           | `gitleaks`  | B3 (Secrets)      | ❌ Not installed | `brew install gitleaks` or `go install github.com/gitleaks/gitleaks/v8@latest` |
+| dependency-cruiser | `depcruise` | B4 (Import Graph) | ❌ Not installed | `npm i -g dependency-cruiser`                                                  |
 
 **Impact:** B2 and B3 agents always skipped. These are deterministic security scanners — they catch things AI reviewers miss (hardcoded secrets, known vulnerability patterns).
 
@@ -83,8 +84,8 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 
 ### 6. `wt-continue` Not Available
 
-| Tool | Command | Status |
-|------|---------|--------|
+| Tool           | Command       | Status                           |
+| -------------- | ------------- | -------------------------------- |
 | worktree-utils | `wt-continue` | ❌ Not installed on some workers |
 
 **Impact:** Preferred checkout method (Method 1) fails silently. We fall back to cloning into `/tmp`, which works but produces a shallow clone with limited blame history.
@@ -104,6 +105,7 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 **Impact:** C1 (Regression Risk) agent produces false positives or misses real regressions because it can't trace line history far enough. In thread T-019c9d06, C1 produced 4 findings that were all false positives — they blamed the PR's own commits instead of the actual upstream bugfixes.
 
 **Fix options:**
+
 - Install `wt-continue` so we use full worktrees instead of shallow clones (preferred)
 - Increase clone depth from 100 to 500+ (tradeoff: slower clones for large repos)
 - Accept this limitation — we've added false-positive filtering to the C1 agent prompt
@@ -120,21 +122,21 @@ The review-orchestrator's fallback cascade tries 4 AI CLI providers before falli
 
 ## Summary: Current Agent Success Rate
 
-| Agent | Internal Review | External PR Review (temp clone) |
-|-------|----------------|--------------------------------|
-| A1 CodeRabbit | ❌ CLI missing | ❌ CLI missing |
-| A2-A9 AI Reviewers | ✅ via Task fallback | ✅ via Task fallback |
-| A10-A11 Error Handling, API Contract | ✅ via Task fallback | ✅ via Task fallback |
-| A12 Accessibility | ✅ (if .vue/.tsx in diff) | ✅ (if .vue/.tsx in diff) |
-| A13 Memory Leak | ✅ via Task fallback | ✅ via Task fallback |
-| A14 Vue Patterns | ✅ (if .vue in diff) | ✅ (if .vue in diff) |
-| A15-A16 Doc Freshness, Complexity | ✅ via Task fallback | ✅ via Task fallback |
-| B1 SonarJS Lint | ⚠️ needs node_modules | ❌ no node_modules |
-| B2 Semgrep SAST | ❌ not installed | ❌ not installed |
-| B3 Dep & Secrets | ❌ not installed | ❌ not installed |
-| B4 Import Graph | ❌ not installed | ❌ not installed |
-| C1 Regression Risk | ✅ | ⚠️ shallow clone, false positives |
-| C2 Pattern Compliance | ✅ | ✅ |
+| Agent                                | Internal Review           | External PR Review (temp clone)   |
+| ------------------------------------ | ------------------------- | --------------------------------- |
+| A1 CodeRabbit                        | ❌ CLI missing            | ❌ CLI missing                    |
+| A2-A9 AI Reviewers                   | ✅ via Task fallback      | ✅ via Task fallback              |
+| A10-A11 Error Handling, API Contract | ✅ via Task fallback      | ✅ via Task fallback              |
+| A12 Accessibility                    | ✅ (if .vue/.tsx in diff) | ✅ (if .vue/.tsx in diff)         |
+| A13 Memory Leak                      | ✅ via Task fallback      | ✅ via Task fallback              |
+| A14 Vue Patterns                     | ✅ (if .vue in diff)      | ✅ (if .vue in diff)              |
+| A15-A16 Doc Freshness, Complexity    | ✅ via Task fallback      | ✅ via Task fallback              |
+| B1 SonarJS Lint                      | ⚠️ needs node_modules     | ❌ no node_modules                |
+| B2 Semgrep SAST                      | ❌ not installed          | ❌ not installed                  |
+| B3 Dep & Secrets                     | ❌ not installed          | ❌ not installed                  |
+| B4 Import Graph                      | ❌ not installed          | ❌ not installed                  |
+| C1 Regression Risk                   | ✅                        | ⚠️ shallow clone, false positives |
+| C2 Pattern Compliance                | ✅                        | ✅                                |
 
 **Current effective rate:** 17/22 agents (internal), 16-17/22 agents (external)
 **With fixes:** 22/22 agents possible

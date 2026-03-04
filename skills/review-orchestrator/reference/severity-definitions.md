@@ -4,12 +4,12 @@ Shared severity scale used by all review agents. See also: [Output Format](./out
 
 ## Levels
 
-| Severity     | Code | Description                                                | Action             | Examples                                           |
-| ------------ | ---- | ---------------------------------------------------------- | ------------------ | -------------------------------------------------- |
-| **Critical** | `C`  | Security holes, race conditions, data loss, breaking bugs  | Must fix before PR | XSS, SQL injection, unhandled promise, data leak   |
-| **Major**    | `M`  | Logic errors, performance issues, missing error handling   | Should fix         | Off-by-one, O(n²) in hot path, swallowed errors   |
-| **Minor**    | `m`  | Code style, naming, documentation gaps                     | Consider fixing    | Unclear variable name, missing JSDoc, dead code    |
-| **Nitpick**  | `N`  | Formatting preferences, personal style                     | Optional           | Bracket placement, import ordering, trailing comma |
+| Severity     | Code | Description                                               | Action             | Examples                                           |
+| ------------ | ---- | --------------------------------------------------------- | ------------------ | -------------------------------------------------- |
+| **Critical** | `C`  | Security holes, race conditions, data loss, breaking bugs | Must fix before PR | XSS, SQL injection, unhandled promise, data leak   |
+| **Major**    | `M`  | Logic errors, performance issues, missing error handling  | Should fix         | Off-by-one, O(n²) in hot path, swallowed errors    |
+| **Minor**    | `m`  | Code style, naming, documentation gaps                    | Consider fixing    | Unclear variable name, missing JSDoc, dead code    |
+| **Nitpick**  | `N`  | Formatting preferences, personal style                    | Optional           | Bracket placement, import ordering, trailing comma |
 
 ## Classification Rules
 

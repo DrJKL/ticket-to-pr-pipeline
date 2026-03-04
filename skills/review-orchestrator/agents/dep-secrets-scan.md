@@ -92,16 +92,16 @@ No issues found.
 
 ## Fallback
 
-| Tool not available | Action                                        |
-| ------------------ | --------------------------------------------- |
-| pnpm not found     | Skip audit, run gitleaks only                 |
-| gitleaks not found  | Skip secrets scan, run audit only            |
-| Both missing       | Skip entirely, note in summary               |
+| Tool not available | Action                            |
+| ------------------ | --------------------------------- |
+| pnpm not found     | Skip audit, run gitleaks only     |
+| gitleaks not found | Skip secrets scan, run audit only |
+| Both missing       | Skip entirely, note in summary    |
 
 ## Error Handling
 
-| Error                 | Action                              |
-| --------------------- | ----------------------------------- |
-| pnpm audit fails      | Log, continue with gitleaks         |
-| gitleaks fails        | Log, continue with audit results    |
-| JSON parse error      | Return raw output with warning      |
+| Error            | Action                           |
+| ---------------- | -------------------------------- |
+| pnpm audit fails | Log, continue with gitleaks      |
+| gitleaks fails   | Log, continue with audit results |
+| JSON parse error | Return raw output with warning   |

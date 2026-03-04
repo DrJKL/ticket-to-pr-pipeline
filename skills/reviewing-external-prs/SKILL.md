@@ -1,6 +1,6 @@
 ---
 name: reviewing-external-prs
-description: 'Review external GitHub PRs with human approval for each comment. Use when asked to review a PR URL or leave review comments on someone else''s PR.'
+description: "Review external GitHub PRs with human approval for each comment. Use when asked to review a PR URL or leave review comments on someone else's PR."
 ---
 
 # Reviewing External PRs
@@ -47,11 +47,13 @@ PR_CONTEXT=$(gh pr view <N> --repo <OWNER/REPO> --json title,body,author --templ
 ### 3. Run Review Orchestrator
 
 Load the skill:
+
 ```json
-{"name": "review-orchestrator"}
+{ "name": "review-orchestrator" }
 ```
 
 Follow the orchestrator workflow with:
+
 - **Base ref:** `origin/${BASE}`
 - **PR context:** pass to `gather-context.sh`
 - **Note:** B-group usually skipped (no node_modules in temp clones). Minimum viable: A2-A11, A13, A15-A16 + C2.
@@ -77,12 +79,12 @@ follow: true
 
 Read `.review-orch/compiled.md` from the repo path. Convert each **selected** finding to conventional comment format:
 
-| Orchestrator Severity | Conventional Label |
-|---|---|
-| Critical | `issue:` or `todo:` (blocking) |
-| Major | `issue:` or `suggestion:` |
-| Minor | `suggestion: (non-blocking)` or `nitpick:` |
-| Nitpick | `nitpick: (non-blocking)` |
+| Orchestrator Severity | Conventional Label                         |
+| --------------------- | ------------------------------------------ |
+| Critical              | `issue:` or `todo:` (blocking)             |
+| Major                 | `issue:` or `suggestion:`                  |
+| Minor                 | `suggestion: (non-blocking)` or `nitpick:` |
+| Nitpick               | `nitpick: (non-blocking)`                  |
 
 Exclude only: praise, exact duplicates, factually wrong findings (verify before dropping).
 
@@ -133,14 +135,14 @@ gh api repos/<OWNER>/<REPO>/issues/<N>/assignees --method POST -f "assignees[]=$
 
 ## Conventional Comments Reference
 
-| Label | Blocking? |
-|---|---|
-| `nitpick:` | Never |
-| `suggestion:` | Varies |
-| `issue:` | Usually |
-| `question:` | No |
-| `todo:` | Yes |
-| `note:` | Never |
+| Label         | Blocking? |
+| ------------- | --------- |
+| `nitpick:`    | Never     |
+| `suggestion:` | Varies    |
+| `issue:`      | Usually   |
+| `question:`   | No        |
+| `todo:`       | Yes       |
+| `note:`       | Never     |
 
 Decorations: `(non-blocking)`, `(blocking)`, `(if-minor)`
 

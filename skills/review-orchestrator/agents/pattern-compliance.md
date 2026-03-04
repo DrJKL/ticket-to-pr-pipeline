@@ -90,7 +90,7 @@ No issues found.
 
 ## Error Handling
 
-| Error                    | Action                              |
-| ------------------------ | ----------------------------------- |
-| No AGENTS.md found       | Use default patterns only           |
-| File unreadable          | Skip file, continue                 |
+| Error              | Action                    |
+| ------------------ | ------------------------- |
+| No AGENTS.md found | Use default patterns only |
+| File unreadable    | Skip file, continue       |

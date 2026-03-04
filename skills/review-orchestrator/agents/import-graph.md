@@ -81,13 +81,13 @@ No issues found.
 
 ## What It Catches
 
-| Rule | What It Detects |
-|------|----------------|
-| `no-circular` | Circular dependency chains (A → B → C → A) |
-| `no-orphans` | Modules with no incoming or outgoing dependencies |
-| `not-to-dev-dep` | Production code importing devDependencies |
-| `no-duplicate-dep-types` | Same dependency in multiple sections of package.json |
-| Custom layer rules | Import direction violations (e.g., platform → renderer) |
+| Rule                     | What It Detects                                         |
+| ------------------------ | ------------------------------------------------------- |
+| `no-circular`            | Circular dependency chains (A → B → C → A)              |
+| `no-orphans`             | Modules with no incoming or outgoing dependencies       |
+| `not-to-dev-dep`         | Production code importing devDependencies               |
+| `no-duplicate-dep-types` | Same dependency in multiple sections of package.json    |
+| Custom layer rules       | Import direction violations (e.g., platform → renderer) |
 
 ## Repo-Specific Config
 
@@ -97,10 +97,10 @@ For ComfyUI_frontend, if a config exists with layer rules matching the DDD struc
 
 ## Error Handling
 
-| Error | Action |
-|-------|--------|
-| npx not available | Skip, note in summary |
-| depcruise not installed | Skip, note in summary |
-| Config parse error | Run with `--no-config --validate` |
-| Timeout (>60s) | Kill, skip, note in summary |
+| Error                     | Action                            |
+| ------------------------- | --------------------------------- |
+| npx not available         | Skip, note in summary             |
+| depcruise not installed   | Skip, note in summary             |
+| Config parse error        | Run with `--no-config --validate` |
+| Timeout (>60s)            | Kill, skip, note in summary       |
 | Too many violations (>50) | Report first 20, note total count |

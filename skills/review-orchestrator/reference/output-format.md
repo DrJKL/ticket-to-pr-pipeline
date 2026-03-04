@@ -28,29 +28,29 @@ Each agent outputs a markdown section with structured findings:
 
 ## Field Reference
 
-| Field         | Required | Description                                         |
-| ------------- | -------- | --------------------------------------------------- |
-| `agent-id`    | Yes      | Identifier matching the agent filename (e.g., `bug-hunter`) |
-| `SEVERITY_CODE` | Yes    | `C` (critical), `M` (major), `m` (minor), `N` (nitpick) |
-| `N`           | Yes      | Sequential number within severity (e.g., `C1`, `M2`)  |
-| `File`        | Yes      | File path with line number                           |
-| `Severity`    | Yes      | Full severity word                                   |
-| `Category`    | Yes      | One of the allowed categories                        |
-| `Description` | Yes      | What and why - not just what                         |
-| `Suggestion`  | No       | Code fix or approach. Omit if unclear                |
+| Field           | Required | Description                                                 |
+| --------------- | -------- | ----------------------------------------------------------- |
+| `agent-id`      | Yes      | Identifier matching the agent filename (e.g., `bug-hunter`) |
+| `SEVERITY_CODE` | Yes      | `C` (critical), `M` (major), `m` (minor), `N` (nitpick)     |
+| `N`             | Yes      | Sequential number within severity (e.g., `C1`, `M2`)        |
+| `File`          | Yes      | File path with line number                                  |
+| `Severity`      | Yes      | Full severity word                                          |
+| `Category`      | Yes      | One of the allowed categories                               |
+| `Description`   | Yes      | What and why - not just what                                |
+| `Suggestion`    | No       | Code fix or approach. Omit if unclear                       |
 
 ## Categories
 
-| Category       | Scope                                               |
-| -------------- | --------------------------------------------------- |
-| `logic`        | Correctness bugs, edge cases, off-by-ones           |
-| `security`     | Vulnerabilities, secrets, auth, injection            |
-| `performance`  | Complexity, memory, rendering, bundle size           |
-| `style`        | Naming, formatting, readability                      |
-| `test`         | Test quality, coverage, mock patterns                |
-| `architecture` | Coupling, SOLID, over-engineering, separation        |
-| `dx`           | Developer experience, docs, confusing patterns       |
-| `dependency`   | Vulnerable deps, unused deps, secrets in code        |
+| Category       | Scope                                          |
+| -------------- | ---------------------------------------------- |
+| `logic`        | Correctness bugs, edge cases, off-by-ones      |
+| `security`     | Vulnerabilities, secrets, auth, injection      |
+| `performance`  | Complexity, memory, rendering, bundle size     |
+| `style`        | Naming, formatting, readability                |
+| `test`         | Test quality, coverage, mock patterns          |
+| `architecture` | Coupling, SOLID, over-engineering, separation  |
+| `dx`           | Developer experience, docs, confusing patterns |
+| `dependency`   | Vulnerable deps, unused deps, secrets in code  |
 
 ## Example Output
 

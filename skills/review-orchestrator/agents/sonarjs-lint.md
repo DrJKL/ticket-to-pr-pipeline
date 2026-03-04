@@ -80,9 +80,9 @@ If `npx` is unavailable or eslint fails to run:
 
 ## Error Handling
 
-| Error                     | Action                              |
-| ------------------------- | ----------------------------------- |
-| npx not found             | Skip, note in summary               |
-| Plugin install fails      | Skip, note in summary               |
-| ESLint parse error (Vue)  | Skip file, continue with others     |
-| Config not found          | Skip, note in summary               |
+| Error                    | Action                          |
+| ------------------------ | ------------------------------- |
+| npx not found            | Skip, note in summary           |
+| Plugin install fails     | Skip, note in summary           |
+| ESLint parse error (Vue) | Skip file, continue with others |
+| Config not found         | Skip, note in summary           |
