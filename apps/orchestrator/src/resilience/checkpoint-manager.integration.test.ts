@@ -121,13 +121,12 @@ describe('CheckpointManager Integration', () => {
 
     await manager.createCheckpoint(runId, 'INTAKE', 'COMPLETED', `${runId}:INTAKE`)
 
-    const explainResult = await pool.query(
-      `EXPLAIN SELECT * FROM pipeline_checkpoints WHERE pipeline_run_id = $1 ORDER BY created_at DESC LIMIT 1`,
-      [runId]
+    // Verify the index exists (Postgres may choose Seq Scan with few rows)
+    const indexResult = await pool.query(
+      `SELECT indexname FROM pg_indexes
+       WHERE tablename = 'pipeline_checkpoints' AND indexdef LIKE '%pipeline_run_id%'`
     )
-
-    const plan = explainResult.rows.map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN']).join('\n')
-    expect(plan).toMatch(/Index|Bitmap/)
+    expect(indexResult.rows.length).toBeGreaterThan(0)
   })
 
   it('resume logic works with real DB data', async () => {
