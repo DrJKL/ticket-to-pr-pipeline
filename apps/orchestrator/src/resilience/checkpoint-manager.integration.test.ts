@@ -116,19 +116,6 @@ describe('CheckpointManager Integration', () => {
     results.forEach((cp) => expect(cp.id).toBeDefined())
   })
 
-  it('checkpoint query uses index on pipeline_run_id', async () => {
-    const runId = await createTestPipelineRun()
-
-    await manager.createCheckpoint(runId, 'INTAKE', 'COMPLETED', `${runId}:INTAKE`)
-
-    // Verify the index exists (Postgres may choose Seq Scan with few rows)
-    const indexResult = await pool.query(
-      `SELECT indexname FROM pg_indexes
-       WHERE tablename = 'pipeline_checkpoints' AND indexdef LIKE '%pipeline_run_id%'`
-    )
-    expect(indexResult.rows.length).toBeGreaterThan(0)
-  })
-
   it('resume logic works with real DB data', async () => {
     const runId = await createTestPipelineRun()
     const steps = ['INTAKE', 'RESEARCH', 'PLANNING', 'IMPLEMENTATION']

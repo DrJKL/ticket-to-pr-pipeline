@@ -10,7 +10,8 @@ describe('PriorityQueue Integration', () => {
 
   beforeEach(async () => {
     resetOrchestratorCounter()
-    redis = new Redis({ host: '127.0.0.1', port: 6379, lazyConnect: true })
+    const redisPort = Number(process.env.TEST_REDIS_PORT) || 6380
+    redis = new Redis({ host: '127.0.0.1', port: redisPort, lazyConnect: true })
     await redis.connect()
     await redis.del(testKey)
     await redis.del(`${testKey}:idempotency`)
