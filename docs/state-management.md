@@ -474,3 +474,46 @@ intake → research → planning → implementation → quality-check → review
 | tasks.md           | plan-generator        | —              |
 | review-comments.md | review-orchestrator   | —              |
 | qa-checklist.md    | final-qa-launcher     | —              |
+
+---
+
+## Orchestrator State Layer
+
+> **Added in Automation V2** — The orchestrator introduces a third, database-backed state layer alongside the Notion and local layers described above.
+
+### Architecture
+
+With the orchestrator, state management has three layers:
+
+| Layer            | Purpose                              | Storage                      |
+| ---------------- | ------------------------------------ | ---------------------------- |
+| **Notion**       | Source of truth for ticket lifecycle | Notion API                   |
+| **Local**        | Detailed phase tracking + artifacts  | `runs/{ticket-id}/` (legacy) |
+| **Orchestrator** | Automated pipeline execution state   | PostgreSQL (7 tables)        |
+
+### Key Differences
+
+In the **manual** flow (described above), skills write to local `status.json` and Notion directly. In the **orchestrator** flow:
+
+1. **Wrapper scripts** (not skills) handle API state transitions
+2. **Pipeline runs** are tracked in `pipeline_runs` table, not local JSON
+3. **Checkpoints** enable crash recovery via the saga pattern
+4. **State machines** are enforced by deterministic orchestrator code (not agent reasoning)
+
+### Orchestrator Tables
+
+| Table                  | Replaces / Extends                 |
+| ---------------------- | ---------------------------------- |
+| `pipeline_runs`        | `runs/{id}/status.json`            |
+| `pipeline_checkpoints` | New — crash recovery               |
+| `maintenance_state`    | New — PR maintenance loop tracking |
+| `review_state`         | New — review flow tracking         |
+| `shadow_log`           | New — dry-run decision logging     |
+| `skill_executions`     | New — per-skill execution tracking |
+| `cycle_time_phases`    | New — analytics                    |
+
+### Coexistence
+
+The local state layer (`runs/` directory) remains functional for manual pipeline runs. The orchestrator uses the database exclusively. Both flows write to the API Gateway, which writes to `tickets` and `state_history` — so the Dashboard and existing tooling continue to work regardless of which flow is active.
+
+See [Automation V2 Architecture](automation-v2/architecture-overview.md) for details.

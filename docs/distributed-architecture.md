@@ -2,6 +2,8 @@
 
 A scalable, distributed system for tracking ticket-to-PR pipelines across a fleet of agent VMs with reliable Notion synchronization.
 
+> **See also:** [Automation V2 Architecture](automation-v2/architecture-overview.md) for the event-driven orchestrator that automates skill dispatch, PR maintenance loops, and review flows on top of this infrastructure.
+
 ## Table of Contents
 
 - [State Machine](#state-machine)
@@ -339,7 +341,25 @@ CREATE INDEX idx_sync_queue_processing ON sync_queue(status, started_at)
 
 CREATE INDEX idx_sync_log_ticket ON sync_log(ticket_id, created_at DESC);
 CREATE UNIQUE INDEX idx_sync_queue_idempotency ON sync_queue(idempotency_key) WHERE idempotency_key IS NOT NULL;
+```
 
+### Orchestrator Tables
+
+The orchestrator app adds 7 tables for pipeline automation (migrations `20260305000001` through `20260305000007`):
+
+| Table                  | Purpose                                           |
+| ---------------------- | ------------------------------------------------- |
+| `pipeline_runs`        | Tracks orchestrator-managed pipeline executions   |
+| `pipeline_checkpoints` | Saga pattern checkpoints for crash recovery       |
+| `maintenance_state`    | PR maintenance loop state (conflict, CI, reviews) |
+| `review_state`         | Review flow state (settle timers, findings, etc.) |
+| `shadow_log`           | Shadow mode decision log (dry-run validation)     |
+| `skill_executions`     | Individual skill execution tracking               |
+| `cycle_time_phases`    | Analytics: time spent in each pipeline phase      |
+
+See `db/migrations/20260305*` for full schema definitions.
+
+```sql
 -- ============================================================================
 -- FUNCTIONS
 -- ============================================================================
@@ -1799,13 +1819,19 @@ describe('NotionSync Integration', () => {
 
 ```bash
 # Unit tests
-npm test
+pnpm test
 
 # Integration tests (requires test credentials)
-TEST_DATABASE_URL=... TEST_NOTION_PAGE_ID=... npm run test:integration
+TEST_DATABASE_URL=... TEST_NOTION_PAGE_ID=... pnpm run test:integration
 
 # E2E tests
-npm run test:e2e
+pnpm run test:e2e
+
+# Orchestrator tests (4 tiers: unit, integration, e2e, shadow)
+pnpm nx test orchestrator
+pnpm nx test:integration orchestrator
+pnpm nx test:e2e orchestrator
+pnpm nx test:shadow orchestrator
 ```
 
 ---
