@@ -10,9 +10,60 @@ Processes CodeRabbit automated review feedback and helps address issues. Assumes
 ## Prerequisites
 
 - PR created and pushed to GitHub
-- CodeRabbit installed on Comfy-Org/ComfyUI_frontend (it is)
+- CodeRabbit installed on the target repository
+- `gh` CLI authenticated
+- On the PR branch (auto-checkout below if not)
 
 ## Workflow
+
+### 0. Checkout PR Branch (if not already on it)
+
+If given a PR URL/number and not already on the branch, check it out:
+
+```bash
+# Extract PR info
+PR_NUMBER=<N>
+REPO_NAME=$(gh pr view "$PR_NUMBER" --json repository --jq '.repository.name // empty' 2>/dev/null \
+  || basename "$(gh repo view --json name -q .name)")
+BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName -q .headRefName)
+```
+
+**Try methods in order:**
+
+```bash
+# Method 1: Already on the branch
+CURRENT=$(git branch --show-current 2>/dev/null)
+if [ "$CURRENT" = "$BRANCH" ]; then
+  echo "Already on $BRANCH"
+
+# Method 2: Existing worktree
+elif [ -d "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH" ]; then
+  cd "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH"
+
+# Method 3: Cross-repo task directory
+elif ls -d "${CROSS_REPO_BASE:-$HOME/cross-repo-tasks}"/*/"$REPO_NAME" 2>/dev/null | head -1 | grep -q .; then
+  cd "$(ls -d "${CROSS_REPO_BASE:-$HOME/cross-repo-tasks}"/*/"$REPO_NAME" 2>/dev/null | head -1)"
+
+# Method 4: wt-continue (branch exists on remote)
+else
+  wt-continue "$REPO_NAME" "$BRANCH"
+  cd "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH"
+fi
+```
+
+**Safety checks before syncing:**
+
+```bash
+# Abort if uncommitted changes
+if [ -n "$(git status --porcelain)" ]; then
+  echo "❌ ABORT: Uncommitted changes detected. Stash or commit first."
+  git status --short
+  exit 1
+fi
+
+# Sync with remote
+git fetch origin
+```
 
 ### 1. Verify PR Exists
 
