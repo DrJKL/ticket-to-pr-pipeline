@@ -66,7 +66,7 @@ describe('PriorityQueue Integration', () => {
     const event = createMockOrchestratorEvent({ priority: 1 })
 
     // Disconnect Redis to simulate connection loss
-    await redis.disconnect()
+    await redis.quit()
 
     // Should still work in-memory
     queue.enqueue(event)
@@ -74,5 +74,14 @@ describe('PriorityQueue Integration', () => {
 
     const dequeued = queue.dequeue()
     expect(dequeued!.id).toBe(event.id)
+
+    // Reconnect for afterEach cleanup
+    redis = new Redis({
+      host: '127.0.0.1',
+      port: Number(process.env.TEST_REDIS_PORT) || 6380,
+      lazyConnect: true,
+    })
+    await redis.connect()
+    queue = new PriorityQueue({ redis, key: testKey })
   })
 })
