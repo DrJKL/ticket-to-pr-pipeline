@@ -20,7 +20,7 @@ This document describes the observability architecture, key metrics, dashboards,
 
 ### Components
 
-1. **Cloud Run Services**: api-gateway, notion-sync, pr-checker, retry-worker
+1. **Cloud Run Services**: api-gateway, notion-sync, pr-checker, retry-worker, orchestrator
 2. **Cloud Logging**: Collects structured logs from all services
 3. **Log Router**: Routes logs to export destinations based on filters
 4. **Pub/Sub**: Intermediate message queue for log export
@@ -51,6 +51,8 @@ Endpoints to monitor:
 - `GET /v1/tickets/:id`
 - `PATCH /v1/tickets/:id`
 - `POST /v1/sync`
+- `GET /orchestrator/health`
+- `POST /orchestrator/events` (Slack webhook)
 
 ### Error Rates
 

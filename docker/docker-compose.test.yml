@@ -17,3 +17,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: pipeline-redis-test
+    ports:
+      - '6380:6379'
+    tmpfs:
+      - /data

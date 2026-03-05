@@ -12,13 +12,15 @@ Cloud Run Services → Cloud Logging → Cloud Monitoring → Alerts → Slack
 
 ## Alerts Configured
 
-| Alert                 | Trigger                  | Notification |
-| --------------------- | ------------------------ | ------------ |
-| Cloud Run 5xx Errors  | >5 errors in 5 min       | Slack        |
-| Cloud Run Latency     | P95 > 5s for 5 min       | Slack        |
-| Pub/Sub DLQ Messages  | Any messages in DLQ      | Slack        |
-| Cloud SQL Connections | No connections for 5 min | Slack        |
-| Sync Failures         | >3 failures in 5 min     | Slack        |
+| Alert                  | Trigger                     | Notification |
+| ---------------------- | --------------------------- | ------------ |
+| Cloud Run 5xx Errors   | >5 errors in 5 min          | Slack        |
+| Cloud Run Latency      | P95 > 5s for 5 min          | Slack        |
+| Pub/Sub DLQ Messages   | Any messages in DLQ         | Slack        |
+| Cloud SQL Connections  | No connections for 5 min    | Slack        |
+| Sync Failures          | >3 failures in 5 min        | Slack        |
+| Orchestrator Saga Fail | Saga compensation triggered | Slack        |
+| Dispatch Failure       | Skill dispatch fails        | Slack        |
 
 ## GCP Dashboard
 
@@ -82,6 +84,22 @@ logger.error({ err }, 'Failed to process')
 ```
 
 On Cloud Run, logs are formatted for GCP Cloud Logging with proper severity levels.
+
+### Orchestrator Logging
+
+The orchestrator emits structured logs with additional context fields:
+
+```typescript
+// Orchestrator-specific log fields
+{
+  "service": "orchestrator",
+  "pipelineRunId": "run-123",
+  "eventType": "NEW_TASK",
+  "skillName": "ticket-intake",
+  "workerId": "worker-1",
+  "sagaId": "saga-456"
+}
+```
 
 ## Log Queries
 

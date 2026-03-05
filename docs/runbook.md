@@ -149,7 +149,7 @@ echo -n "postgres://postgres:${NEW_PASS}@/pipeline?host=/cloudsql/ticket-pipelin
   gcloud secrets versions add DATABASE_URL --data-file=-
 
 # 4. Restart all services to pick up new credentials
-for svc in api-gateway-prod notion-sync-prod pr-checker-prod retry-worker-prod; do
+for svc in api-gateway-prod notion-sync-prod pr-checker-prod retry-worker-prod orchestrator-prod; do
   gcloud run services update $svc \
     --update-secrets=DATABASE_URL=DATABASE_URL:latest \
     --region us-central1
@@ -489,6 +489,7 @@ gcloud sql instances patch pipeline-db --storage-size=50GB
 | notion-sync  | 0-5 instances  | 1-10 instances | Bound by Notion rate limits    |
 | pr-checker   | 0-5 instances  | 0-5 instances  | Runs on schedule               |
 | retry-worker | 0-3 instances  | 0-5 instances  | Scale during incident recovery |
+| orchestrator | 1-1 instances  | 1-2 instances  | Singleton; only scale for HA   |
 
 ---
 
@@ -513,7 +514,7 @@ curl https://api-gateway-<hash>.run.app/health | jq
 #!/bin/bash
 REGION="us-central1"
 
-for service in api-gateway notion-sync pr-checker retry-worker; do
+for service in api-gateway notion-sync pr-checker retry-worker orchestrator; do
   URL=$(gcloud run services describe $service --region=$REGION --format="value(status.url)")
   STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/health/ready")
   echo "$service: $STATUS"

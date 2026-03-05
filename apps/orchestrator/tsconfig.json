@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["node"],
+    "noEmit": false
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"],
+  "references": [
+    {
+      "path": "../../packages/pipeline-client"
+    },
+    {
+      "path": "../../packages/slack"
+    },
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/logger"
+    },
+    {
+      "path": "../../packages/db"
+    }
+  ]
+}

@@ -97,6 +97,9 @@ pnpm nx serve api-gateway
 pnpm nx serve notion-sync
 pnpm nx serve pr-checker
 pnpm nx serve retry-worker
+
+# Start orchestrator (shadow mode by default)
+pnpm nx serve orchestrator
 ```
 
 Or run all services together:
@@ -116,6 +119,9 @@ curl -X POST http://localhost:8080/v1/tickets \
   -H "Authorization: Bearer dev-api-key-12345" \
   -H "Content-Type: application/json" \
   -d '{"notionPageId": "test-123", "title": "Test ticket"}'
+
+# Check orchestrator health (if running)
+curl http://localhost:8081/health
 ```
 
 ---
@@ -132,6 +138,7 @@ pnpm test
 pnpm nx test api-gateway
 pnpm nx test db
 pnpm nx test shared
+pnpm nx test orchestrator
 
 # Watch mode
 pnpm nx test api-gateway --watch
@@ -166,6 +173,27 @@ export GITHUB_TOKEN="ghp_xxx"
 # Run E2E tests
 pnpm run test:e2e
 ```
+
+### Orchestrator Tests
+
+The orchestrator has 4 separate vitest configurations:
+
+```bash
+# Unit tests (pure logic, no infrastructure)
+pnpm nx test orchestrator
+
+# Integration tests (requires postgres-test + redis-test)
+docker compose -f docker/docker-compose.test.yml up -d
+pnpm nx test:integration orchestrator
+
+# End-to-end tests (requires full infrastructure + API credentials)
+pnpm nx test:e2e orchestrator
+
+# Shadow mode tests (validates decisions without executing)
+pnpm nx test:shadow orchestrator
+```
+
+> **Important:** Integration and e2e tests require the `redis-test` container on port 6380 (from `docker/docker-compose.test.yml`).
 
 ### Test Coverage
 
@@ -439,13 +467,14 @@ Add to `.vscode/launch.json`:
 
 ### Common Issues
 
-| Issue                      | Cause                | Solution                                |
-| -------------------------- | -------------------- | --------------------------------------- |
-| `ECONNREFUSED` to database | Postgres not running | `docker compose up -d postgres`         |
-| `ECONNREFUSED` to Redis    | Redis not running    | `docker compose up -d redis`            |
-| Migration fails            | Wrong DATABASE_URL   | Check connection string in `.env`       |
-| 401 Unauthorized           | Wrong API key        | Check `PIPELINE_API_KEY` matches header |
-| Pub/Sub timeout            | Emulator not running | `docker compose up -d pubsub-emulator`  |
+| Issue                      | Cause                  | Solution                                                            |
+| -------------------------- | ---------------------- | ------------------------------------------------------------------- |
+| `ECONNREFUSED` to database | Postgres not running   | `docker compose up -d postgres`                                     |
+| `ECONNREFUSED` to Redis    | Redis not running      | `docker compose up -d redis`                                        |
+| Migration fails            | Wrong DATABASE_URL     | Check connection string in `.env`                                   |
+| 401 Unauthorized           | Wrong API key          | Check `PIPELINE_API_KEY` matches header                             |
+| Pub/Sub timeout            | Emulator not running   | `docker compose up -d pubsub-emulator`                              |
+| Orchestrator Redis error   | redis-test not running | `docker compose -f docker/docker-compose.test.yml up -d redis-test` |
 
 ---
 
@@ -485,10 +514,11 @@ try {
 
 ### Testing
 
-- Unit tests: `*.test.ts` in `__tests__/` directories
+- Unit tests: `*.test.ts` in `__tests__/` directories or colocated
 - Integration tests: `*.integration.test.ts`
-- Use `vitest` for all tests
+- Use `vitest` for all tests (orchestrator has 4 separate vitest configs)
 - Mock external APIs in unit tests
+- Orchestrator tests use mock factories from `@pipeline/shared/orchestrator-test-utils`
 
 ### Git Commits
 

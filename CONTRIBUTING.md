@@ -92,6 +92,9 @@ pnpm nx test db
 # Serve an app in dev mode
 pnpm nx serve notion-sync
 
+# Start the orchestrator (shadow mode by default)
+pnpm nx serve orchestrator
+
 # Run affected commands (only changed projects)
 pnpm nx affected -t test
 pnpm nx affected -t build
@@ -127,6 +130,46 @@ docker-compose -f docker/docker-compose.test.yml up -d
 TEST_DATABASE_URL="postgres://pipeline:devpassword@localhost:5433/pipeline_test" \
   pnpm nx test:integration api-gateway
 ```
+
+### Orchestrator Tests
+
+The orchestrator has 4 test tiers with separate vitest configs:
+
+```bash
+# Unit tests (no infrastructure required)
+pnpm nx test orchestrator
+
+# Integration tests (requires postgres-test + redis-test)
+docker compose -f docker/docker-compose.test.yml up -d
+pnpm nx test:integration orchestrator
+
+# End-to-end tests (requires full infrastructure + API credentials)
+pnpm nx test:e2e orchestrator
+
+# Shadow mode tests (validates orchestrator decisions without executing)
+pnpm nx test:shadow orchestrator
+```
+
+> **Note:** Orchestrator integration tests require the `redis-test` service running on port 6380 (defined in `docker/docker-compose.test.yml`).
+
+#### Shared Test Utilities
+
+Use the mock factories in `packages/shared/src/orchestrator-test-utils.ts` for orchestrator tests:
+
+```typescript
+import {
+  createMockEvent,
+  createMockPipelineRun,
+  createMockCheckpoint,
+  createMockWorker,
+} from '@pipeline/shared/orchestrator-test-utils'
+
+// Creates a fully-typed mock with sensible defaults
+const event = createMockEvent({ type: 'NEW_TASK' })
+const run = createMockPipelineRun({ state: 'PLANNING' })
+```
+
+17 mock factories are available for all orchestrator entity types.
 
 ## Adding New Workers
 
@@ -296,11 +339,13 @@ skills/my-skill/
 
 ## Code Style
 
-- Use TypeScript for all code
+- Use TypeScript for all code (ESM modules with `.ts` extension)
 - Follow existing patterns in the codebase
 - Pre-commit hooks will automatically run linters and formatters
 - Keep SKILL.md files under 500 lines
 - Include clear trigger phrases in skill descriptions
+- Orchestrator modules use Hono for HTTP and Zod for validation (not Express/OpenAPI)
+- Use mock factories from `@pipeline/shared/orchestrator-test-utils` for orchestrator tests
 
 ### Pre-commit Hooks
 
@@ -331,6 +376,7 @@ All PRs must pass the following CI checks:
 4. **Typecheck** - TypeScript type checking
 5. **Unit Tests** - All unit tests pass
 6. **Integration Tests** - All integration tests pass
+7. **Orchestrator Tests** - Unit, integration, e2e, and shadow mode tests pass
 
 Run `pnpm check:all` locally to verify before pushing.
 

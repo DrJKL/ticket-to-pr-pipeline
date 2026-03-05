@@ -1,0 +1,23 @@
+// Re-export all orchestrator types from the shared package
+export type {
+  PipelineState,
+  ReviewState,
+  MaintenanceState,
+  EventType,
+  EventSource,
+  OrchestratorEvent,
+  Worker,
+  PipelineRun,
+  Checkpoint,
+  DispatchResult,
+  VerificationResult,
+  TimerType,
+  Timer,
+  MaintenanceCheckResult,
+  MaintenanceIssue,
+  ReviewFinding,
+  PlanApprovalCallback,
+  ReviewSelectionCallback,
+  ShadowLogEntry,
+  OrchestratorConfig,
+} from '@pipeline/shared'

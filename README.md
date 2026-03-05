@@ -4,7 +4,7 @@
 [![Skills](https://img.shields.io/badge/skills-17-green.svg)](#skill-loading-order)
 [![Amp](https://img.shields.io/badge/Amp-compatible-purple.svg)](https://ampcode.com)
 
-A distributed, AI-powered pipeline that transforms tickets into production-ready pull requests. Agent skills interact with a central API to track state, while background workers handle Notion synchronization and PR monitoring.
+A distributed, AI-powered pipeline that transforms tickets into production-ready pull requests. Includes an event-driven orchestrator for autonomous workflow management. Agent skills interact with a central API to track state, while background workers handle Notion synchronization and PR monitoring.
 
 **Supports both Notion tickets and GitHub Issues** as input sources.
 
@@ -49,6 +49,22 @@ See [packages/pipeline-client/README.md](packages/pipeline-client/README.md) for
 
 ```mermaid
 flowchart TB
+    subgraph Events["Event Sources"]
+        GHP[GitHub Poller]
+        NP[Notion Poller]
+        SW[Slack Webhook]
+    end
+
+    subgraph Orchestrator["Orchestrator (Cloud Run)"]
+        ER[Event Router]
+        PQ[Priority Queue]
+        SM[State Machine]
+        DE[Dispatch Engine]
+        VE[Verification Engine]
+        TM[Timer Manager]
+        ML[Maintenance Loop]
+    end
+
     subgraph Agents["Agent VMs"]
         A1[Amp Agent VM 1]
         A2[Amp Agent VM 2]
@@ -93,8 +109,14 @@ flowchart TB
     subgraph External["External APIs"]
         Notion[Notion API]
         GitHub[GitHub API]
+        Slack[Slack API]
     end
 
+    GHP & NP & SW --> ER
+    ER --> PQ --> SM --> DE
+    DE --> TM & ML
+    DE -->|dispatch skills| A1 & A2 & AN
+    VE -->|verify state| GW
     A1 & A2 & AN --> S1 & S2 & S3 & S4 & S5
     S1 & S2 & S3 & S4 & S5 -->|state updates| GW
     Dashboard -->|read state| GW
@@ -107,16 +129,20 @@ flowchart TB
     W1 --> GitHub
     W2 --> Notion
     W3 --> PS1 & PS2
+    GHP --> GitHub
+    NP --> Notion
+    SW --> Slack
 ```
 
 ### Key Components
 
 | Component        | Purpose                                                                                         |
 | ---------------- | ----------------------------------------------------------------------------------------------- |
+| **Orchestrator** | Event-driven automation: polls GitHub/Notion, dispatches skills, manages PR maintenance loops   |
 | **Dashboard**    | Vue 3 web UI for visualizing pipeline state ([live](https://ticket-pipeline-dashboard.web.app)) |
 | **API Gateway**  | REST API for agents to read/write ticket state (with audit logging)                             |
-| **Cloud SQL**    | PostgreSQL database for tickets, state history, sync queues, audits                             |
-| **Redis**        | Distributed locks, rate limiting, caching                                                       |
+| **Cloud SQL**    | PostgreSQL database for tickets, state history, orchestrator runs, sync queues, audits          |
+| **Redis**        | Distributed locks, rate limiting, settle timers, caching                                        |
 | **pr-checker**   | Polls GitHub for PR merge status, queues Notion updates                                         |
 | **notion-sync**  | Updates Notion pages with pipeline state                                                        |
 | **retry-worker** | Handles failed messages with exponential backoff                                                |
@@ -174,13 +200,16 @@ ticket-to-pr-pipeline/
 │   ├── api-gateway/           # REST API for agent state management
 │   ├── dashboard/             # Vue 3 pipeline dashboard (Firebase Hosting)
 │   ├── notion-sync/           # Notion synchronization worker
+│   ├── orchestrator/          # Event-driven automation orchestrator
 │   ├── pr-checker/            # GitHub PR status checker
 │   └── retry-worker/          # Dead letter queue processor
 │
 ├── packages/                  # Shared libraries
 │   ├── db/                    # Database client and repositories
+│   ├── logger/                # Structured logging (pino)
 │   ├── pipeline-client/       # TypeScript client for skills
-│   └── shared/                # Common types and utilities
+│   ├── shared/                # Common types and utilities
+│   └── slack/                 # Slack API client
 │
 ├── terraform/                 # Infrastructure as code
 │   ├── environments/          # Per-environment configs
@@ -194,7 +223,7 @@ ticket-to-pr-pipeline/
 │
 ├── docker/                    # Container configuration
 │   ├── docker-compose.yml     # Local development stack
-│   └── docker-compose.test.yml # Test environment
+│   └── docker-compose.test.yml # Test environment (includes redis-test on port 6380)
 │
 ├── skills/                    # 17 agent skills
 │   ├── ticket-intake/         # Parse tickets (Notion or GitHub)
@@ -206,6 +235,7 @@ ticket-to-pr-pipeline/
 ├── docs/                      # Documentation
 │   ├── runbook.md             # Operations runbook
 │   ├── distributed-architecture.md
+│   ├── automation-v2/         # Orchestrator design docs & ADRs
 │   └── adr/                   # Architecture decision records
 │
 └── prompts/research/          # Research subagent prompts
@@ -245,9 +275,27 @@ ticket-to-pr-pipeline/
 | `LOG_LEVEL`            | Logging verbosity              | `info`  |
 | `PORT`                 | HTTP server port               | `8080`  |
 
+### Orchestrator
+
+| Variable                  | Description                      | Default    |
+| ------------------------- | -------------------------------- | ---------- |
+| `ORCHESTRATOR_MODE`       | Run mode (`live` or `shadow`)    | `shadow`   |
+| `GITHUB_POLL_INTERVAL_MS` | GitHub polling interval          | `300000`   |
+| `NOTION_POLL_INTERVAL_MS` | Notion polling interval          | `300000`   |
+| `SETTLE_TIMER_MS`         | Review settle timer              | `1800000`  |
+| `SETTLE_TIMER_MAX_MS`     | Max settle timer cap             | `14400000` |
+| `MAINTENANCE_INTERVAL_MS` | PR maintenance loop interval     | `1200000`  |
+| `MAX_MAINTENANCE_CYCLES`  | Max maintenance cycles per PR    | `3`        |
+| `MAX_RETRIES`             | Max retry attempts               | `3`        |
+| `SLACK_CHANNEL_ID`        | Slack channel for notifications  | —          |
+| `GITHUB_USER`             | GitHub username for assignments  | —          |
+| `NOTION_DATABASE_ID`      | Notion database for task polling | —          |
+
 ---
 
 ## Skill Loading Order
+
+> **Note:** The table below describes the **manual** pipeline flow. With the [Orchestrator](docs/automation-v2/architecture-overview.md) enabled, skills are dispatched automatically with only one human gate (plan approval via Slack). See the [Automation V2 docs](docs/automation-v2/) for the automated flow.
 
 The pipeline executes skills sequentially with human checkpoints (🔵) between phases:
 
@@ -283,6 +331,10 @@ The pipeline executes skills sequentially with human checkpoints (🔵) between 
 - [Notion Write Safety](docs/notion-write-safety.md) — Rules for writing to Notion (field whitelist, transitions, logging)
 - [ADR 001: Distributed Architecture](docs/adr/001-distributed-architecture.md) — Why we chose this approach
 - [ADR 002: API Key Authentication](docs/adr/002-api-key-authentication.md) — Proposed auth design
+- [Orchestrator Architecture](docs/automation-v2/architecture-overview.md) — Event-driven automation design
+- [Orchestrator ADRs](docs/automation-v2/adr/) — 9 architecture decision records for automation
+- [TDD Design](docs/automation-v2/tdd-design.md) — Test-driven design with 364 test specs
+- [Implementation Plan](docs/automation-v2/implementation-plan.md) — 6-wave parallel implementation plan
 - [Contributing](CONTRIBUTING.md) — Development workflow and guidelines
 
 ---
