@@ -245,4 +245,588 @@ describe('PriorityQueue', () => {
       expect(uniqueIds.size).toBe(50)
     })
   })
+
+  describe('edge cases and stress tests', () => {
+    it('should return null when dequeuing from an empty queue', () => {
+      expect(queue.dequeue()).toBeNull()
+      expect(queue.dequeue()).toBeNull()
+    })
+
+    it('should enqueue and dequeue a single item correctly', () => {
+      const event = createMockOrchestratorEvent({ priority: 2 })
+      const result = queue.enqueue(event)
+
+      expect(result.accepted).toBe(true)
+      expect(result.position).toBe(1)
+
+      const dequeued = queue.dequeue()
+      expect(dequeued).not.toBeNull()
+      expect(dequeued!.id).toBe(event.id)
+      expect(dequeued!.priority).toBe(2)
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should dequeue 100+ items in correct priority order', () => {
+      const events: ReturnType<typeof createMockOrchestratorEvent>[] = []
+      for (let i = 0; i < 120; i++) {
+        const priority = (i % 5) + 1
+        events.push(createMockOrchestratorEvent({ priority }))
+      }
+
+      for (const event of events) {
+        queue.enqueue(event)
+      }
+
+      expect(queue.size()).toBe(120)
+
+      let lastPriority = 0
+      for (let i = 0; i < 120; i++) {
+        const item = queue.dequeue()
+        expect(item).not.toBeNull()
+        expect(item!.priority).toBeGreaterThanOrEqual(lastPriority)
+        lastPriority = item!.priority
+      }
+
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should maintain FIFO order for events with equal priority', () => {
+      const events = Array.from({ length: 20 }, () => createMockOrchestratorEvent({ priority: 3 }))
+
+      for (const event of events) {
+        queue.enqueue(event)
+      }
+
+      for (const event of events) {
+        const dequeued = queue.dequeue()
+        expect(dequeued!.id).toBe(event.id)
+      }
+    })
+
+    it('should not crash when dequeuing from a fully drained queue', () => {
+      const event1 = createMockOrchestratorEvent()
+      const event2 = createMockOrchestratorEvent()
+
+      queue.enqueue(event1)
+      queue.enqueue(event2)
+
+      queue.dequeue()
+      queue.dequeue()
+
+      expect(queue.dequeue()).toBeNull()
+      expect(queue.dequeue()).toBeNull()
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should not remove the item when peeking', () => {
+      const event = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(event)
+
+      for (let i = 0; i < 5; i++) {
+        const peeked = queue.peek()
+        expect(peeked!.id).toBe(event.id)
+      }
+
+      expect(queue.size()).toBe(1)
+      const dequeued = queue.dequeue()
+      expect(dequeued!.id).toBe(event.id)
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should return null when peeking an empty queue', () => {
+      expect(queue.peek()).toBeNull()
+
+      const event = createMockOrchestratorEvent()
+      queue.enqueue(event)
+      queue.dequeue()
+
+      expect(queue.peek()).toBeNull()
+    })
+
+    it('should track size accurately after mixed enqueue/dequeue operations', () => {
+      expect(queue.size()).toBe(0)
+
+      queue.enqueue(createMockOrchestratorEvent())
+      expect(queue.size()).toBe(1)
+
+      queue.enqueue(createMockOrchestratorEvent())
+      expect(queue.size()).toBe(2)
+
+      queue.dequeue()
+      expect(queue.size()).toBe(1)
+
+      queue.enqueue(createMockOrchestratorEvent())
+      queue.enqueue(createMockOrchestratorEvent())
+      expect(queue.size()).toBe(3)
+
+      queue.dequeue()
+      queue.dequeue()
+      expect(queue.size()).toBe(1)
+
+      queue.dequeue()
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should be reusable after being fully emptied', () => {
+      const event1 = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(event1)
+      queue.dequeue()
+
+      expect(queue.size()).toBe(0)
+
+      const event2 = createMockOrchestratorEvent({ priority: 2 })
+      const result = queue.enqueue(event2)
+
+      expect(result.accepted).toBe(true)
+      expect(queue.size()).toBe(1)
+      expect(queue.peek()!.id).toBe(event2.id)
+    })
+
+    it('should handle events with priority 0', () => {
+      const zeroPri = createMockOrchestratorEvent({ priority: 0 })
+      const onePri = createMockOrchestratorEvent({ priority: 1 })
+
+      queue.enqueue(onePri)
+      queue.enqueue(zeroPri)
+
+      const first = queue.dequeue()
+      expect(first!.id).toBe(zeroPri.id)
+      expect(first!.priority).toBe(0)
+
+      const second = queue.dequeue()
+      expect(second!.id).toBe(onePri.id)
+    })
+
+    it('should handle events with very high priority numbers', () => {
+      const highPri = createMockOrchestratorEvent({ priority: 999999 })
+      const lowPri = createMockOrchestratorEvent({ priority: 1 })
+
+      queue.enqueue(highPri)
+      queue.enqueue(lowPri)
+
+      const first = queue.dequeue()
+      expect(first!.id).toBe(lowPri.id)
+      expect(first!.priority).toBe(1)
+
+      const second = queue.dequeue()
+      expect(second!.id).toBe(highPri.id)
+      expect(second!.priority).toBe(999999)
+    })
+
+    it('should handle events with negative priority (treated as highest priority)', () => {
+      const negativePri = createMockOrchestratorEvent({ priority: -1 })
+      const zeroPri = createMockOrchestratorEvent({ priority: 0 })
+      const normalPri = createMockOrchestratorEvent({ priority: 3 })
+
+      queue.enqueue(normalPri)
+      queue.enqueue(zeroPri)
+      queue.enqueue(negativePri)
+
+      const first = queue.dequeue()
+      expect(first!.id).toBe(negativePri.id)
+      expect(first!.priority).toBe(-1)
+
+      const second = queue.dequeue()
+      expect(second!.id).toBe(zeroPri.id)
+
+      const third = queue.dequeue()
+      expect(third!.id).toBe(normalPri.id)
+    })
+
+    it('should maintain insertion order for items with same priority across many items', () => {
+      const events = Array.from({ length: 50 }, () => createMockOrchestratorEvent({ priority: 5 }))
+
+      for (const event of events) {
+        queue.enqueue(event)
+      }
+
+      const dequeuedIds: string[] = []
+      while (queue.size() > 0) {
+        dequeuedIds.push(queue.dequeue()!.id)
+      }
+
+      const expectedIds = events.map((e) => e.id)
+      expect(dequeuedIds).toEqual(expectedIds)
+    })
+
+    it('should handle rapid alternating enqueue/dequeue correctly', () => {
+      const results: string[] = []
+
+      const e1 = createMockOrchestratorEvent({ priority: 2 })
+      queue.enqueue(e1)
+
+      const e2 = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(e2)
+
+      results.push(queue.dequeue()!.id)
+      expect(results[0]).toBe(e2.id)
+
+      const e3 = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(e3)
+
+      results.push(queue.dequeue()!.id)
+      expect(results[1]).toBe(e3.id)
+
+      results.push(queue.dequeue()!.id)
+      expect(results[2]).toBe(e1.id)
+
+      expect(queue.dequeue()).toBeNull()
+    })
+
+    it('should handle events with empty payload', () => {
+      const event = createMockOrchestratorEvent({ payload: {} })
+      const result = queue.enqueue(event)
+
+      expect(result.accepted).toBe(true)
+      const dequeued = queue.dequeue()
+      expect(dequeued!.payload).toEqual({})
+    })
+
+    it('should handle events with extremely long payload strings', () => {
+      const longString = 'x'.repeat(100_000)
+      const event = createMockOrchestratorEvent({
+        payload: { description: longString },
+      })
+
+      const result = queue.enqueue(event)
+      expect(result.accepted).toBe(true)
+
+      const dequeued = queue.dequeue()
+      expect((dequeued!.payload as Record<string, unknown>).description).toBe(longString)
+    })
+
+    it('should return consistent accepted and position info on enqueue', () => {
+      const results = Array.from({ length: 10 }, () => {
+        const event = createMockOrchestratorEvent({ priority: 3 })
+        return queue.enqueue(event)
+      })
+
+      for (const result of results) {
+        expect(result.accepted).toBe(true)
+        expect(typeof result.position).toBe('number')
+        expect(result.position).toBeGreaterThan(0)
+      }
+    })
+
+    it('should return accepted false with reason for duplicate idempotency keys', () => {
+      const event1 = createMockOrchestratorEvent({ idempotencyKey: 'same-key' })
+      const event2 = createMockOrchestratorEvent({ idempotencyKey: 'same-key' })
+
+      const r1 = queue.enqueue(event1)
+      const r2 = queue.enqueue(event2)
+
+      expect(r1.accepted).toBe(true)
+      expect(r2.accepted).toBe(false)
+      expect(r2.reason).toBeDefined()
+      expect(r2.position).toBeUndefined()
+    })
+
+    it('should allow re-enqueue of an idempotency key after dequeue clears it', () => {
+      const event1 = createMockOrchestratorEvent({ idempotencyKey: 'reuse-key' })
+      queue.enqueue(event1)
+      queue.dequeue()
+
+      const event2 = createMockOrchestratorEvent({ idempotencyKey: 'reuse-key' })
+      const result = queue.enqueue(event2)
+      expect(result.accepted).toBe(true)
+      expect(queue.size()).toBe(1)
+    })
+
+    it('should allow re-enqueue of an idempotency key after remove clears it', () => {
+      const event1 = createMockOrchestratorEvent({ idempotencyKey: 'remove-reuse' })
+      queue.enqueue(event1)
+      queue.remove(event1.id)
+
+      const event2 = createMockOrchestratorEvent({ idempotencyKey: 'remove-reuse' })
+      const result = queue.enqueue(event2)
+      expect(result.accepted).toBe(true)
+      expect(queue.size()).toBe(1)
+    })
+
+    it('should handle enqueue during iteration (enqueue between dequeues)', () => {
+      queue.enqueue(createMockOrchestratorEvent({ priority: 2 }))
+      queue.enqueue(createMockOrchestratorEvent({ priority: 2 }))
+
+      const first = queue.dequeue()
+      expect(first).not.toBeNull()
+
+      const injected = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(injected)
+
+      const second = queue.dequeue()
+      expect(second!.id).toBe(injected.id)
+
+      const third = queue.dequeue()
+      expect(third).not.toBeNull()
+
+      expect(queue.dequeue()).toBeNull()
+    })
+
+    it('should enqueue 1000 items, dequeue all, and verify size is 0', () => {
+      for (let i = 0; i < 1000; i++) {
+        queue.enqueue(createMockOrchestratorEvent({ priority: (i % 10) + 1 }))
+      }
+
+      expect(queue.size()).toBe(1000)
+
+      for (let i = 0; i < 1000; i++) {
+        const item = queue.dequeue()
+        expect(item).not.toBeNull()
+      }
+
+      expect(queue.size()).toBe(0)
+      expect(queue.dequeue()).toBeNull()
+    })
+
+    it('should remove a middle item and maintain correct ordering', () => {
+      const e1 = createMockOrchestratorEvent({ priority: 1 })
+      const e2 = createMockOrchestratorEvent({ priority: 2 })
+      const e3 = createMockOrchestratorEvent({ priority: 3 })
+      const e4 = createMockOrchestratorEvent({ priority: 2 })
+
+      queue.enqueue(e1)
+      queue.enqueue(e2)
+      queue.enqueue(e3)
+      queue.enqueue(e4)
+
+      queue.remove(e2.id)
+      expect(queue.size()).toBe(3)
+
+      expect(queue.dequeue()!.id).toBe(e1.id)
+      expect(queue.dequeue()!.id).toBe(e4.id)
+      expect(queue.dequeue()!.id).toBe(e3.id)
+    })
+
+    it('should return false when removing a non-existent item', () => {
+      queue.enqueue(createMockOrchestratorEvent())
+
+      expect(queue.remove('does-not-exist')).toBe(false)
+      expect(queue.size()).toBe(1)
+    })
+
+    it('should return false when removing from an empty queue', () => {
+      expect(queue.remove('any-id')).toBe(false)
+    })
+
+    it('should correctly order a mix of all event types with varying priorities', () => {
+      const events = [
+        createMockOrchestratorEvent({ type: 'NEW_TASK', priority: 5 }),
+        createMockOrchestratorEvent({ type: 'REVIEW_REQUEST', priority: 1 }),
+        createMockOrchestratorEvent({ type: 'RE_REVIEW', priority: 2 }),
+        createMockOrchestratorEvent({ type: 'CODERABBIT_TASK', priority: 4 }),
+        createMockOrchestratorEvent({ type: 'PLAN_APPROVED', priority: 3 }),
+      ]
+
+      for (const event of events) {
+        queue.enqueue(event)
+      }
+
+      expect(queue.dequeue()!.type).toBe('REVIEW_REQUEST')
+      expect(queue.dequeue()!.type).toBe('RE_REVIEW')
+      expect(queue.dequeue()!.type).toBe('PLAN_APPROVED')
+      expect(queue.dequeue()!.type).toBe('CODERABBIT_TASK')
+      expect(queue.dequeue()!.type).toBe('NEW_TASK')
+    })
+
+    it('should update peek result after dequeue', () => {
+      const e1 = createMockOrchestratorEvent({ priority: 1 })
+      const e2 = createMockOrchestratorEvent({ priority: 2 })
+
+      queue.enqueue(e1)
+      queue.enqueue(e2)
+
+      expect(queue.peek()!.id).toBe(e1.id)
+
+      queue.dequeue()
+
+      expect(queue.peek()!.id).toBe(e2.id)
+    })
+
+    it('should update peek result after higher-priority enqueue', () => {
+      const low = createMockOrchestratorEvent({ priority: 5 })
+      queue.enqueue(low)
+
+      expect(queue.peek()!.id).toBe(low.id)
+
+      const high = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(high)
+
+      expect(queue.peek()!.id).toBe(high.id)
+    })
+
+    it('should handle position correctly when inserting at the front', () => {
+      const lowPri = createMockOrchestratorEvent({ priority: 5 })
+      queue.enqueue(lowPri)
+
+      const highPri = createMockOrchestratorEvent({ priority: 1 })
+      const result = queue.enqueue(highPri)
+
+      expect(result.position).toBe(1)
+    })
+
+    it('should handle position correctly when inserting at the back', () => {
+      const highPri = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(highPri)
+
+      const lowPri = createMockOrchestratorEvent({ priority: 5 })
+      const result = queue.enqueue(lowPri)
+
+      expect(result.position).toBe(2)
+    })
+
+    it('should handle multiple priority levels with FIFO within each level', () => {
+      const p1a = createMockOrchestratorEvent({ priority: 1 })
+      const p1b = createMockOrchestratorEvent({ priority: 1 })
+      const p3a = createMockOrchestratorEvent({ priority: 3 })
+      const p3b = createMockOrchestratorEvent({ priority: 3 })
+      const p2a = createMockOrchestratorEvent({ priority: 2 })
+      const p2b = createMockOrchestratorEvent({ priority: 2 })
+
+      queue.enqueue(p3a)
+      queue.enqueue(p1a)
+      queue.enqueue(p2a)
+      queue.enqueue(p3b)
+      queue.enqueue(p1b)
+      queue.enqueue(p2b)
+
+      expect(queue.dequeue()!.id).toBe(p1a.id)
+      expect(queue.dequeue()!.id).toBe(p1b.id)
+      expect(queue.dequeue()!.id).toBe(p2a.id)
+      expect(queue.dequeue()!.id).toBe(p2b.id)
+      expect(queue.dequeue()!.id).toBe(p3a.id)
+      expect(queue.dequeue()!.id).toBe(p3b.id)
+    })
+
+    it('should handle events with different sources at the same priority', () => {
+      const github = createMockOrchestratorEvent({ source: 'github', priority: 2 })
+      const notion = createMockOrchestratorEvent({ source: 'notion', priority: 2 })
+      const slack = createMockOrchestratorEvent({ source: 'slack', priority: 2 })
+
+      queue.enqueue(github)
+      queue.enqueue(notion)
+      queue.enqueue(slack)
+
+      expect(queue.dequeue()!.source).toBe('github')
+      expect(queue.dequeue()!.source).toBe('notion')
+      expect(queue.dequeue()!.source).toBe('slack')
+    })
+
+    it('should isolate separate PriorityQueue instances', () => {
+      const queue2 = new PriorityQueue()
+
+      const event1 = createMockOrchestratorEvent({ priority: 1 })
+      const event2 = createMockOrchestratorEvent({ priority: 1 })
+
+      queue.enqueue(event1)
+      queue2.enqueue(event2)
+
+      expect(queue.size()).toBe(1)
+      expect(queue2.size()).toBe(1)
+
+      expect(queue.dequeue()!.id).toBe(event1.id)
+      expect(queue2.dequeue()!.id).toBe(event2.id)
+
+      expect(queue.size()).toBe(0)
+      expect(queue2.size()).toBe(0)
+    })
+
+    it('should not share idempotency keys across separate instances', () => {
+      const queue2 = new PriorityQueue()
+
+      const event1 = createMockOrchestratorEvent({ idempotencyKey: 'shared-key' })
+      const event2 = createMockOrchestratorEvent({ idempotencyKey: 'shared-key' })
+
+      const r1 = queue.enqueue(event1)
+      const r2 = queue2.enqueue(event2)
+
+      expect(r1.accepted).toBe(true)
+      expect(r2.accepted).toBe(true)
+    })
+
+    it('should handle complex payload objects', () => {
+      const event = createMockOrchestratorEvent({
+        payload: {
+          nested: { deeply: { value: 42 } },
+          array: [1, 2, 3],
+          nullField: null,
+          boolField: false,
+        },
+      })
+
+      queue.enqueue(event)
+      const dequeued = queue.dequeue()
+
+      expect(dequeued!.payload).toEqual({
+        nested: { deeply: { value: 42 } },
+        array: [1, 2, 3],
+        nullField: null,
+        boolField: false,
+      })
+    })
+
+    it('should correctly report size as 0 after removing all items via remove()', () => {
+      const e1 = createMockOrchestratorEvent()
+      const e2 = createMockOrchestratorEvent()
+      const e3 = createMockOrchestratorEvent()
+
+      queue.enqueue(e1)
+      queue.enqueue(e2)
+      queue.enqueue(e3)
+
+      queue.remove(e1.id)
+      queue.remove(e2.id)
+      queue.remove(e3.id)
+
+      expect(queue.size()).toBe(0)
+      expect(queue.peek()).toBeNull()
+      expect(queue.dequeue()).toBeNull()
+    })
+
+    it('should handle alternating enqueue/dequeue with changing priorities', () => {
+      const e1 = createMockOrchestratorEvent({ priority: 5 })
+      queue.enqueue(e1)
+
+      expect(queue.dequeue()!.id).toBe(e1.id)
+
+      const e2 = createMockOrchestratorEvent({ priority: 1 })
+      queue.enqueue(e2)
+
+      const e3 = createMockOrchestratorEvent({ priority: 3 })
+      queue.enqueue(e3)
+
+      expect(queue.dequeue()!.id).toBe(e2.id)
+      expect(queue.dequeue()!.id).toBe(e3.id)
+      expect(queue.size()).toBe(0)
+    })
+
+    it('should process 1000 items maintaining strict priority then FIFO order', () => {
+      const events: ReturnType<typeof createMockOrchestratorEvent>[] = []
+      for (let i = 0; i < 1000; i++) {
+        events.push(createMockOrchestratorEvent({ priority: (i % 5) + 1 }))
+      }
+
+      for (const event of events) {
+        queue.enqueue(event)
+      }
+
+      const dequeued: ReturnType<typeof createMockOrchestratorEvent>[] = []
+      for (let i = 0; i < 1000; i++) {
+        dequeued.push(queue.dequeue()!)
+      }
+
+      // Group expected events by priority and verify FIFO within each group
+      for (let pri = 1; pri <= 5; pri++) {
+        const expectedOrder = events.filter((e) => e.priority === pri).map((e) => e.id)
+        const actualOrder = dequeued.filter((e) => e.priority === pri).map((e) => e.id)
+        expect(actualOrder).toEqual(expectedOrder)
+      }
+
+      // Verify overall priority ordering: all pri-1 before pri-2, etc.
+      let lastPriority = 0
+      for (const item of dequeued) {
+        expect(item.priority).toBeGreaterThanOrEqual(lastPriority)
+        lastPriority = item.priority
+      }
+    })
+  })
 })

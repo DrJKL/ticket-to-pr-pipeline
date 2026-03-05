@@ -261,4 +261,299 @@ describe('CycleTimeTracker', () => {
       expect(queryCall[1]).toEqual(['notion'])
     })
   })
+
+  describe('edge cases and boundary conditions', () => {
+    it('getCycleTime with 0ms duration phase', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 'ticket-1',
+            phase: 'intake',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: '2026-03-01T10:00:00Z',
+            duration_ms: 0,
+          },
+        ],
+        rowCount: 1,
+      })
+
+      const result = await getCycleTime('ticket-1')
+
+      expect(result.totalMs).toBe(0)
+      expect(result.phases).toHaveLength(1)
+      expect(result.phases[0].durationMs).toBe(0)
+    })
+
+    it('getCycleTime with very long duration (multi-day phase)', async () => {
+      const threeDaysMs = 3 * 24 * 60 * 60 * 1000 // 259_200_000
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 'ticket-1',
+            phase: 'implementation',
+            started_at: '2026-03-01T00:00:00Z',
+            completed_at: '2026-03-04T00:00:00Z',
+            duration_ms: threeDaysMs,
+          },
+        ],
+        rowCount: 1,
+      })
+
+      const result = await getCycleTime('ticket-1')
+
+      expect(result.totalMs).toBe(threeDaysMs)
+      expect(result.phases[0].durationMs).toBe(threeDaysMs)
+    })
+
+    it('getCycleTime records phase transition timestamps correctly', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 'ticket-1',
+            phase: 'intake',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: '2026-03-01T10:05:00Z',
+            duration_ms: 300_000,
+          },
+          {
+            ticket_id: 'ticket-1',
+            phase: 'research',
+            started_at: '2026-03-01T10:05:00Z',
+            completed_at: '2026-03-01T10:20:00Z',
+            duration_ms: 900_000,
+          },
+        ],
+        rowCount: 2,
+      })
+
+      const result = await getCycleTime('ticket-1')
+
+      // Phase 1 completedAt should equal phase 2 startedAt (sequential)
+      expect(result.phases[0].completedAt!.getTime()).toBe(result.phases[1].startedAt.getTime())
+    })
+
+    it('getCycleTime sums total across all phases', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 't1',
+            phase: 'intake',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: '2026-03-01T10:01:00Z',
+            duration_ms: 100,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'research',
+            started_at: '2026-03-01T10:01:00Z',
+            completed_at: '2026-03-01T10:02:00Z',
+            duration_ms: 200,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'planning',
+            started_at: '2026-03-01T10:02:00Z',
+            completed_at: '2026-03-01T10:03:00Z',
+            duration_ms: 300,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'implementation',
+            started_at: '2026-03-01T10:03:00Z',
+            completed_at: '2026-03-01T10:04:00Z',
+            duration_ms: 400,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'review',
+            started_at: '2026-03-01T10:04:00Z',
+            completed_at: '2026-03-01T10:05:00Z',
+            duration_ms: 500,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'merge',
+            started_at: '2026-03-01T10:05:00Z',
+            completed_at: '2026-03-01T10:06:00Z',
+            duration_ms: 600,
+          },
+        ],
+        rowCount: 6,
+      })
+
+      const result = await getCycleTime('t1')
+
+      expect(result.totalMs).toBe(100 + 200 + 300 + 400 + 500 + 600)
+      expect(result.phases).toHaveLength(6)
+    })
+
+    it('getCycleTime handles all phases missing duration (incomplete pipeline)', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 't1',
+            phase: 'intake',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: null,
+            duration_ms: null,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'research',
+            started_at: '2026-03-01T10:05:00Z',
+            completed_at: null,
+            duration_ms: null,
+          },
+        ],
+        rowCount: 2,
+      })
+
+      const result = await getCycleTime('t1')
+
+      expect(result.totalMs).toBe(0)
+      expect(result.phases[0].durationMs).toBeNull()
+      expect(result.phases[1].durationMs).toBeNull()
+    })
+
+    it('getCycleTime for ticket with no phases returns empty result', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      const result = await getCycleTime('nonexistent-ticket')
+
+      expect(result.totalMs).toBe(0)
+      expect(result.phases).toHaveLength(0)
+    })
+
+    it('getCycleTime preserves phase ordering by started_at', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 't1',
+            phase: 'intake',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: '2026-03-01T10:05:00Z',
+            duration_ms: 300_000,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'research',
+            started_at: '2026-03-01T10:05:00Z',
+            completed_at: '2026-03-01T10:10:00Z',
+            duration_ms: 300_000,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'planning',
+            started_at: '2026-03-01T10:10:00Z',
+            completed_at: '2026-03-01T10:15:00Z',
+            duration_ms: 300_000,
+          },
+        ],
+        rowCount: 3,
+      })
+
+      const result = await getCycleTime('t1')
+
+      expect(result.phases.map((p) => p.phase)).toEqual(['intake', 'research', 'planning'])
+    })
+
+    it('getCycleTime handles duplicate phase entries (both contribute to total)', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            ticket_id: 't1',
+            phase: 'review',
+            started_at: '2026-03-01T10:00:00Z',
+            completed_at: '2026-03-01T10:05:00Z',
+            duration_ms: 300_000,
+          },
+          {
+            ticket_id: 't1',
+            phase: 'review',
+            started_at: '2026-03-01T10:10:00Z',
+            completed_at: '2026-03-01T10:15:00Z',
+            duration_ms: 300_000,
+          },
+        ],
+        rowCount: 2,
+      })
+
+      const result = await getCycleTime('t1')
+
+      expect(result.totalMs).toBe(600_000)
+      expect(result.phases).toHaveLength(2)
+    })
+
+    it('getAggregateStats returns zeroes when no data exists', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      const stats = await getAggregateStats()
+
+      expect(stats).toEqual({ averageMs: 0, medianMs: 0, p90Ms: 0, count: 0 })
+    })
+
+    it('getAggregateStats computes median for even count (averages two middle values)', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          { ticket_id: 't1', total_ms: 100_000 },
+          { ticket_id: 't2', total_ms: 200_000 },
+          { ticket_id: 't3', total_ms: 300_000 },
+          { ticket_id: 't4', total_ms: 400_000 },
+        ],
+        rowCount: 4,
+      })
+
+      const stats = await getAggregateStats()
+
+      expect(stats.medianMs).toBe(250_000) // average of 200_000 and 300_000
+      expect(stats.count).toBe(4)
+    })
+
+    it('getAggregateStats computes p90 for single ticket', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ ticket_id: 't1', total_ms: 500_000 }],
+        rowCount: 1,
+      })
+
+      const stats = await getAggregateStats()
+
+      expect(stats.p90Ms).toBe(500_000)
+      expect(stats.averageMs).toBe(500_000)
+      expect(stats.medianMs).toBe(500_000)
+      expect(stats.count).toBe(1)
+    })
+
+    it('getAggregateStats builds WHERE clause with all filters combined', async () => {
+      const startDate = new Date('2026-01-01T00:00:00Z')
+      const endDate = new Date('2026-12-31T23:59:59Z')
+
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ ticket_id: 't1', total_ms: 100_000 }],
+        rowCount: 1,
+      })
+
+      await getAggregateStats({ startDate, endDate, source: 'github' })
+
+      const queryCall = mockQuery.mock.calls[0]
+      expect(queryCall[0]).toContain('started_at >= $1')
+      expect(queryCall[0]).toContain('started_at <= $2')
+      expect(queryCall[0]).toContain('source = $3')
+      expect(queryCall[1]).toEqual([startDate, endDate, 'github'])
+    })
+
+    it('recordPhaseEnd computes duration as difference between started_at and now', async () => {
+      const startedAt = new Date('2026-03-01T10:00:00Z')
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ started_at: startedAt }], rowCount: 1 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+
+      await recordPhaseEnd('ticket-1', 'review')
+
+      const updateCall = mockQuery.mock.calls[1]
+      const durationMs = updateCall[1][1] as number
+      const completedAt = updateCall[1][0] as Date
+      // Duration should equal completedAt - startedAt
+      expect(durationMs).toBe(completedAt.getTime() - startedAt.getTime())
+    })
+  })
 })

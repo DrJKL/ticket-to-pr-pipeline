@@ -335,4 +335,364 @@ describe('SagaCoordinator', () => {
       expect(result2.completedSteps).toEqual(['step-1'])
     })
   })
+
+  describe('edge cases and failure recovery', () => {
+    it('executes saga with 0 steps — succeeds immediately', async () => {
+      const result = await coordinator.executeSaga('saga-empty', [])
+
+      expect(result.success).toBe(true)
+      expect(result.sagaId).toBe('saga-empty')
+      expect(result.completedSteps).toEqual([])
+      expect(mockCheckpointManager.createCheckpoint).not.toHaveBeenCalled()
+    })
+
+    it('executes saga with 1 step', async () => {
+      const execute = vi.fn().mockResolvedValue('single-result')
+      const steps: SagaStep[] = [{ name: 'only-step', execute }]
+
+      const result = await coordinator.executeSaga('saga-single', steps)
+
+      expect(result.success).toBe(true)
+      expect(result.completedSteps).toEqual(['only-step'])
+      expect(execute).toHaveBeenCalledTimes(1)
+      expect(mockCheckpointManager.createCheckpoint).toHaveBeenCalledTimes(1)
+    })
+
+    it('executes saga with 5+ steps in order', async () => {
+      const order: string[] = []
+      const steps: SagaStep[] = Array.from({ length: 6 }, (_, i) => ({
+        name: `step-${i}`,
+        execute: async () => {
+          order.push(`step-${i}`)
+        },
+      }))
+
+      const result = await coordinator.executeSaga('saga-many', steps)
+
+      expect(result.success).toBe(true)
+      expect(result.completedSteps).toHaveLength(6)
+      expect(order).toEqual(['step-0', 'step-1', 'step-2', 'step-3', 'step-4', 'step-5'])
+      expect(mockCheckpointManager.createCheckpoint).toHaveBeenCalledTimes(6)
+    })
+
+    it('saga step failure triggers compensation for completed steps only', async () => {
+      const compensated: string[] = []
+      const steps: SagaStep[] = [
+        {
+          name: 'step-a',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensated.push('comp-a')
+          },
+        },
+        {
+          name: 'step-b',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensated.push('comp-b')
+          },
+        },
+        {
+          name: 'step-c',
+          execute: async () => {
+            throw new Error('step-c failed')
+          },
+          compensation: async () => {
+            compensated.push('comp-c')
+          },
+        },
+        {
+          name: 'step-d',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensated.push('comp-d')
+          },
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-partial', steps)
+
+      expect(result.success).toBe(false)
+      expect(result.failedStep).toBe('step-c')
+      expect(result.completedSteps).toEqual(['step-a', 'step-b'])
+      // Only step-a and step-b compensated, NOT step-c or step-d
+      expect(compensated).toEqual(['comp-b', 'comp-a'])
+    })
+
+    it('compensation runs in reverse order', async () => {
+      const compensationOrder: number[] = []
+      const steps: SagaStep[] = [
+        {
+          name: 'step-0',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensationOrder.push(0)
+          },
+        },
+        {
+          name: 'step-1',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensationOrder.push(1)
+          },
+        },
+        {
+          name: 'step-2',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensationOrder.push(2)
+          },
+        },
+        {
+          name: 'step-3',
+          execute: async () => {
+            throw new Error('fail')
+          },
+        },
+      ]
+
+      await coordinator.executeSaga('saga-reverse', steps)
+
+      expect(compensationOrder).toEqual([2, 1, 0])
+    })
+
+    it('compensation failure is caught and logged — does not abort other compensations', async () => {
+      const compensated: string[] = []
+      const steps: SagaStep[] = [
+        {
+          name: 'step-1',
+          execute: async () => 'ok',
+          compensation: async () => {
+            compensated.push('comp-1')
+          },
+        },
+        {
+          name: 'step-2',
+          execute: async () => 'ok',
+          compensation: async () => {
+            throw new Error('compensation-2 failed')
+          },
+        },
+        {
+          name: 'step-3',
+          execute: async () => {
+            throw new Error('step-3 failed')
+          },
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-comp-fail', steps)
+
+      expect(result.success).toBe(false)
+      // step-2 compensation fails but step-1 compensation still runs
+      expect(compensated).toEqual(['comp-1'])
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ sagaId: 'saga-comp-fail', step: 'step-2' }),
+        'Compensation failed'
+      )
+    })
+
+    it('saga result includes sagaId, success, and completedSteps on success', async () => {
+      const steps: SagaStep[] = [
+        { name: 'a', execute: async () => 'ok' },
+        { name: 'b', execute: async () => 'ok' },
+      ]
+
+      const result = await coordinator.executeSaga('saga-result', steps)
+
+      expect(result).toEqual({
+        sagaId: 'saga-result',
+        success: true,
+        completedSteps: ['a', 'b'],
+      })
+      expect(result.failedStep).toBeUndefined()
+      expect(result.error).toBeUndefined()
+    })
+
+    it('saga result includes failedStep and error on failure', async () => {
+      const steps: SagaStep[] = [
+        { name: 'a', execute: async () => 'ok' },
+        {
+          name: 'b',
+          execute: async () => {
+            throw new Error('specific error message')
+          },
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-err-result', steps)
+
+      expect(result.sagaId).toBe('saga-err-result')
+      expect(result.success).toBe(false)
+      expect(result.failedStep).toBe('b')
+      expect(result.error).toBe('specific error message')
+      expect(result.completedSteps).toEqual(['a'])
+    })
+
+    it('saga with step that throws synchronously is caught', async () => {
+      const steps: SagaStep[] = [
+        {
+          name: 'sync-throw',
+          execute: () => {
+            throw new Error('sync error')
+          },
+        } as unknown as SagaStep,
+      ]
+
+      const result = await coordinator.executeSaga('saga-sync', steps)
+
+      expect(result.success).toBe(false)
+      expect(result.error).toBe('sync error')
+    })
+
+    it('saga with step that rejects asynchronously is caught', async () => {
+      const steps: SagaStep[] = [
+        {
+          name: 'async-reject',
+          execute: () => Promise.reject(new Error('async rejection')),
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-async-reject', steps)
+
+      expect(result.success).toBe(false)
+      expect(result.error).toBe('async rejection')
+    })
+
+    it('all steps succeed — no compensation called', async () => {
+      const compensation = vi.fn()
+      const steps: SagaStep[] = [
+        { name: 'step-1', execute: async () => 'ok', compensation },
+        { name: 'step-2', execute: async () => 'ok', compensation },
+        { name: 'step-3', execute: async () => 'ok', compensation },
+      ]
+
+      const result = await coordinator.executeSaga('saga-no-comp', steps)
+
+      expect(result.success).toBe(true)
+      expect(compensation).not.toHaveBeenCalled()
+    })
+
+    it('saga IDs produce independent results', async () => {
+      const steps: SagaStep[] = [{ name: 'step-1', execute: async () => 'ok' }]
+
+      const result1 = await coordinator.executeSaga('saga-A', steps)
+      const result2 = await coordinator.executeSaga('saga-B', steps)
+
+      expect(result1.sagaId).toBe('saga-A')
+      expect(result2.sagaId).toBe('saga-B')
+      expect(result1).not.toBe(result2)
+    })
+
+    it('concurrent saga executions with different IDs run independently', async () => {
+      const steps1: SagaStep[] = [
+        {
+          name: 'slow-step',
+          execute: () => new Promise((resolve) => setTimeout(resolve, 10)),
+        },
+      ]
+      const steps2: SagaStep[] = [
+        {
+          name: 'fast-step',
+          execute: async () => 'fast',
+        },
+      ]
+
+      const [result1, result2] = await Promise.all([
+        coordinator.executeSaga('saga-concurrent-1', steps1),
+        coordinator.executeSaga('saga-concurrent-2', steps2),
+      ])
+
+      expect(result1.success).toBe(true)
+      expect(result2.success).toBe(true)
+      expect(result1.sagaId).toBe('saga-concurrent-1')
+      expect(result2.sagaId).toBe('saga-concurrent-2')
+    })
+
+    it('external compensations array takes priority over step compensation', async () => {
+      const stepComp = vi.fn()
+      const externalComp = vi.fn().mockResolvedValue(undefined)
+      const steps: SagaStep[] = [
+        { name: 'step-1', execute: async () => 'ok', compensation: stepComp },
+        {
+          name: 'step-2',
+          execute: async () => {
+            throw new Error('fail')
+          },
+        },
+      ]
+
+      await coordinator.executeSaga('saga-ext-comp', steps, [externalComp])
+
+      expect(externalComp).toHaveBeenCalledTimes(1)
+      expect(stepComp).not.toHaveBeenCalled()
+    })
+
+    it('step without compensation is skipped during compensation phase', async () => {
+      const comp1 = vi.fn().mockResolvedValue(undefined)
+      const steps: SagaStep[] = [
+        { name: 'step-1', execute: async () => 'ok', compensation: comp1 },
+        { name: 'step-2-no-comp', execute: async () => 'ok' },
+        {
+          name: 'step-3',
+          execute: async () => {
+            throw new Error('fail')
+          },
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-skip-comp', steps)
+
+      expect(result.success).toBe(false)
+      expect(comp1).toHaveBeenCalledTimes(1)
+      // step-2 has no compensation, so only comp1 runs
+    })
+
+    it('failed step checkpoints as failed state', async () => {
+      const steps: SagaStep[] = [
+        {
+          name: 'fail-step',
+          execute: async () => {
+            throw new Error('boom')
+          },
+        },
+      ]
+
+      await coordinator.executeSaga('saga-fail-cp', steps)
+
+      expect(mockCheckpointManager.createCheckpoint).toHaveBeenCalledWith(
+        'saga-fail-cp',
+        'fail-step',
+        'failed'
+      )
+    })
+
+    it('non-Error thrown values are converted to string in result', async () => {
+      const steps: SagaStep[] = [
+        {
+          name: 'string-throw',
+          execute: async () => {
+            throw 'plain string error'
+          },
+        },
+      ]
+
+      const result = await coordinator.executeSaga('saga-string-err', steps)
+
+      expect(result.success).toBe(false)
+      expect(result.error).toBe('plain string error')
+    })
+
+    it('idempotency via checkpoint manager — already completed saga returns early', async () => {
+      mockCheckpointManager.isCompleted.mockResolvedValue(true)
+      const execute = vi.fn()
+      const steps: SagaStep[] = [{ name: 'step-1', execute }]
+
+      const result = await coordinator.executeSaga('saga-already-done', steps)
+
+      expect(result.success).toBe(true)
+      expect(result.completedSteps).toEqual(['step-1'])
+      expect(execute).not.toHaveBeenCalled()
+    })
+  })
 })

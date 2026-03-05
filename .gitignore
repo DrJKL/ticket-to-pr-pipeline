@@ -24,6 +24,9 @@ node_modules/
 dist/
 tmp/
 
+# Coverage
+coverage/
+
 # Secrets
 .env.secrets
 .env.local

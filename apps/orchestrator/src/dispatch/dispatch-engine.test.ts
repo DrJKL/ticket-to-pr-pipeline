@@ -295,4 +295,338 @@ describe('DispatchEngine', () => {
       )
     })
   })
+
+  describe('edge cases and failure scenarios', () => {
+    it('dispatch uses event.id as fallback when payload.ticketId is missing', () => {
+      const event = createMockOrchestratorEvent({
+        id: 'evt-fallback-42',
+        source: 'notion',
+        payload: { title: 'No ticket id' },
+      })
+
+      const branch = engine.generateBranch(event)
+
+      expect(branch).toBe('ticket/evt-fallback-42-no-ticket-id')
+    })
+
+    it('dispatch with empty event payload generates branch from event id', () => {
+      const event = createMockOrchestratorEvent({
+        id: 'evt-empty',
+        source: 'notion',
+        payload: {},
+      })
+
+      const branch = engine.generateBranch(event)
+
+      expect(branch).toBe('ticket/evt-empty-pending')
+    })
+
+    it('dispatch returns failure result when all workers are busy on both attempts', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: '', stderr: 'all busy', exitCode: 1 })
+        .mockResolvedValueOnce({ stdout: '', stderr: 'all busy', exitCode: 1 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'busy-test', title: 'Test' },
+      })
+
+      const result = await engine.dispatch(event, 'busy-test')
+
+      expect(result.success).toBe(false)
+      expect(result.workerId).toBe('')
+      expect(result.sessionName).toBe('')
+      expect(result.branch).toBe('')
+      expect(result.error).toContain('No workers available after retry')
+    })
+
+    it('all SKILL_MAP states dispatch the correct skill command', () => {
+      const expectedMappings: Record<string, string> = {
+        INTAKE: 'ticket-intake',
+        RESEARCH: 'research-orchestrator',
+        PLANNING: 'plan-generator',
+        IMPLEMENTATION: 'executing-plans',
+        QA: 'quality-gates-runner',
+        REVIEW: 'review-orchestrator',
+        PR_CREATION: 'pr-creator',
+      }
+
+      for (const [state, skill] of Object.entries(expectedMappings)) {
+        const cmd = engine.dispatchSkill(state, `prompt for ${state}`, 'w1')
+        expect(cmd).toContain(`--skill ${skill}`)
+        expect(cmd).toContain(`--worker w1`)
+        expect(cmd).toContain(`--prompt "prompt for ${state}"`)
+      }
+    })
+
+    it('dispatchSkill returns correctly formatted amp-dispatch command', () => {
+      const cmd = engine.dispatchSkill('QA', 'Run quality gates', 'worker-5')
+
+      expect(cmd).toBe(
+        'amp-dispatch --worker worker-5 --skill quality-gates-runner --prompt "Run quality gates"'
+      )
+    })
+
+    it('dispatch result contains workerId, sessionName, and branch on success', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'w-abc.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'github',
+        payload: { ticketId: '77', title: 'Add feature', source: 'github' },
+      })
+
+      const result = await engine.dispatch(event, 'ticket-77')
+
+      expect(result.workerId).toBe('w-abc.internal')
+      expect(result.sessionName).toMatch(/^session-ticket-77-\d+$/)
+      expect(result.branch).toBe('issue/77-add-feature')
+      expect(result.success).toBe(true)
+      expect(result.error).toBeUndefined()
+    })
+
+    it('dispatch propagates error from dispatch command failure', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: '', stderr: 'connection refused', exitCode: 1 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'err-test', title: 'Error test' },
+      })
+
+      const result = await engine.dispatch(event, 'err-test')
+
+      expect(result.success).toBe(false)
+      expect(result.error).toBe('connection refused')
+      expect(result.workerId).toBe('worker-1.internal')
+      expect(result.branch).toBe('ticket/err-test-error-test')
+    })
+
+    it('dispatch retries worker pick once and succeeds on second attempt', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: '', stderr: 'temporary failure', exitCode: 1 })
+        .mockResolvedValueOnce({ stdout: 'worker-retry.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'retry-ok', title: 'Retry test' },
+      })
+
+      const result = await engine.dispatch(event, 'retry-ok')
+
+      expect(result.success).toBe(true)
+      expect(result.workerId).toBe('worker-retry.internal')
+      expect(mockExec).toHaveBeenCalledTimes(3)
+    })
+
+    it('concurrent dispatch calls each get independent results', async () => {
+      mockExec
+        // First dispatch: pick worker + dispatch
+        .mockResolvedValueOnce({ stdout: 'worker-a.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+        // Second dispatch: pick worker + dispatch
+        .mockResolvedValueOnce({ stdout: 'worker-b.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event1 = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'c1', title: 'Concurrent one' },
+      })
+      const event2 = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'c2', title: 'Concurrent two' },
+      })
+
+      const [result1, result2] = await Promise.all([
+        engine.dispatch(event1, 'c1'),
+        engine.dispatch(event2, 'c2'),
+      ])
+
+      expect(result1.success).toBe(true)
+      expect(result2.success).toBe(true)
+      expect(result1.sessionName).not.toBe(result2.sessionName)
+      expect(result1.branch).toBe('ticket/c1-concurrent-one')
+      expect(result2.branch).toBe('ticket/c2-concurrent-two')
+    })
+
+    it('dispatch with very long ticket ID still produces valid result', async () => {
+      const longId = 'a'.repeat(200)
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: longId, title: 'Long id test' },
+      })
+
+      const result = await engine.dispatch(event, longId)
+
+      expect(result.success).toBe(true)
+      expect(result.sessionName).toContain(longId)
+      expect(result.branch).toContain(longId)
+    })
+
+    it('dispatch with special characters in payload title slugifies correctly', () => {
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'sp-1', title: 'Fix: ñoño <html> & "quotes" @user' },
+      })
+
+      const branch = engine.generateBranch(event)
+
+      expect(branch).toBe('ticket/sp-1-fix-o-o-html-quotes-user')
+      expect(branch).not.toMatch(/[^a-z0-9\-/]/)
+    })
+
+    it('dispatch records checkpoint with correct metadata', async () => {
+      const mockCheckpointDb = { record: vi.fn().mockResolvedValue(undefined) }
+      const engineWithDb = new DispatchEngine({
+        execCommand: mockExec,
+        checkpointDb: mockCheckpointDb,
+      })
+
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-cp.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'github',
+        payload: { ticketId: '55', title: 'Checkpoint test', source: 'github' },
+      })
+
+      await engineWithDb.dispatch(event, 'cp-ticket')
+      engineWithDb.clearTimers()
+
+      expect(mockCheckpointDb.record).toHaveBeenCalledTimes(1)
+      const recorded = mockCheckpointDb.record.mock.calls[0]![0]
+      expect(recorded.pipelineRunId).toBe('cp-ticket')
+      expect(recorded.step).toBe('DISPATCH')
+      expect(recorded.state).toBe('completed')
+      expect(recorded.metadata.workerId).toBe('worker-cp.internal')
+      expect(recorded.metadata.sessionName).toMatch(/^session-cp-ticket-/)
+      expect(recorded.metadata.branch).toBe('issue/55-checkpoint-test')
+    })
+
+    it('dispatch does not record checkpoint when checkpointDb is not provided', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'no-cp', title: 'No checkpoint' },
+      })
+
+      // engine has no checkpointDb — should not throw
+      const result = await engine.dispatch(event, 'no-cp')
+      expect(result.success).toBe(true)
+    })
+
+    it('dispatch does not record checkpoint on dispatch command failure', async () => {
+      const mockCheckpointDb = { record: vi.fn().mockResolvedValue(undefined) }
+      const engineWithDb = new DispatchEngine({
+        execCommand: mockExec,
+        checkpointDb: mockCheckpointDb,
+      })
+
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: '', stderr: 'dispatch failed', exitCode: 1 })
+
+      const event = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 'fail-cp', title: 'Fail checkpoint' },
+      })
+
+      const result = await engineWithDb.dispatch(event, 'fail-cp')
+      engineWithDb.clearTimers()
+
+      expect(result.success).toBe(false)
+      expect(mockCheckpointDb.record).not.toHaveBeenCalled()
+    })
+
+    it('dispatchSkill throws for unmapped state', () => {
+      expect(() => engine.dispatchSkill('NONEXISTENT', 'prompt', 'worker-1')).toThrow(
+        'No skill mapped for state: NONEXISTENT'
+      )
+    })
+
+    it('getSkill returns null for unknown states', () => {
+      expect(engine.getSkill('UNKNOWN')).toBeNull()
+      expect(engine.getSkill('')).toBeNull()
+      expect(engine.getSkill('done')).toBeNull() // case-sensitive
+    })
+
+    it('pickWorker throws when stdout is empty but exitCode is 0', async () => {
+      mockExec.mockResolvedValueOnce({ stdout: '', stderr: '', exitCode: 0 })
+
+      await expect(engine.pickWorker()).rejects.toThrow('No available workers')
+    })
+
+    it('pickWorker throws when stdout is only whitespace', async () => {
+      mockExec.mockResolvedValueOnce({ stdout: '   \n  \n', stderr: '', exitCode: 0 })
+
+      await expect(engine.pickWorker()).rejects.toThrow('No available workers')
+    })
+
+    it('generateBranch resolves CODERABBIT_TASK source regardless of event.source', () => {
+      const event = createMockOrchestratorEvent({
+        type: 'CODERABBIT_TASK',
+        source: 'notion', // unusual: coderabbit task from notion source
+        payload: { ticketId: '10', title: 'Fix lint' },
+      })
+
+      const branch = engine.generateBranch(event)
+
+      expect(branch).toMatch(/^coderabbit\//)
+    })
+
+    it('generateBranch uses payload.source to distinguish github vs notion', () => {
+      const githubEvent = createMockOrchestratorEvent({
+        source: 'github',
+        payload: { ticketId: '10', title: 'Test', source: 'github' },
+      })
+      const notionEvent = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: '10', title: 'Test', source: 'notion' },
+      })
+
+      expect(engine.generateBranch(githubEvent)).toMatch(/^issue\//)
+      expect(engine.generateBranch(notionEvent)).toMatch(/^ticket\//)
+    })
+
+    it('clearTimers cleans up all monitoring timers', async () => {
+      mockExec
+        .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'worker-2.internal\n', stderr: '', exitCode: 0 })
+        .mockResolvedValueOnce({ stdout: 'ok\n', stderr: '', exitCode: 0 })
+
+      const event1 = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 't1', title: 'Timer 1' },
+      })
+      const event2 = createMockOrchestratorEvent({
+        source: 'notion',
+        payload: { ticketId: 't2', title: 'Timer 2' },
+      })
+
+      await engine.dispatch(event1, 't1')
+      await engine.dispatch(event2, 't2')
+
+      engine.clearTimers()
+
+      // Advance past monitoring timer — should NOT fire since cleared
+      const infoCallsBefore = mockLogger.info.mock.calls.length
+      await vi.advanceTimersByTimeAsync(300_000)
+      const monitoringFired = mockLogger.info.mock.calls
+        .slice(infoCallsBefore)
+        .some((call: unknown[]) => call[1] === 'Monitoring timer fired')
+      expect(monitoringFired).toBe(false)
+    })
+  })
 })

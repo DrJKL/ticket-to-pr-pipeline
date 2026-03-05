@@ -463,4 +463,322 @@ describe('MaintenanceLoop', () => {
       )
     })
   })
+
+  describe('edge cases and failure recovery', () => {
+    it('runCycle with no issues and not approved does not notify or escalate', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [],
+          isApproved: false,
+          ciStatus: 'passing',
+        })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(mockSlackService.threadReply).not.toHaveBeenCalled()
+      expect(mockSlackService.sendEscalation).not.toHaveBeenCalled()
+      expect(mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+      expect(loop.getState(PR_URL)?.cycleCount).toBe(1)
+    })
+
+    it('runCycle tracks state independently for multiple PRs', async () => {
+      const pr1 = 'https://github.com/owner/repo/pull/1'
+      const pr2 = 'https://github.com/owner/repo/pull/2'
+      const pr3 = 'https://github.com/owner/repo/pull/3'
+
+      mockPRChecker.checkPR.mockResolvedValue(createMockMaintenanceCheckResult({ issues: [] }))
+
+      await loop.runCycle(pr1, 'run-1')
+      await loop.runCycle(pr2, 'run-2')
+      await loop.runCycle(pr3, 'run-3')
+
+      expect(loop.getState(pr1)?.cycleCount).toBe(1)
+      expect(loop.getState(pr2)?.cycleCount).toBe(1)
+      expect(loop.getState(pr3)?.cycleCount).toBe(1)
+      expect(loop.getState(pr1)?.pipelineRunId).toBe('run-1')
+      expect(loop.getState(pr2)?.pipelineRunId).toBe('run-2')
+    })
+
+    it('runCycle with many active PRs (10+) processes each independently', async () => {
+      mockPRChecker.checkPR.mockResolvedValue(createMockMaintenanceCheckResult({ issues: [] }))
+
+      const prUrls = Array.from({ length: 12 }, (_, i) => `https://github.com/owner/repo/pull/${i}`)
+
+      for (const prUrl of prUrls) {
+        await loop.runCycle(prUrl, `run-${prUrl}`)
+      }
+
+      for (const prUrl of prUrls) {
+        expect(loop.getState(prUrl)?.cycleCount).toBe(1)
+      }
+    })
+
+    it('cancelMaintenance for non-existent PR is a no-op', async () => {
+      await loop.cancelMaintenance('https://github.com/owner/repo/pull/999')
+
+      expect(loop.getState('https://github.com/owner/repo/pull/999')).toBeUndefined()
+    })
+
+    it('cancelMaintenance for active PR sets cancelled flag', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues: [] })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+      expect(loop.getState(PR_URL)?.cancelled).toBe(false)
+
+      await loop.cancelMaintenance(PR_URL)
+      expect(loop.getState(PR_URL)?.cancelled).toBe(true)
+    })
+
+    it('cancelled PR skips all checks on subsequent cycles', async () => {
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues: [] })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+      await loop.cancelMaintenance(PR_URL)
+
+      mockPRChecker.checkPR.mockClear()
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(mockPRChecker.checkPR).not.toHaveBeenCalled()
+    })
+
+    it('max cycles enforcement — escalates after exactly maxCycles with remaining issues', async () => {
+      const issues: MaintenanceIssue[] = [
+        { type: 'ci_failure', fixable: true, details: { statuses: [] } },
+      ]
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, ciStatus: 'failing', issues })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // cycle 1
+      expect(mockSlackService.sendEscalation).not.toHaveBeenCalled()
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // cycle 2
+      expect(mockSlackService.sendEscalation).not.toHaveBeenCalled()
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // cycle 3 — should escalate
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledTimes(1)
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
+        [],
+        expect.stringContaining('Max cycles (3) reached')
+      )
+    })
+
+    it('max cycles escalation cancels maintenance', async () => {
+      const issues: MaintenanceIssue[] = [
+        { type: 'ci_failure', fixable: true, details: { statuses: [] } },
+      ]
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, ciStatus: 'failing', issues })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 1
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 2
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 3 — escalate
+
+      expect(loop.getState(PR_URL)?.cancelled).toBe(true)
+    })
+
+    it('does not escalate at max cycles when there are no remaining issues', async () => {
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues: [] })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 1
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 2
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // 3
+
+      expect(mockSlackService.sendEscalation).not.toHaveBeenCalled()
+    })
+
+    it('one PR check failure does not affect other PRs', async () => {
+      const pr1 = 'https://github.com/owner/repo/pull/100'
+      const pr2 = 'https://github.com/owner/repo/pull/200'
+
+      // PR1 has issues, PR2 is clean
+      mockPRChecker.checkPR
+        .mockResolvedValueOnce(
+          createMockMaintenanceCheckResult({
+            prUrl: pr1,
+            issues: [{ type: 'conflict', fixable: false, details: {} }],
+          })
+        )
+        .mockResolvedValueOnce(
+          createMockMaintenanceCheckResult({
+            prUrl: pr2,
+            issues: [],
+            isApproved: true,
+            ciStatus: 'passing',
+          })
+        )
+
+      await loop.runCycle(pr1, 'run-100')
+      await loop.runCycle(pr2, 'run-200')
+
+      // PR1 escalated and cancelled
+      expect(loop.getState(pr1)?.cancelled).toBe(true)
+      // PR2 is fine and got ready-to-merge notification
+      expect(loop.getState(pr2)?.cancelled).toBe(false)
+      expect(mockSlackService.threadReply).toHaveBeenCalledWith(
+        'run-200',
+        [],
+        expect.stringContaining('ready to merge')
+      )
+    })
+
+    it('rebase failure escalation includes error details', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [{ type: 'conflict', fixable: true, details: {} }],
+        })
+      )
+      mockDispatchEngine.dispatch.mockResolvedValueOnce(
+        createMockDispatchResult({ success: false, error: 'CONFLICT in package.json' })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
+        [],
+        expect.stringContaining('Rebase failed')
+      )
+      // Escalation cancels maintenance
+      expect(loop.getState(PR_URL)?.cancelled).toBe(true)
+    })
+
+    it('unfixable issues escalate immediately on first cycle', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [{ type: 'conflict', fixable: false, details: { reason: 'binary' } }],
+        })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(loop.getState(PR_URL)?.cycleCount).toBe(0)
+      expect(mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledTimes(1)
+    })
+
+    it('mixed fixable and unfixable issues — unfixable triggers immediate escalation', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [
+            { type: 'ci_failure', fixable: true, details: { statuses: [] } },
+            { type: 'conflict', fixable: false, details: { reason: 'binary' } },
+          ],
+        })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      // Unfixable issues cause immediate escalation, fixable ones are not dispatched
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledTimes(1)
+      expect(mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+    })
+
+    it('ready-to-merge notification sent only once across many cycles', async () => {
+      const readyResult = createMockMaintenanceCheckResult({
+        prUrl: PR_URL,
+        issues: [],
+        isApproved: true,
+        ciStatus: 'passing',
+      })
+      mockPRChecker.checkPR.mockResolvedValue(readyResult)
+
+      for (let i = 0; i < 5; i++) {
+        await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+      }
+
+      expect(mockSlackService.threadReply).toHaveBeenCalledTimes(1)
+      expect(loop.getState(PR_URL)?.readyNotified).toBe(true)
+    })
+
+    it('getState returns undefined for unknown PR', () => {
+      expect(loop.getState('https://github.com/unknown/pr/pull/1')).toBeUndefined()
+    })
+
+    it('getState returns full state object after cycle', async () => {
+      mockPRChecker.checkPR.mockResolvedValueOnce(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [{ type: 'ci_failure', fixable: true, details: { statuses: [] } }],
+          ciStatus: 'failing',
+        })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      const state = loop.getState(PR_URL)
+      expect(state).toBeDefined()
+      expect(state!.cycleCount).toBe(1)
+      expect(state!.pipelineRunId).toBe(PIPELINE_RUN_ID)
+      expect(state!.cancelled).toBe(false)
+      expect(state!.readyNotified).toBe(false)
+      expect(state!.issues).toHaveLength(1)
+    })
+
+    it('cycle count increments for ready-to-merge PRs too', async () => {
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({
+          prUrl: PR_URL,
+          issues: [],
+          isApproved: true,
+          ciStatus: 'passing',
+        })
+      )
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(loop.getState(PR_URL)?.cycleCount).toBe(2)
+    })
+
+    it('custom maxCycles value is respected', async () => {
+      const customLoop = new MaintenanceLoop({
+        prChecker: mockPRChecker as unknown as PRChecker,
+        dispatchEngine: mockDispatchEngine,
+        slackService: mockSlackService,
+        maxCycles: 1,
+      })
+
+      const issues: MaintenanceIssue[] = [
+        { type: 'ci_failure', fixable: true, details: { statuses: [] } },
+      ]
+      mockPRChecker.checkPR.mockResolvedValue(
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, ciStatus: 'failing', issues })
+      )
+
+      await customLoop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
+        [],
+        expect.stringContaining('Max cycles (1) reached')
+      )
+    })
+
+    it('PR merged during cycle cancels without dispatching fixes', async () => {
+      const mergedResult = createMockMaintenanceCheckResult({
+        prUrl: PR_URL,
+        issues: [{ type: 'ci_failure', fixable: true, details: { statuses: [] } }],
+      }) as MaintenanceCheckResult & { prState?: string }
+      mergedResult.prState = 'merged'
+
+      mockPRChecker.checkPR.mockResolvedValueOnce(mergedResult)
+
+      await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
+
+      expect(loop.getState(PR_URL)?.cancelled).toBe(true)
+      expect(mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+      expect(mockSlackService.sendEscalation).not.toHaveBeenCalled()
+    })
+  })
 })

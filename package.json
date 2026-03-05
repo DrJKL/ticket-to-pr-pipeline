@@ -6,6 +6,7 @@
   "scripts": {
     "build": "nx run-many -t build",
     "test": "nx run-many -t test",
+    "test:coverage": "nx run-many -t test -- --coverage",
     "test:watch": "nx run-many -t test:watch",
     "test:integration": "docker-compose -f docker/docker-compose.test.yml up -d && sleep 3 && dbmate --url 'postgresql://pipeline:devpassword@localhost:5433/pipeline_test?sslmode=disable' up && nx run-many -t test:integration; docker-compose -f docker/docker-compose.test.yml down",
     "lint": "eslint .",

@@ -249,4 +249,231 @@ describe('SlackService', () => {
       expect(mockRedis.get).toHaveBeenCalledWith(`slack:thread:${prUrl}`)
     })
   })
+
+  describe('edge cases and content validation', () => {
+    it('sendPlanApproval returns message timestamp from Slack API', async () => {
+      mockClient.chat.postMessage.mockResolvedValueOnce({ ok: true, ts: '9999.0001' })
+      const result = await service.sendPlanApproval(makeBlocks(), 'Plan')
+      expect(result.ts).toBe('9999.0001')
+    })
+
+    it('sendPlanApproval passes channel ID correctly to Slack API', async () => {
+      await service.sendPlanApproval(makeBlocks(), 'Plan')
+      expect(mockClient.chat.postMessage.mock.calls[0][0].channel).toBe(CHANNEL_ID)
+    })
+
+    it('sendPlanApproval with empty text still sends to Slack API', async () => {
+      await service.sendPlanApproval(makeBlocks(), '')
+      expect(mockClient.chat.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '', channel: CHANNEL_ID })
+      )
+    })
+
+    it('sendReviewFindings returns message timestamp', async () => {
+      mockClient.chat.postMessage.mockResolvedValueOnce({ ok: true, ts: '8888.0002' })
+      const result = await service.sendReviewFindings(makeBlocks(), 'Review')
+      expect(result.ts).toBe('8888.0002')
+    })
+
+    it('sendReviewFindings passes blocks verbatim to Slack API', async () => {
+      const blocks: SlackBlock[] = [
+        { type: 'header', text: { type: 'plain_text', text: 'Review' } },
+        { type: 'section', text: { type: 'mrkdwn', text: 'Finding 1' } },
+        { type: 'divider' },
+      ]
+      await service.sendReviewFindings(blocks, 'Findings')
+      expect(mockClient.chat.postMessage.mock.calls[0][0].blocks).toBe(blocks)
+    })
+
+    it('sendEscalation does not return a timestamp (void)', async () => {
+      const result = await service.sendEscalation(makeBlocks(), 'Escalation')
+      expect(result).toBeUndefined()
+    })
+
+    it('sendEscalation passes channel and blocks to Slack API', async () => {
+      const blocks = makeBlocks()
+      await service.sendEscalation(blocks, 'Urgent')
+      const call = mockClient.chat.postMessage.mock.calls[0][0]
+      expect(call.channel).toBe(CHANNEL_ID)
+      expect(call.blocks).toBe(blocks)
+      expect(call.text).toBe('Urgent')
+    })
+
+    it('threadReply passes thread_ts to Slack API for threading', async () => {
+      const ts = '5555.1111'
+      await service.threadReply(ts, makeBlocks(), 'Thread msg')
+      const call = mockClient.chat.postMessage.mock.calls[0][0]
+      expect(call.thread_ts).toBe(ts)
+    })
+
+    it('threadReply returns ts from the reply', async () => {
+      mockClient.chat.postMessage.mockResolvedValueOnce({ ok: true, ts: '7777.3333' })
+      const result = await service.threadReply('parent-ts', makeBlocks(), 'Reply')
+      expect(result.ts).toBe('7777.3333')
+    })
+
+    it('threadReply with empty message still posts to Slack', async () => {
+      await service.threadReply('ts-123', makeBlocks(), '')
+      expect(mockClient.chat.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '', thread_ts: 'ts-123' })
+      )
+    })
+
+    it('threadReply fallback (on error) posts without thread_ts', async () => {
+      mockClient.chat.postMessage
+        .mockRejectedValueOnce(new Error('thread_not_found'))
+        .mockResolvedValueOnce({ ok: true, ts: MOCK_TS })
+
+      await service.threadReply('bad', makeBlocks(), 'Fallback')
+
+      const fallbackCall = mockClient.chat.postMessage.mock.calls[1][0]
+      expect(fallbackCall).not.toHaveProperty('thread_ts')
+      expect(fallbackCall.channel).toBe(CHANNEL_ID)
+    })
+
+    it('postWithRetry retries once on first failure then succeeds', async () => {
+      mockClient.chat.postMessage
+        .mockRejectedValueOnce(new Error('rate_limited'))
+        .mockResolvedValueOnce({ ok: true, ts: MOCK_TS })
+
+      const promise = service.sendReviewFindings(makeBlocks(), 'Retry test')
+      await vi.advanceTimersByTimeAsync(1000)
+      const result = await promise
+
+      expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(2)
+      expect(result.ts).toBe(MOCK_TS)
+    })
+
+    it('postWithRetry throws when both attempts fail', async () => {
+      mockClient.chat.postMessage
+        .mockRejectedValueOnce(new Error('first_fail'))
+        .mockRejectedValueOnce(new Error('second_fail'))
+
+      const promise = service.sendPlanApproval(makeBlocks(), 'Double fail').catch((e: Error) => e)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      const error = await promise
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toBe('second_fail')
+      expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(2)
+    })
+
+    it('postWithRetry waits 1000ms before retrying', async () => {
+      mockClient.chat.postMessage
+        .mockRejectedValueOnce(new Error('transient'))
+        .mockResolvedValueOnce({ ok: true, ts: MOCK_TS })
+
+      const promise = service.sendEscalation(makeBlocks(), 'Timed retry')
+
+      // Not resolved yet — timer hasn't advanced
+      await vi.advanceTimersByTimeAsync(500)
+      expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(1)
+
+      // Now advance past the delay
+      await vi.advanceTimersByTimeAsync(500)
+      await promise
+      expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(2)
+    })
+
+    it('updateMessage calls chat.update with channel, ts, blocks, and text', async () => {
+      const blocks = makeBlocks()
+      await service.updateMessage('update-ts', blocks, 'Updated text')
+
+      expect(mockClient.chat.update).toHaveBeenCalledWith({
+        channel: CHANNEL_ID,
+        ts: 'update-ts',
+        blocks,
+        text: 'Updated text',
+      })
+    })
+
+    it('updateMessage propagates errors from Slack API', async () => {
+      mockClient.chat.update.mockRejectedValueOnce(new Error('update_failed'))
+      await expect(service.updateMessage('ts', makeBlocks(), 'fail')).rejects.toThrow(
+        'update_failed'
+      )
+    })
+
+    it('getThreadTs returns null when no mapping exists (no Redis)', async () => {
+      const serviceNoRedis = new SlackService({
+        slackClient: mockClient,
+        channelId: CHANNEL_ID,
+      })
+      const result = await serviceNoRedis.getThreadTs('https://github.com/o/r/pull/999')
+      expect(result).toBeNull()
+    })
+
+    it('getThreadTs returns in-memory cached value before hitting Redis', async () => {
+      await service.setThreadTs('https://github.com/o/r/pull/1', 'cached-ts')
+      mockRedis.get.mockClear()
+
+      const result = await service.getThreadTs('https://github.com/o/r/pull/1')
+      expect(result).toBe('cached-ts')
+      expect(mockRedis.get).not.toHaveBeenCalled()
+    })
+
+    it('getThreadTs falls back to Redis when not in memory', async () => {
+      mockRedis._store.set('slack:thread:https://github.com/o/r/pull/50', 'redis-ts')
+
+      const service2 = new SlackService({
+        slackClient: mockClient,
+        redis: mockRedis,
+        channelId: CHANNEL_ID,
+      })
+      const result = await service2.getThreadTs('https://github.com/o/r/pull/50')
+      expect(result).toBe('redis-ts')
+      expect(mockRedis.get).toHaveBeenCalledWith('slack:thread:https://github.com/o/r/pull/50')
+    })
+
+    it('setThreadTs stores in both memory and Redis', async () => {
+      await service.setThreadTs('https://github.com/o/r/pull/77', 'both-ts')
+
+      // Memory
+      const memResult = await service.getThreadTs('https://github.com/o/r/pull/77')
+      expect(memResult).toBe('both-ts')
+
+      // Redis
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'slack:thread:https://github.com/o/r/pull/77',
+        'both-ts'
+      )
+    })
+
+    it('setThreadTs works without Redis (memory only)', async () => {
+      const serviceNoRedis = new SlackService({
+        slackClient: mockClient,
+        channelId: CHANNEL_ID,
+      })
+      await serviceNoRedis.setThreadTs('https://github.com/o/r/pull/88', 'mem-ts')
+      const result = await serviceNoRedis.getThreadTs('https://github.com/o/r/pull/88')
+      expect(result).toBe('mem-ts')
+    })
+
+    it('different channel IDs are isolated between service instances', async () => {
+      const service2 = new SlackService({
+        slackClient: mockClient,
+        redis: mockRedis,
+        channelId: 'C_OTHER_CHANNEL',
+      })
+      await service2.sendPlanApproval(makeBlocks(), 'Other channel')
+      expect(mockClient.chat.postMessage.mock.calls[0][0].channel).toBe('C_OTHER_CHANNEL')
+    })
+
+    it('postMessage is called with no thread_ts for top-level messages', async () => {
+      await service.sendPlanApproval(makeBlocks(), 'Top level')
+      const call = mockClient.chat.postMessage.mock.calls[0][0]
+      expect(call).not.toHaveProperty('thread_ts')
+    })
+
+    it('multiple sequential sends each call Slack API independently', async () => {
+      await service.sendPlanApproval(makeBlocks(), 'First')
+      await service.sendReviewFindings(makeBlocks(), 'Second')
+      await service.sendEscalation(makeBlocks(), 'Third')
+
+      expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(3)
+      expect(mockClient.chat.postMessage.mock.calls[0][0].text).toBe('First')
+      expect(mockClient.chat.postMessage.mock.calls[1][0].text).toBe('Second')
+      expect(mockClient.chat.postMessage.mock.calls[2][0].text).toBe('Third')
+    })
+  })
 })

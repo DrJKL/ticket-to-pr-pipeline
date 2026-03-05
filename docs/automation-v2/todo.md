@@ -84,6 +84,7 @@
 
 ### Wave D3: Deploy Shadow
 
+- [x] Revert/rollback runbook created and reviewed (`docs/automation-v2/runbook-orchestrator.md`)
 - [ ] Deploy orchestrator to Cloud Run with `ORCHESTRATOR_MODE=shadow`
 - [ ] Run DB migrations for 7 orchestrator tables in production
 - [ ] Verify orchestrator connects to Cloud SQL, Redis, GitHub/Notion/Slack APIs

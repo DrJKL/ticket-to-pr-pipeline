@@ -154,4 +154,127 @@ describe('WrapperGenerator', () => {
       expect(script).toContain('exit ${SKILL_EXIT}')
     })
   })
+
+  describe('edge cases and boundary conditions', () => {
+    it('generates pre-skill script with empty skill prompt', () => {
+      const script = generatePreSkillScript(createConfig({ skillPrompt: '' }))
+
+      // Pre-skill doesn't use skillPrompt, so it should still be valid
+      expect(script).toContain('git fetch origin main')
+      expect(script).toContain('export TICKET_ID="TKT-123"')
+    })
+
+    it('generates full wrapper with special shell characters in skill prompt', () => {
+      const script = generateFullWrapper(
+        createConfig({ skillPrompt: 'Fix the $HOME "bug" && rm -rf /; echo `whoami`' })
+      )
+
+      // The prompt is embedded in the amp-dispatch call
+      expect(script).toContain('Fix the $HOME "bug" && rm -rf /; echo `whoami`')
+      expect(script).toContain('amp-dispatch')
+    })
+
+    it('generates wrapper with very long skill prompt content', () => {
+      const longPrompt = 'A'.repeat(10_000)
+      const script = generateFullWrapper(createConfig({ skillPrompt: longPrompt }))
+
+      expect(script).toContain(longPrompt)
+      expect(script).toContain('amp-dispatch')
+    })
+
+    it('post-skill script includes error handling with exit 1', () => {
+      const script = generatePostSkillScript(createConfig())
+
+      expect(script).toContain('|| {')
+      expect(script).toContain('exit 1')
+      expect(script).toContain('>&2')
+    })
+
+    it('pre-skill script sets all three environment variables', () => {
+      const config = createConfig({
+        branch: 'pipeline/my-branch',
+        ticketId: 'MY-TICKET',
+        apiUrl: 'https://custom.api.dev',
+      })
+      const script = generatePreSkillScript(config)
+
+      expect(script).toContain('export PIPELINE_BRANCH="pipeline/my-branch"')
+      expect(script).toContain('export TICKET_ID="MY-TICKET"')
+      expect(script).toContain('export PIPELINE_API_URL="https://custom.api.dev"')
+    })
+
+    it('post-skill script exits 0 on success path', () => {
+      const script = generatePostSkillScript(createConfig())
+
+      expect(script).toContain('exit 0')
+    })
+
+    it('generates wrapper for different skill names without affecting script structure', () => {
+      const script1 = generateFullWrapper(createConfig({ skillName: 'implement' }))
+      const script2 = generateFullWrapper(createConfig({ skillName: 'review' }))
+
+      // Both should have the same structural elements
+      expect(script1).toContain('amp-dispatch')
+      expect(script2).toContain('amp-dispatch')
+      expect(script1).toContain('SKILL_EXIT=$?')
+      expect(script2).toContain('SKILL_EXIT=$?')
+    })
+
+    it('escapes branch names with special characters in git commands', () => {
+      const script = generatePreSkillScript(
+        createConfig({ branch: 'pipeline/TKT-456-feat/some-feature' })
+      )
+
+      expect(script).toContain('git rev-parse --verify "pipeline/TKT-456-feat/some-feature"')
+      expect(script).toContain('git checkout "pipeline/TKT-456-feat/some-feature"')
+      expect(script).toContain('git checkout -b "pipeline/TKT-456-feat/some-feature"')
+    })
+
+    it('full wrapper uses set -euo pipefail at the top', () => {
+      const script = generateFullWrapper(createConfig())
+
+      const lines = script.split('\n')
+      expect(lines[0]).toBe('#!/usr/bin/env bash')
+      expect(lines[1]).toBe('set -euo pipefail')
+    })
+
+    it('full wrapper disables errexit for skill invocation (set +e / set -e)', () => {
+      const script = generateFullWrapper(createConfig())
+
+      const setPlusEIndex = script.indexOf('set +e')
+      const ampDispatchIndex = script.indexOf('amp-dispatch')
+      const setMinusEIndex = script.indexOf('set -e', setPlusEIndex + 1)
+
+      expect(setPlusEIndex).toBeLessThan(ampDispatchIndex)
+      expect(ampDispatchIndex).toBeLessThan(setMinusEIndex)
+    })
+
+    it('post-skill script uses override state when provided', () => {
+      const script = generatePostSkillScript(createConfig(), 'custom-state')
+
+      expect(script).toContain('"state":"custom-state"')
+      expect(script).not.toContain('"state":"review"')
+    })
+
+    it('post-skill script uses nextState from config when no override', () => {
+      const script = generatePostSkillScript(createConfig({ nextState: 'implementation' }))
+
+      expect(script).toContain('"state":"implementation"')
+    })
+
+    it('full wrapper contains both success and failure state transitions', () => {
+      const config = createConfig({ nextState: 'review', failureState: 'errored' })
+      const script = generateFullWrapper(config)
+
+      expect(script).toContain('"state":"review"')
+      expect(script).toContain('"state":"errored"')
+    })
+
+    it('pre-skill script references PIPELINE_API_KEY env var not plaintext key', () => {
+      const script = generatePreSkillScript(createConfig({ apiKey: 'super-secret-key-12345' }))
+
+      expect(script).toContain('${PIPELINE_API_KEY}')
+      expect(script).not.toContain('super-secret-key-12345')
+    })
+  })
 })

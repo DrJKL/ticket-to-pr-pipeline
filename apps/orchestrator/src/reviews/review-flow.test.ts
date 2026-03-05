@@ -369,4 +369,258 @@ describe('ReviewFlow', () => {
       expect(result).toBe('terminal')
     })
   })
+
+  describe('edge cases and boundary conditions', () => {
+    it('startReview sets initial state to SETTLE_WAIT', async () => {
+      await flow.startReview(PR_URL, REPO)
+
+      const state = flow.getReviewState(PR_URL)
+      expect(state?.state).toBe('SETTLE_WAIT')
+      expect(state?.round).toBe(1)
+      expect(state?.findings).toEqual([])
+    })
+
+    it('startReview with invalid PR URL format throws on settle expiry', async () => {
+      const badUrl = 'not-a-github-url'
+      await flow.startReview(badUrl, REPO)
+
+      // parsePrUrl is called in handleSettleExpiry, not startReview
+      await expect(flow.handleSettleExpiry(badUrl)).rejects.toThrow('Invalid PR URL')
+    })
+
+    it('handleSettleExpiry transitions state to REVIEWING', async () => {
+      await flow.startReview(PR_URL, REPO)
+      await flow.handleSettleExpiry(PR_URL)
+
+      const state = flow.getReviewState(PR_URL)
+      expect(state?.state).toBe('REVIEWING')
+    })
+
+    it('handleSettleExpiry dispatches review with correct event structure', async () => {
+      await flow.startReview(PR_URL, REPO)
+      await flow.handleSettleExpiry(PR_URL)
+
+      expect(mocks.mockDispatchEngine.dispatch).toHaveBeenCalledWith(
+        {
+          type: 'REVIEW_REQUEST',
+          source: 'github',
+          payload: {
+            prUrl: PR_URL,
+            repo: 'repo',
+            skill: 'reviewing-external-prs',
+          },
+        },
+        expect.any(String)
+      )
+    })
+
+    it('handleSettleExpiry does nothing for unknown PR URL', async () => {
+      await flow.handleSettleExpiry('https://github.com/owner/repo/pull/999')
+
+      expect(mocks.mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+    })
+
+    it('handleNewCommit resets settle timer via timerId format', async () => {
+      await flow.startReview(PR_URL, REPO)
+      await flow.handleNewCommit(PR_URL)
+
+      expect(mocks.mockTimerManager.resetTimer).toHaveBeenCalledWith(`${PR_URL}:settle`)
+    })
+
+    it('handleNewCommit does nothing for unknown PR URL', async () => {
+      await flow.handleNewCommit('https://github.com/owner/repo/pull/999')
+
+      expect(mocks.mockTimerManager.resetTimer).not.toHaveBeenCalled()
+    })
+
+    it('cancelReview for non-existent review does nothing', async () => {
+      await flow.cancelReview('https://github.com/owner/repo/pull/999')
+
+      expect(mocks.mockTimerManager.cancelTimer).not.toHaveBeenCalled()
+    })
+
+    it('cancelReview removes tracker completely', async () => {
+      await flow.startReview(PR_URL, REPO)
+      await flow.cancelReview(PR_URL)
+
+      expect(flow.getReviewState(PR_URL)).toBeUndefined()
+    })
+
+    it('handleReAssignment does nothing for unknown PR', async () => {
+      await flow.handleReAssignment('https://github.com/owner/repo/pull/999')
+
+      expect(mocks.mockDispatchEngine.dispatch).not.toHaveBeenCalled()
+    })
+
+    it('handleCommentSelection with empty selection posts review with no comments', async () => {
+      await flow.startReview(PR_URL, REPO)
+
+      const findings = [
+        createMockReviewFinding({ index: 0, file: 'src/a.ts', line: 5, body: 'Fix this' }),
+        createMockReviewFinding({ index: 1, file: 'src/b.ts', line: 10, body: 'And this' }),
+      ]
+      await flow.handleFindingsReady(PR_URL, findings)
+
+      const callback = createMockReviewSelectionCallback({
+        prUrl: PR_URL,
+        selectedIndices: [],
+        eventType: 'COMMENT',
+      })
+      await flow.handleCommentSelection(callback)
+
+      expect(mocks.mockOctokit.rest.pulls.createReview).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comments: [],
+        })
+      )
+    })
+
+    it('handleCommentSelection with all findings selected', async () => {
+      await flow.startReview(PR_URL, REPO)
+
+      const findings = [
+        createMockReviewFinding({ index: 0, file: 'src/a.ts', line: 5, body: 'Comment 1' }),
+        createMockReviewFinding({ index: 1, file: 'src/b.ts', line: 10, body: 'Comment 2' }),
+        createMockReviewFinding({ index: 2, file: 'src/c.ts', line: 15, body: 'Comment 3' }),
+      ]
+      await flow.handleFindingsReady(PR_URL, findings)
+
+      const callback = createMockReviewSelectionCallback({
+        prUrl: PR_URL,
+        selectedIndices: [0, 1, 2],
+        eventType: 'REQUEST_CHANGES',
+      })
+      await flow.handleCommentSelection(callback)
+
+      expect(mocks.mockOctokit.rest.pulls.createReview).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comments: [
+            { path: 'src/a.ts', position: 5, body: 'Comment 1' },
+            { path: 'src/b.ts', position: 10, body: 'Comment 2' },
+            { path: 'src/c.ts', position: 15, body: 'Comment 3' },
+          ],
+        })
+      )
+    })
+
+    it('handleCommentSelection for unknown PR does nothing', async () => {
+      const callback = createMockReviewSelectionCallback({
+        prUrl: 'https://github.com/owner/repo/pull/999',
+        selectedIndices: [0],
+        eventType: 'COMMENT',
+      })
+      await flow.handleCommentSelection(callback)
+
+      expect(mocks.mockOctokit.rest.pulls.createReview).not.toHaveBeenCalled()
+    })
+
+    it('handleFindingsReady with no findings still sends Slack message', async () => {
+      await flow.startReview(PR_URL, REPO)
+      await flow.handleFindingsReady(PR_URL, [])
+
+      expect(mocks.mockMessageBuilder.buildReviewFindingsMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ findings: [] })
+      )
+      expect(mocks.mockSlackService.sendReviewFindings).toHaveBeenCalled()
+      expect(flow.getReviewState(PR_URL)?.state).toBe('AWAITING_SELECTION')
+    })
+
+    it('handleFindingsReady with many findings stores all of them', async () => {
+      await flow.startReview(PR_URL, REPO)
+
+      const findings = Array.from({ length: 50 }, (_, i) =>
+        createMockReviewFinding({
+          index: i,
+          file: `src/file-${i}.ts`,
+          line: i + 1,
+          body: `Finding ${i}`,
+        })
+      )
+      await flow.handleFindingsReady(PR_URL, findings)
+
+      const state = flow.getReviewState(PR_URL)
+      expect(state?.findings).toHaveLength(50)
+      expect(state?.state).toBe('AWAITING_SELECTION')
+    })
+
+    it('handleFindingsReady for unknown PR does nothing', async () => {
+      await flow.handleFindingsReady('https://github.com/owner/repo/pull/999', [])
+
+      expect(mocks.mockSlackService.sendReviewFindings).not.toHaveBeenCalled()
+    })
+
+    it('complete review lifecycle: start → settle → findings → select → done', async () => {
+      // Start
+      await flow.startReview(PR_URL, REPO)
+      expect(flow.getReviewState(PR_URL)?.state).toBe('SETTLE_WAIT')
+
+      // Settle expires
+      await flow.handleSettleExpiry(PR_URL)
+      expect(flow.getReviewState(PR_URL)?.state).toBe('REVIEWING')
+
+      // Findings come back
+      const findings = [
+        createMockReviewFinding({ index: 0, file: 'src/app.ts', line: 1, body: 'Fix' }),
+      ]
+      await flow.handleFindingsReady(PR_URL, findings)
+      expect(flow.getReviewState(PR_URL)?.state).toBe('AWAITING_SELECTION')
+
+      // User selects comments
+      const callback = createMockReviewSelectionCallback({
+        prUrl: PR_URL,
+        selectedIndices: [0],
+        eventType: 'COMMENT',
+      })
+      await flow.handleCommentSelection(callback)
+      expect(flow.getReviewState(PR_URL)?.state).toBe('DONE')
+    })
+
+    it('concurrent reviews for different PRs are tracked independently', async () => {
+      const PR_URL_2 = 'https://github.com/owner/repo/pull/99'
+
+      await flow.startReview(PR_URL, REPO)
+      await flow.startReview(PR_URL_2, REPO)
+
+      expect(flow.getReviewState(PR_URL)?.state).toBe('SETTLE_WAIT')
+      expect(flow.getReviewState(PR_URL_2)?.state).toBe('SETTLE_WAIT')
+
+      // Expire only the first
+      await flow.handleSettleExpiry(PR_URL)
+      expect(flow.getReviewState(PR_URL)?.state).toBe('REVIEWING')
+      expect(flow.getReviewState(PR_URL_2)?.state).toBe('SETTLE_WAIT')
+    })
+
+    it('handleReAssignment escalates after max rounds with unresolved + CI red', async () => {
+      mocks.mockOctokit.rest.pulls.listReviewComments.mockResolvedValue({
+        data: [{ id: 1 }],
+      })
+      mocks.mockOctokit.rest.repos.getCombinedStatusForRef.mockResolvedValue({
+        data: { state: 'failure' },
+      })
+
+      await flow.startReview(PR_URL, REPO)
+      await flow.handleReAssignment(PR_URL) // round 2
+      await flow.handleReAssignment(PR_URL) // round 3 → escalate
+
+      expect(flow.getReviewState(PR_URL)?.state).toBe('ESCALATED')
+      expect(mocks.mockOctokit.rest.pulls.createReview).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'APPROVE' })
+      )
+    })
+
+    it('handleCommentSelection sets state to DONE after posting', async () => {
+      await flow.startReview(PR_URL, REPO)
+      const findings = [createMockReviewFinding({ index: 0 })]
+      await flow.handleFindingsReady(PR_URL, findings)
+
+      const callback = createMockReviewSelectionCallback({
+        prUrl: PR_URL,
+        selectedIndices: [0],
+        eventType: 'APPROVE',
+      })
+      await flow.handleCommentSelection(callback)
+
+      expect(flow.getReviewState(PR_URL)?.state).toBe('DONE')
+    })
+  })
 })

@@ -319,4 +319,258 @@ describe('SkillTracker', () => {
       expect(costData.costPerPeriod[1].cost).toBeCloseTo(0.2, 5)
     })
   })
+
+  describe('edge cases and boundary conditions', () => {
+    it('records skill execution with 0ms duration', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 1 })
+
+      await recordSkillExecution({
+        skillName: 'no-op',
+        ticketId: 'ticket-1',
+        durationMs: 0,
+        success: true,
+        escalated: false,
+        retryCount: 0,
+        errorType: null,
+      })
+
+      expect(mockQuery).toHaveBeenCalledWith(expect.any(String), [
+        'no-op',
+        'ticket-1',
+        0,
+        true,
+        false,
+        0,
+        null,
+      ])
+    })
+
+    it('records skill execution with failure and error type', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 1 })
+
+      await recordSkillExecution({
+        skillName: 'ci-fix',
+        ticketId: 'ticket-1',
+        durationMs: 60_000,
+        success: false,
+        escalated: false,
+        retryCount: 1,
+        errorType: 'timeout',
+      })
+
+      expect(mockQuery).toHaveBeenCalledWith(expect.any(String), [
+        'ci-fix',
+        'ticket-1',
+        60_000,
+        false,
+        false,
+        1,
+        'timeout',
+      ])
+    })
+
+    it('getSkillStats returns empty array when no executions exist', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      const stats = await getSkillStats()
+
+      expect(stats).toEqual([])
+    })
+
+    it('getSkillStats tracks multiple skills simultaneously', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            skill_name: 'lint-fix',
+            total: '5',
+            avg_duration: '30000',
+            successes: '5',
+            escalations: '0',
+            total_retries: '0',
+          },
+          {
+            skill_name: 'ci-fix',
+            total: '10',
+            avg_duration: '60000',
+            successes: '7',
+            escalations: '2',
+            total_retries: '5',
+          },
+          {
+            skill_name: 'rebase',
+            total: '3',
+            avg_duration: '45000',
+            successes: '2',
+            escalations: '1',
+            total_retries: '3',
+          },
+        ],
+        rowCount: 3,
+      })
+
+      const stats = await getSkillStats()
+
+      expect(stats).toHaveLength(3)
+      expect(stats.map((s) => s.skillName)).toEqual(['lint-fix', 'ci-fix', 'rebase'])
+    })
+
+    it('getSkillStats computes 100% success rate for all-successful skill', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            skill_name: 'lint-fix',
+            total: '20',
+            avg_duration: '10000',
+            successes: '20',
+            escalations: '0',
+            total_retries: '0',
+          },
+        ],
+        rowCount: 1,
+      })
+
+      const stats = await getSkillStats()
+
+      expect(stats[0].successRate).toBe(1)
+      expect(stats[0].escalationRate).toBe(0)
+      expect(stats[0].retryRate).toBe(0)
+    })
+
+    it('getSkillStats computes 0% success rate for all-failed skill', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            skill_name: 'broken-skill',
+            total: '5',
+            avg_duration: '120000',
+            successes: '0',
+            escalations: '5',
+            total_retries: '10',
+          },
+        ],
+        rowCount: 1,
+      })
+
+      const stats = await getSkillStats()
+
+      expect(stats[0].successRate).toBe(0)
+      expect(stats[0].escalationRate).toBe(1)
+      expect(stats[0].totalExecutions).toBe(5)
+    })
+
+    it('getSkillStats computes average duration correctly', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          {
+            skill_name: 'test-skill',
+            total: '4',
+            avg_duration: '75000',
+            successes: '3',
+            escalations: '0',
+            total_retries: '1',
+          },
+        ],
+        rowCount: 1,
+      })
+
+      const stats = await getSkillStats()
+
+      expect(stats[0].avgDurationMs).toBe(75_000)
+    })
+
+    it('getFailurePatterns returns empty when no failures exist', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [{ total: '0' }], rowCount: 1 })
+
+      const patterns = await getFailurePatterns()
+
+      expect(patterns).toEqual([])
+    })
+
+    it('getFailurePatterns computes percentage relative to total failures', async () => {
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [
+            { error_type: 'timeout', count: '3', affected_skills: ['ci-fix'] },
+            { error_type: 'lint_error', count: '7', affected_skills: ['lint-fix'] },
+          ],
+          rowCount: 2,
+        })
+        .mockResolvedValueOnce({ rows: [{ total: '10' }], rowCount: 1 })
+
+      const patterns = await getFailurePatterns()
+
+      expect(patterns[0].percentage).toBe(0.3) // 3/10
+      expect(patterns[1].percentage).toBe(0.7) // 7/10
+    })
+
+    it('getFailurePatterns handles zero total failures without division error', async () => {
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [{ error_type: 'weird', count: '0', affected_skills: [] }],
+          rowCount: 1,
+        })
+        .mockResolvedValueOnce({ rows: [{ total: '0' }], rowCount: 1 })
+
+      const patterns = await getFailurePatterns()
+
+      expect(patterns[0].percentage).toBe(0)
+    })
+
+    it('getCostData returns zero cost when no executions exist', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      const costData = await getCostData()
+
+      expect(costData.totalCost).toBe(0)
+      expect(costData.costPerTicket).toEqual([])
+      expect(costData.costPerPeriod).toEqual([])
+    })
+
+    it('getCostData uses COST_PER_MS constant correctly ($0.01/min)', async () => {
+      const oneMinuteMs = 60_000
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [{ ticket_id: 't1', total_duration: oneMinuteMs.toString() }],
+          rowCount: 1,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      const costData = await getCostData()
+
+      // $0.01 per minute → 60_000ms should cost $0.01
+      expect(costData.costPerTicket[0].cost).toBeCloseTo(0.01, 5)
+      expect(costData.totalCost).toBeCloseTo(0.01, 5)
+    })
+
+    it('getCostData filters by date range', async () => {
+      const startDate = new Date('2026-03-01T00:00:00Z')
+      const endDate = new Date('2026-03-31T23:59:59Z')
+
+      mockQuery
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      await getCostData({ startDate, endDate })
+
+      const ticketQuery = mockQuery.mock.calls[0]
+      expect(ticketQuery[0]).toContain('created_at >= $1')
+      expect(ticketQuery[0]).toContain('created_at <= $2')
+      expect(ticketQuery[1]).toEqual([startDate, endDate])
+    })
+
+    it('getCostData uses specified period grouping in query', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+
+      await getCostData({ periodGrouping: 'week' })
+
+      const periodQuery = mockQuery.mock.calls[1]
+      expect(periodQuery[0]).toContain("date_trunc('week'")
+    })
+  })
 })
