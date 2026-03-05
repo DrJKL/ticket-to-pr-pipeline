@@ -210,3 +210,67 @@ jobs:
         env:
           TEST_DATABASE_URL: 'postgresql://pipeline:devpassword@localhost:5433/pipeline_test?sslmode=disable'
           TEST_REDIS_URL: 'redis://localhost:6380'
+
+  shadow-tests:
+    name: Shadow Mode Tests
+    runs-on: ubuntu-latest
+    needs: [lint-and-format, typecheck]
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: pipeline
+          POSTGRES_PASSWORD: devpassword
+          POSTGRES_DB: pipeline_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dbmate
+        run: |
+          curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/latest/download/dbmate-linux-amd64
+          chmod +x /usr/local/bin/dbmate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Run database migrations
+        run:
+          dbmate --url
+          'postgresql://pipeline:devpassword@localhost:5433/pipeline_test?sslmode=disable' up
+
+      - name: Run orchestrator shadow tests
+        run: pnpm nx run @pipeline/orchestrator:test:shadow
+        env:
+          TEST_DATABASE_URL: 'postgresql://pipeline:devpassword@localhost:5433/pipeline_test?sslmode=disable'
+          TEST_REDIS_URL: 'redis://localhost:6380'
+          ORCHESTRATOR_MODE: 'shadow'

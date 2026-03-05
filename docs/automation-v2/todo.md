@@ -57,11 +57,50 @@
 
 ## Phase: Validation & Deployment ← CURRENT
 
-- [ ] Shadow mode CI integration (run orchestrator decisions against production events without executing)
-- [ ] Production deployment with `ORCHESTRATOR_MODE=shadow`
-- [ ] Monitoring dashboards for orchestrator metrics
-- [ ] Gradual rollout: shadow → live for low-risk workflows first
-- [ ] Documentation updates across repo (README, CONTRIBUTING, runbook, etc.)
+### Wave D0: Containerization & Infra (Dockerfile + Terraform + Nx) ✅
+
+- [x] Create `apps/orchestrator/Dockerfile` (multi-stage pnpm build, follows api-gateway pattern)
+- [x] Add `google_cloud_run_v2_service.orchestrator` to `terraform/cloud-run.tf` (min 1 / max 3 instances, always-on for polling)
+- [x] Add `google_service_account.orchestrator` + IAM bindings to `terraform/iam.tf` (Cloud SQL, Secret Manager, Redis)
+- [x] Add `slack-bot-token` secret to `terraform/secrets.tf` (orchestrator uses `@slack/web-api`, not just webhooks)
+- [x] Add secret accessor IAM for orchestrator service account
+- [x] Add Nx `docker-build` and `deploy` targets to orchestrator `package.json`
+- [x] Add `deploy-orchestrator.yml` GitHub Actions workflow (build → push to Artifact Registry → deploy to Cloud Run)
+- [x] Verify `pnpm nx build orchestrator` produces valid dist
+- [x] Verify Docker build succeeds locally
+
+### Wave D1: Monitoring & Observability ✅
+
+- [x] Add orchestrator-specific widgets to `terraform/monitoring.tf` dashboard (shadow decisions, event counts, queue depth, instance count)
+- [x] Add orchestrator log-based metrics (event processing rate, dispatch latency, shadow decisions/min)
+- [x] Add orchestrator-specific alert policies (poll failures, high queue depth, dispatch errors)
+- [x] Verify structured logging flows to Cloud Logging with correct service label
+
+### Wave D2: Shadow Mode CI Integration ✅
+
+- [x] Add shadow mode test step to `.github/workflows/test.yml` (run orchestrator shadow tests against recorded events)
+- [x] Create golden event fixtures for CI regression testing (10 fixture sequences, 15 regression tests)
+- [x] Verify shadow tests pass in CI with Postgres + Redis services (28 total shadow tests passing)
+
+### Wave D3: Deploy Shadow
+
+- [ ] Deploy orchestrator to Cloud Run with `ORCHESTRATOR_MODE=shadow`
+- [ ] Run DB migrations for 7 orchestrator tables in production
+- [ ] Verify orchestrator connects to Cloud SQL, Redis, GitHub/Notion/Slack APIs
+- [ ] Verify shadow_log table is populated with decisions (observing, not acting)
+- [ ] Verify monitoring dashboard shows orchestrator metrics
+
+### Wave D4: Gradual Rollout
+
+- [ ] Define rollout criteria: which workflows go live first (e.g., CodeRabbit triage — lowest risk)
+- [ ] Define rollback criteria and kill switch (env var flip to shadow)
+- [ ] Switch first workflow to `ORCHESTRATOR_MODE=live` with restricted scope
+- [ ] Monitor for 48h, verify decisions match expectations
+- [ ] Expand to additional workflows
+
+### Completed
+
+- [x] Documentation updates across repo (README, CONTRIBUTING, runbook, etc.) — PR #54
 
 ## ADRs
 

@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:shadow": "vitest run --config vitest.shadow.config.ts"
+    "test:shadow": "vitest run --config vitest.shadow.config.ts",
+    "docker-build": "docker build -f apps/orchestrator/Dockerfile -t orchestrator:local ../../",
+    "deploy": "gcloud run deploy orchestrator --image us-central1-docker.pkg.dev/ticket-pipeline-486202/pipeline-workers/orchestrator:latest --region us-central1"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.1",

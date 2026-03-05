@@ -24,6 +24,7 @@ output "service_accounts" {
     pr_checker   = google_service_account.pr_checker.email
     notion_sync  = google_service_account.notion_sync.email
     retry_worker = google_service_account.retry_worker.email
+    orchestrator = google_service_account.orchestrator.email
   }
 }
 
@@ -34,6 +35,7 @@ output "secret_ids" {
     github_token     = google_secret_manager_secret.github_token.secret_id
     notion_api_key   = google_secret_manager_secret.notion_api_key.secret_id
     slack_webhook    = google_secret_manager_secret.slack_webhook.secret_id
+    slack_bot_token  = google_secret_manager_secret.slack_bot_token.secret_id
     pipeline_api_key = google_secret_manager_secret.pipeline_api_key.secret_id
   }
 }
@@ -45,6 +47,7 @@ output "cloud_run_urls" {
     pr_checker   = google_cloud_run_v2_service.pr_checker.uri
     notion_sync  = google_cloud_run_v2_service.notion_sync.uri
     retry_worker = google_cloud_run_v2_service.retry_worker.uri
+    orchestrator = google_cloud_run_v2_service.orchestrator.uri
   }
 }
 

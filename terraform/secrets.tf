@@ -43,6 +43,16 @@ resource "google_secret_manager_secret" "slack_webhook" {
   labels = local.labels
 }
 
+resource "google_secret_manager_secret" "slack_bot_token" {
+  secret_id = "slack-bot-token-${local.env_suffix}"
+
+  replication {
+    auto {}
+  }
+
+  labels = local.labels
+}
+
 resource "google_secret_manager_secret" "pipeline_api_key" {
   secret_id = "pipeline-api-key-${local.env_suffix}"
 

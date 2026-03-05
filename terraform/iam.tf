@@ -22,6 +22,12 @@ resource "google_service_account" "retry_worker" {
   description  = "Service account for the Retry Worker"
 }
 
+resource "google_service_account" "orchestrator" {
+  account_id   = "orchestrator-${local.env_suffix}"
+  display_name = "Orchestrator Service Account"
+  description  = "Service account for the Orchestrator service"
+}
+
 resource "google_project_iam_member" "pipeline_api_cloudsql" {
   project = var.project_id
   role    = "roles/cloudsql.client"
@@ -44,6 +50,12 @@ resource "google_project_iam_member" "retry_worker_cloudsql" {
   project = var.project_id
   role    = "roles/cloudsql.client"
   member  = "serviceAccount:${google_service_account.retry_worker.email}"
+}
+
+resource "google_project_iam_member" "orchestrator_cloudsql" {
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.orchestrator.email}"
 }
 
 resource "google_project_iam_member" "pipeline_api_pubsub_publisher" {
@@ -90,6 +102,12 @@ locals {
     { sa = google_service_account.retry_worker.email, secrets = [
       google_secret_manager_secret.database_url.secret_id,
       google_secret_manager_secret.slack_webhook.secret_id,
+    ] },
+    { sa = google_service_account.orchestrator.email, secrets = [
+      google_secret_manager_secret.database_url.secret_id,
+      google_secret_manager_secret.github_token.secret_id,
+      google_secret_manager_secret.notion_api_key.secret_id,
+      google_secret_manager_secret.slack_bot_token.secret_id,
     ] },
   ]
 }
@@ -158,6 +176,30 @@ resource "google_secret_manager_secret_iam_member" "retry_worker_slack_webhook" 
   secret_id = google_secret_manager_secret.slack_webhook.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.retry_worker.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "orchestrator_database_url" {
+  secret_id = google_secret_manager_secret.database_url.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.orchestrator.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "orchestrator_github_token" {
+  secret_id = google_secret_manager_secret.github_token.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.orchestrator.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "orchestrator_notion_api_key" {
+  secret_id = google_secret_manager_secret.notion_api_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.orchestrator.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "orchestrator_slack_bot_token" {
+  secret_id = google_secret_manager_secret.slack_bot_token.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.orchestrator.email}"
 }
 
 # Service account for metrics operations

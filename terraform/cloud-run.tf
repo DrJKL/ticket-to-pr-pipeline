@@ -325,6 +325,115 @@ resource "google_cloud_run_v2_service_iam_member" "retry_worker_pubsub" {
   member   = "serviceAccount:${google_service_account.retry_worker.email}"
 }
 
+resource "google_cloud_run_v2_service" "orchestrator" {
+  name     = "orchestrator"
+  location = var.region
+
+  template {
+    service_account = google_service_account.orchestrator.email
+
+    scaling {
+      min_instance_count = 1
+      max_instance_count = 3
+    }
+
+    containers {
+      image = "${local.artifact_registry}/orchestrator:latest"
+
+      ports {
+        container_port = 8080
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+      }
+
+      env {
+        name = "DATABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.database_url.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name = "GITHUB_TOKEN"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.github_token.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name = "NOTION_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.notion_api_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name = "SLACK_BOT_TOKEN"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.slack_bot_token.secret_id
+            version = "latest"
+          }
+        }
+      }
+
+      env {
+        name  = "REDIS_URL"
+        value = "redis://${google_redis_instance.cache.host}:${google_redis_instance.cache.port}"
+      }
+
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+
+      env {
+        name  = "ORCHESTRATOR_MODE"
+        value = "shadow"
+      }
+    }
+
+    vpc_access {
+      connector = google_vpc_access_connector.connector.id
+      egress    = "PRIVATE_RANGES_ONLY"
+    }
+  }
+
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  labels = local.labels
+
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,
+    ]
+  }
+}
+
+resource "google_cloud_run_v2_service_iam_member" "orchestrator_invoker" {
+  name     = google_cloud_run_v2_service.orchestrator.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.orchestrator.email}"
+}
+
 # Grant Pub/Sub service agent permission to create OIDC tokens
 resource "google_project_iam_member" "pubsub_token_creator" {
   project = var.project_id

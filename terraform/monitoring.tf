@@ -197,6 +197,79 @@ resource "google_logging_metric" "sync_failures" {
   }
 }
 
+# Orchestrator event processing rate
+resource "google_logging_metric" "orchestrator_events" {
+  name   = "orchestrator/events_processed"
+  filter = <<-EOT
+    resource.type = "cloud_run_revision"
+    AND resource.labels.service_name = "orchestrator"
+    AND jsonPayload.msg =~ "processing event|event processed|processEvent"
+  EOT
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key         = "event_type"
+      value_type  = "STRING"
+      description = "Type of orchestrator event"
+    }
+  }
+
+  label_extractors = {
+    "event_type" = "EXTRACT(jsonPayload.eventType)"
+  }
+}
+
+# Orchestrator dispatch latency
+resource "google_logging_metric" "orchestrator_dispatch_latency" {
+  name   = "orchestrator/dispatch_latency"
+  filter = <<-EOT
+    resource.type = "cloud_run_revision"
+    AND resource.labels.service_name = "orchestrator"
+    AND jsonPayload.msg =~ "dispatch.*complet|dispatched"
+    AND jsonPayload.durationMs IS NOT NULL
+  EOT
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "DISTRIBUTION"
+    unit        = "ms"
+  }
+
+  value_extractor = "EXTRACT(jsonPayload.durationMs)"
+
+  bucket_options {
+    explicit_buckets {
+      bounds = [100, 500, 1000, 5000, 10000, 30000, 60000]
+    }
+  }
+}
+
+# Orchestrator shadow decisions per minute
+resource "google_logging_metric" "orchestrator_shadow_decisions" {
+  name   = "orchestrator/shadow_decisions"
+  filter = <<-EOT
+    resource.type = "cloud_run_revision"
+    AND resource.labels.service_name = "orchestrator"
+    AND jsonPayload.msg =~ "shadow.*action|shadow.*decision|logShadowAction"
+  EOT
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key         = "action_type"
+      value_type  = "STRING"
+      description = "Type of shadow action"
+    }
+  }
+
+  label_extractors = {
+    "action_type" = "EXTRACT(jsonPayload.actionType)"
+  }
+}
+
 # Alert on sync failures
 resource "google_monitoring_alert_policy" "sync_failures" {
   display_name = "Pipeline Sync Failures (${var.environment})"
@@ -234,6 +307,125 @@ resource "google_monitoring_alert_policy" "sync_failures" {
   }
 
   depends_on = [google_logging_metric.sync_failures]
+}
+
+# Alert: Orchestrator poll failures
+resource "google_monitoring_alert_policy" "orchestrator_poll_failures" {
+  display_name = "Orchestrator Poll Failures (${var.environment})"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Poll error rate"
+
+    condition_threshold {
+      filter = <<-EOT
+        resource.type = "cloud_run_revision"
+        AND resource.labels.service_name = "orchestrator"
+        AND metric.type = "run.googleapis.com/request_count"
+        AND metric.labels.response_code_class = "5xx"
+      EOT
+
+      duration        = "300s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = 3
+
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.slack_webhook.id]
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    content   = "Orchestrator is experiencing poll failures. Check GitHub/Notion API connectivity and credentials."
+    mime_type = "text/markdown"
+  }
+}
+
+# Alert: High queue depth
+resource "google_monitoring_alert_policy" "orchestrator_queue_depth" {
+  display_name = "Orchestrator High Queue Depth (${var.environment})"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Queue depth > 20 for 5 min"
+
+    condition_threshold {
+      filter = <<-EOT
+        resource.type = "cloud_run_revision"
+        AND resource.labels.service_name = "orchestrator"
+        AND metric.type = "logging.googleapis.com/user/orchestrator/events_processed"
+      EOT
+
+      duration        = "300s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = 20
+
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.slack_webhook.id]
+
+  alert_strategy {
+    auto_close = "3600s"
+  }
+
+  documentation {
+    content   = "Orchestrator queue depth is above 20. Events may be backing up faster than they can be processed."
+    mime_type = "text/markdown"
+  }
+
+  depends_on = [google_logging_metric.orchestrator_events]
+}
+
+# Alert: Orchestrator dispatch failures
+resource "google_monitoring_alert_policy" "orchestrator_dispatch_failures" {
+  display_name = "Orchestrator Dispatch Failures (${var.environment})"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Consecutive dispatch errors"
+
+    condition_threshold {
+      filter = <<-EOT
+        resource.type = "cloud_run_revision"
+        AND resource.labels.service_name = "orchestrator"
+        AND metric.type = "logging.googleapis.com/user/orchestrator/events_processed"
+      EOT
+
+      duration        = "300s"
+      comparison      = "COMPARISON_LT"
+      threshold_value = 0
+
+      aggregations {
+        alignment_period   = "600s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.slack_webhook.id]
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    content   = "Orchestrator has not processed any events in 10 minutes. Check for dispatch failures or connectivity issues."
+    mime_type = "text/markdown"
+  }
+
+  depends_on = [google_logging_metric.orchestrator_events]
 }
 
 # Dashboard
@@ -307,6 +499,74 @@ resource "google_monitoring_dashboard" "pipeline" {
                     perSeriesAligner   = "ALIGN_MAX"
                     crossSeriesReducer = "REDUCE_SUM"
                     groupByFields      = ["resource.label.subscription_id"]
+                  }
+                }
+              }
+            }]
+          }
+        },
+        {
+          title = "Orchestrator Events Processed"
+          xyChart = {
+            dataSets = [{
+              timeSeriesQuery = {
+                timeSeriesFilter = {
+                  filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"orchestrator\" AND metric.type = \"logging.googleapis.com/user/orchestrator/events_processed\""
+                  aggregation = {
+                    alignmentPeriod    = "60s"
+                    perSeriesAligner   = "ALIGN_RATE"
+                    crossSeriesReducer = "REDUCE_SUM"
+                    groupByFields      = ["metric.label.event_type"]
+                  }
+                }
+              }
+            }]
+          }
+        },
+        {
+          title = "Orchestrator Shadow Decisions"
+          xyChart = {
+            dataSets = [{
+              timeSeriesQuery = {
+                timeSeriesFilter = {
+                  filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"orchestrator\" AND metric.type = \"logging.googleapis.com/user/orchestrator/shadow_decisions\""
+                  aggregation = {
+                    alignmentPeriod    = "60s"
+                    perSeriesAligner   = "ALIGN_RATE"
+                    crossSeriesReducer = "REDUCE_SUM"
+                    groupByFields      = ["metric.label.action_type"]
+                  }
+                }
+              }
+            }]
+          }
+        },
+        {
+          title = "Orchestrator Dispatch Latency"
+          xyChart = {
+            dataSets = [{
+              timeSeriesQuery = {
+                timeSeriesFilter = {
+                  filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"orchestrator\" AND metric.type = \"logging.googleapis.com/user/orchestrator/dispatch_latency\""
+                  aggregation = {
+                    alignmentPeriod  = "60s"
+                    perSeriesAligner = "ALIGN_PERCENTILE_95"
+                  }
+                }
+              }
+            }]
+          }
+        },
+        {
+          title = "Orchestrator Instance Count"
+          xyChart = {
+            dataSets = [{
+              timeSeriesQuery = {
+                timeSeriesFilter = {
+                  filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"orchestrator\" AND metric.type = \"run.googleapis.com/container/instance_count\""
+                  aggregation = {
+                    alignmentPeriod  = "60s"
+                    perSeriesAligner = "ALIGN_MAX"
                   }
                 }
               }
