@@ -39,7 +39,7 @@ function makeApp(overrides: Partial<Parameters<typeof createSlackWebhookApp>[0]>
 function makeRequest(
   app: ReturnType<typeof makeApp>,
   body: string,
-  { timestamp, signature }: { timestamp?: number; signature?: string } = {},
+  { timestamp, signature }: { timestamp?: number; signature?: string } = {}
 ) {
   const ts = timestamp ?? Math.floor(Date.now() / 1000)
   const sig = signature ?? createValidSignature(body, SECRET, ts)
@@ -122,9 +122,7 @@ describe('SlackWebhook', () => {
       })
       await makeRequest(app, body)
       await new Promise((r) => setTimeout(r, 10))
-      expect(onPlanApproval).toHaveBeenCalledWith(
-        expect.objectContaining({ approved: true }),
-      )
+      expect(onPlanApproval).toHaveBeenCalledWith(expect.objectContaining({ approved: true }))
     })
 
     it('routes reject action to orchestrator', async () => {
@@ -138,9 +136,7 @@ describe('SlackWebhook', () => {
       })
       await makeRequest(app, body)
       await new Promise((r) => setTimeout(r, 10))
-      expect(onPlanApproval).toHaveBeenCalledWith(
-        expect.objectContaining({ approved: false }),
-      )
+      expect(onPlanApproval).toHaveBeenCalledWith(expect.objectContaining({ approved: false }))
     })
 
     it('includes user ID and ticket ID from callback', async () => {
@@ -159,7 +155,7 @@ describe('SlackWebhook', () => {
           ticketId: 'TICKET-99',
           userId: 'U42',
           approved: true,
-        }),
+        })
       )
     })
 
@@ -185,7 +181,7 @@ describe('SlackWebhook', () => {
         expect.objectContaining({
           approved: true,
           modification: 'Add error handling',
-        }),
+        })
       )
     })
   })
@@ -215,7 +211,7 @@ describe('SlackWebhook', () => {
       await makeRequest(app, body)
       await new Promise((r) => setTimeout(r, 10))
       expect(onReviewSelection).toHaveBeenCalledWith(
-        expect.objectContaining({ selectedIndices: [0, 2, 5] }),
+        expect.objectContaining({ selectedIndices: [0, 2, 5] })
       )
     })
 
@@ -243,7 +239,7 @@ describe('SlackWebhook', () => {
       await makeRequest(app, body)
       await new Promise((r) => setTimeout(r, 10))
       expect(onReviewSelection).toHaveBeenCalledWith(
-        expect.objectContaining({ eventType: 'REQUEST_CHANGES' }),
+        expect.objectContaining({ eventType: 'REQUEST_CHANGES' })
       )
     })
 
@@ -310,7 +306,7 @@ describe('SlackWebhook', () => {
       await new Promise((r) => setTimeout(r, 10))
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ correlationId: expect.any(String) }),
-        expect.stringContaining('Error processing Slack interaction'),
+        expect.stringContaining('Error processing Slack interaction')
       )
     })
   })

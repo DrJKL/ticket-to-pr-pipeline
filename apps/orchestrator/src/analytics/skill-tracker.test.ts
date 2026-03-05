@@ -273,9 +273,7 @@ describe('SkillTracker', () => {
           rowCount: 1,
         })
         .mockResolvedValueOnce({
-          rows: [
-            { period: '2026-03-01T00:00:00Z', total_duration: durationMs.toString() },
-          ],
+          rows: [{ period: '2026-03-01T00:00:00Z', total_duration: durationMs.toString() }],
           rowCount: 1,
         })
 
@@ -306,15 +304,13 @@ describe('SkillTracker', () => {
     })
 
     it('aggregates cost per time period', async () => {
-      mockQuery
-        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
-        .mockResolvedValueOnce({
-          rows: [
-            { period: '2026-03-01T00:00:00Z', total_duration: '600000' },
-            { period: '2026-03-02T00:00:00Z', total_duration: '1200000' },
-          ],
-          rowCount: 2,
-        })
+      mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 }).mockResolvedValueOnce({
+        rows: [
+          { period: '2026-03-01T00:00:00Z', total_duration: '600000' },
+          { period: '2026-03-02T00:00:00Z', total_duration: '1200000' },
+        ],
+        rowCount: 2,
+      })
 
       const costData = await getCostData({ periodGrouping: 'day' })
 

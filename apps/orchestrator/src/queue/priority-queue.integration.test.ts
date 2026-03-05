@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import {
-  createMockOrchestratorEvent,
-  resetOrchestratorCounter,
-} from '@pipeline/shared'
+import { createMockOrchestratorEvent, resetOrchestratorCounter } from '@pipeline/shared'
 import { PriorityQueue } from './priority-queue.js'
 import Redis from 'ioredis'
 

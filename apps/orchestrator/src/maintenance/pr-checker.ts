@@ -6,23 +6,32 @@ const logger = createLogger({ service: 'pr-checker' })
 export interface OctokitLike {
   rest: {
     pulls: {
-      get: (args: {
-        owner: string
-        repo: string
-        pull_number: number
-      }) => Promise<{ data: { mergeable_state?: string; mergeable?: boolean; head: { sha: string }; state: string; merged: boolean } }>
-      listReviewComments: (args: {
-        owner: string
-        repo: string
-        pull_number: number
-      }) => Promise<{ data: Array<{ id: number; body: string; path: string; line: number | null; in_reply_to_id?: number }> }>
+      get: (args: { owner: string; repo: string; pull_number: number }) => Promise<{
+        data: {
+          mergeable_state?: string
+          mergeable?: boolean
+          head: { sha: string }
+          state: string
+          merged: boolean
+        }
+      }>
+      listReviewComments: (args: { owner: string; repo: string; pull_number: number }) => Promise<{
+        data: Array<{
+          id: number
+          body: string
+          path: string
+          line: number | null
+          in_reply_to_id?: number
+        }>
+      }>
     }
     repos: {
-      getCombinedStatusForRef: (args: {
-        owner: string
-        repo: string
-        ref: string
-      }) => Promise<{ data: { state: string; statuses: Array<{ state: string; context: string; target_url: string | null }> } }>
+      getCombinedStatusForRef: (args: { owner: string; repo: string; ref: string }) => Promise<{
+        data: {
+          state: string
+          statuses: Array<{ state: string; context: string; target_url: string | null }>
+        }
+      }>
     }
   }
 }
@@ -116,12 +125,19 @@ export class PRChecker {
   private async getPRStatus(
     owner: string,
     repo: string,
-    prUrl: string,
-  ): Promise<{ state: string; statuses: Array<{ state: string; context: string; target_url: string | null }> }> {
+    prUrl: string
+  ): Promise<{
+    state: string
+    statuses: Array<{ state: string; context: string; target_url: string | null }>
+  }> {
     const { owner: o, repo: r, number: pullNumber } = parsePRUrl(prUrl)
     const prData = await this.octokit.rest.pulls.get({ owner: o, repo: r, pull_number: pullNumber })
     const sha = prData.data.head.sha
-    const statusData = await this.octokit.rest.repos.getCombinedStatusForRef({ owner, repo, ref: sha })
+    const statusData = await this.octokit.rest.repos.getCombinedStatusForRef({
+      owner,
+      repo,
+      ref: sha,
+    })
     return { state: statusData.data.state, statuses: statusData.data.statuses }
   }
 
@@ -137,9 +153,7 @@ export class PRChecker {
     }
   }
 
-  private countUnresolvedComments(
-    comments: Array<{ in_reply_to_id?: number }>,
-  ): number {
+  private countUnresolvedComments(comments: Array<{ in_reply_to_id?: number }>): number {
     return comments.filter((c) => !c.in_reply_to_id).length
   }
 }

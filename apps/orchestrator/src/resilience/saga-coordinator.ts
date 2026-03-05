@@ -25,10 +25,7 @@ export interface CheckpointManagerLike {
 export class SagaCoordinator {
   private checkpointManager: CheckpointManagerLike
   private completedSagas = new Map<string, SagaResult>()
-  private activeSagas = new Map<
-    string,
-    { steps: SagaStep[]; completedSteps: string[] }
-  >()
+  private activeSagas = new Map<string, { steps: SagaStep[]; completedSteps: string[] }>()
 
   constructor({ checkpointManager }: { checkpointManager: CheckpointManagerLike }) {
     this.checkpointManager = checkpointManager
@@ -37,7 +34,7 @@ export class SagaCoordinator {
   async executeSaga(
     sagaId: string,
     steps: SagaStep[],
-    compensations?: (() => Promise<void>)[],
+    compensations?: (() => Promise<void>)[]
   ): Promise<SagaResult> {
     // Idempotency: return cached result if saga already completed
     const cached = this.completedSagas.get(sagaId)
@@ -134,23 +131,17 @@ export class SagaCoordinator {
     sagaId: string,
     steps: SagaStep[],
     compensations: (() => Promise<void>)[] | undefined,
-    lastCompletedIndex: number,
+    lastCompletedIndex: number
   ): Promise<void> {
     for (let i = lastCompletedIndex; i >= 0; i--) {
       const compensation = compensations?.[i] ?? steps[i].compensation
       if (compensation) {
         try {
           await compensation()
-          logger.info(
-            { sagaId, step: steps[i].name },
-            'Compensation succeeded',
-          )
+          logger.info({ sagaId, step: steps[i].name }, 'Compensation succeeded')
         } catch (compErr) {
           const error = compErr instanceof Error ? compErr.message : String(compErr)
-          logger.error(
-            { sagaId, step: steps[i].name, error },
-            'Compensation failed',
-          )
+          logger.error({ sagaId, step: steps[i].name, error }, 'Compensation failed')
         }
       }
     }

@@ -19,7 +19,7 @@ interface TimerManagerLike {
     type: 'settle',
     targetId: string,
     callback: (timer: Timer) => void,
-    metadata?: Record<string, unknown>,
+    metadata?: Record<string, unknown>
   ) => Timer
   resetTimer: (timerId: string) => void
   cancelTimer: (timerId: string) => void
@@ -34,7 +34,7 @@ interface SlackServiceLike {
   threadReply: (
     threadTs: string,
     blocks: SlackMessage['blocks'],
-    text: string,
+    text: string
   ) => Promise<undefined>
 }
 
@@ -149,7 +149,7 @@ export class ReviewFlow {
           skill: 'reviewing-external-prs',
         },
       },
-      `review-${repo}-${prUrl}`,
+      `review-${repo}-${prUrl}`
     )
 
     logger.info({ prUrl, workerId: result.workerId }, 'Review skill dispatched')
@@ -214,7 +214,7 @@ export class ReviewFlow {
     const { owner, repo, pull_number } = parsePrUrl(callback.prUrl)
 
     const selectedFindings = tracker.findings.filter((f) =>
-      callback.selectedIndices.includes(f.index),
+      callback.selectedIndices.includes(f.index)
     )
 
     const comments = selectedFindings.map((f) => ({
@@ -233,7 +233,7 @@ export class ReviewFlow {
 
     logger.info(
       { prUrl: callback.prUrl, eventType: callback.eventType, commentCount: comments.length },
-      'Review posted to GitHub',
+      'Review posted to GitHub'
     )
 
     tracker.state = 'DONE'
@@ -275,7 +275,7 @@ export class ReviewFlow {
 
       logger.info(
         { prUrl, round: tracker.round, unresolvedCount, ciGreen },
-        'Escalating: unresolved threads remain after max rounds',
+        'Escalating: unresolved threads remain after max rounds'
       )
       tracker.state = 'ESCALATED'
       return
@@ -288,7 +288,7 @@ export class ReviewFlow {
         source: 'github',
         payload: { prUrl, repo, skill: 'resolving-comments' },
       },
-      `re-review-${prUrl}`,
+      `re-review-${prUrl}`
     )
   }
 

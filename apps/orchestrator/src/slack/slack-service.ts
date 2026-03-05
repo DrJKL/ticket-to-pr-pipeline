@@ -47,18 +47,12 @@ export class SlackService {
     this.channelId = channelId
   }
 
-  async sendPlanApproval(
-    blocks: SlackBlock[],
-    text: string
-  ): Promise<{ ts: string }> {
+  async sendPlanApproval(blocks: SlackBlock[], text: string): Promise<{ ts: string }> {
     const ts = await this.postWithRetry(blocks, text)
     return { ts }
   }
 
-  async sendReviewFindings(
-    blocks: SlackBlock[],
-    text: string
-  ): Promise<{ ts: string }> {
+  async sendReviewFindings(blocks: SlackBlock[], text: string): Promise<{ ts: string }> {
     const ts = await this.postWithRetry(blocks, text)
     return { ts }
   }
@@ -67,11 +61,7 @@ export class SlackService {
     await this.postWithRetry(blocks, text)
   }
 
-  async threadReply(
-    threadTs: string,
-    blocks: SlackBlock[],
-    text: string
-  ): Promise<{ ts: string }> {
+  async threadReply(threadTs: string, blocks: SlackBlock[], text: string): Promise<{ ts: string }> {
     try {
       const result = await this.client.chat.postMessage({
         channel: this.channelId,
@@ -92,11 +82,7 @@ export class SlackService {
     }
   }
 
-  async updateMessage(
-    ts: string,
-    blocks: SlackBlock[],
-    text: string
-  ): Promise<void> {
+  async updateMessage(ts: string, blocks: SlackBlock[], text: string): Promise<void> {
     await this.client.chat.update({
       channel: this.channelId,
       ts,
@@ -129,10 +115,7 @@ export class SlackService {
     logger.info({ prUrl, ts }, 'Thread mapping stored')
   }
 
-  private async postWithRetry(
-    blocks: SlackBlock[],
-    text: string
-  ): Promise<string> {
+  private async postWithRetry(blocks: SlackBlock[], text: string): Promise<string> {
     try {
       const result = await this.client.chat.postMessage({
         channel: this.channelId,

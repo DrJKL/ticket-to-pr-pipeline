@@ -45,7 +45,7 @@ describe('CheckpointManager Integration', () => {
       'INTAKE',
       'COMPLETED',
       'test-run-1:INTAKE',
-      { duration: 500 },
+      { duration: 500 }
     )
 
     expect(checkpoint.id).toBeDefined()
@@ -54,10 +54,9 @@ describe('CheckpointManager Integration', () => {
     expect(checkpoint.state).toBe('COMPLETED')
     expect(checkpoint.metadata).toEqual({ duration: 500 })
 
-    const result = await pool.query(
-      'SELECT * FROM pipeline_checkpoints WHERE id = $1',
-      [checkpoint.id],
-    )
+    const result = await pool.query('SELECT * FROM pipeline_checkpoints WHERE id = $1', [
+      checkpoint.id,
+    ])
     expect(result.rows).toHaveLength(1)
   })
 
@@ -69,26 +68,21 @@ describe('CheckpointManager Integration', () => {
       'test-run-2',
       'INTAKE',
       'COMPLETED',
-      'test-run-2:INTAKE',
+      'test-run-2:INTAKE'
     )
 
     expect(updated.idempotencyKey).toBe('test-run-2:INTAKE')
 
     const result = await pool.query(
       `SELECT COUNT(*)::int as count FROM pipeline_checkpoints WHERE idempotency_key = $1`,
-      ['test-run-2:INTAKE'],
+      ['test-run-2:INTAKE']
     )
     expect(result.rows[0].count).toBe(1)
   })
 
-  it('concurrent checkpoint writes don\'t conflict', async () => {
+  it("concurrent checkpoint writes don't conflict", async () => {
     const writes = Array.from({ length: 5 }, (_, i) =>
-      manager.createCheckpoint(
-        'test-run-3',
-        `STEP_${i}`,
-        'COMPLETED',
-        `test-run-3:STEP_${i}`,
-      ),
+      manager.createCheckpoint('test-run-3', `STEP_${i}`, 'COMPLETED', `test-run-3:STEP_${i}`)
     )
 
     const results = await Promise.all(writes)
@@ -102,7 +96,7 @@ describe('CheckpointManager Integration', () => {
 
     const explainResult = await pool.query(
       `EXPLAIN SELECT * FROM pipeline_checkpoints WHERE pipeline_run_id = $1 ORDER BY created_at DESC LIMIT 1`,
-      ['test-run-4'],
+      ['test-run-4']
     )
 
     const plan = explainResult.rows.map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN']).join('\n')

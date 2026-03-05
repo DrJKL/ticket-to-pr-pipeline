@@ -85,7 +85,10 @@ describe('GitHubPoller', () => {
           const s = sets.get(key)!
           let added = 0
           for (const m of members) {
-            if (!s.has(m)) { s.add(m); added++ }
+            if (!s.has(m)) {
+              s.add(m)
+              added++
+            }
           }
           return added
         }),
@@ -196,9 +199,7 @@ describe('GitHubPoller', () => {
 
       expect(result).toHaveLength(101)
       expect(octokit.rest.pulls.list).toHaveBeenCalledTimes(2)
-      expect(octokit.rest.pulls.list).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 2 })
-      )
+      expect(octokit.rest.pulls.list).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }))
     })
 
     it('includes PR metadata (repo, number, author, labels, CI status)', async () => {

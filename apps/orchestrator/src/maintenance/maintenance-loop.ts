@@ -5,7 +5,10 @@ import type { PRChecker } from './pr-checker.js'
 const logger = createLogger({ service: 'maintenance-loop' })
 
 export interface DispatchEngineLike {
-  dispatch: (event: Record<string, unknown>, ticketId: string) => Promise<{ success: boolean; error?: string }>
+  dispatch: (
+    event: Record<string, unknown>,
+    ticketId: string
+  ) => Promise<{ success: boolean; error?: string }>
 }
 
 export interface SlackServiceLike {
@@ -71,15 +74,15 @@ export class MaintenanceLoop {
     }
 
     // Check if all green + approved → ready to merge
-    if (checkResult.issues.length === 0 && checkResult.isApproved && checkResult.ciStatus === 'passing') {
+    if (
+      checkResult.issues.length === 0 &&
+      checkResult.isApproved &&
+      checkResult.ciStatus === 'passing'
+    ) {
       if (!state.readyNotified) {
         state.readyNotified = true
         logger.info({ prUrl }, 'PR is ready to merge')
-        await this.slackService.threadReply(
-          pipelineRunId,
-          [],
-          `PR is ready to merge 🚀 ${prUrl}`,
-        )
+        await this.slackService.threadReply(pipelineRunId, [], `PR is ready to merge 🚀 ${prUrl}`)
       }
       state.cycleCount++
       return
@@ -135,7 +138,7 @@ export class MaintenanceLoop {
   private async fixIssues(
     prUrl: string,
     state: PRState,
-    checkResult: MaintenanceCheckResult,
+    checkResult: MaintenanceCheckResult
   ): Promise<void> {
     const fixableIssues = checkResult.issues.filter((i) => i.fixable)
 
@@ -159,7 +162,7 @@ export class MaintenanceLoop {
 
     const result = await this.dispatchEngine.dispatch(
       { type: 'rebase', prUrl },
-      state.pipelineRunId,
+      state.pipelineRunId
     )
 
     if (!result.success) {
@@ -168,7 +171,7 @@ export class MaintenanceLoop {
         prUrl,
         state,
         [{ type: 'conflict', fixable: false, details: { rebaseError: result.error } }],
-        'Rebase failed — conflict requires manual resolution',
+        'Rebase failed — conflict requires manual resolution'
       )
     }
   }
@@ -176,7 +179,7 @@ export class MaintenanceLoop {
   private async handleCIFailure(
     prUrl: string,
     state: PRState,
-    issue: MaintenanceIssue,
+    issue: MaintenanceIssue
   ): Promise<void> {
     logger.info({ prUrl }, 'Dispatching ci-checker skill for CI failure')
 
@@ -186,16 +189,19 @@ export class MaintenanceLoop {
         prUrl,
         ciLogs: issue.details.statuses,
       },
-      state.pipelineRunId,
+      state.pipelineRunId
     )
   }
 
   private async handleReviewComments(
     prUrl: string,
     state: PRState,
-    issue: MaintenanceIssue,
+    issue: MaintenanceIssue
   ): Promise<void> {
-    logger.info({ prUrl, commentCount: issue.details.count }, 'Dispatching review comment resolution')
+    logger.info(
+      { prUrl, commentCount: issue.details.count },
+      'Dispatching review comment resolution'
+    )
 
     await this.dispatchEngine.dispatch(
       {
@@ -204,7 +210,7 @@ export class MaintenanceLoop {
         comments: issue.details.comments,
         batch: true,
       },
-      state.pipelineRunId,
+      state.pipelineRunId
     )
   }
 
@@ -212,14 +218,14 @@ export class MaintenanceLoop {
     prUrl: string,
     state: PRState,
     issues: MaintenanceIssue[],
-    reason: string,
+    reason: string
   ): Promise<void> {
     const summary = issues.map((i) => `- ${i.type}: ${JSON.stringify(i.details)}`).join('\n')
     logger.warn({ prUrl, reason, issueCount: issues.length }, 'Escalating maintenance issues')
 
     await this.slackService.sendEscalation(
       [],
-      `⚠️ Maintenance escalation for ${prUrl}\n\nReason: ${reason}\n\nIssues:\n${summary}`,
+      `⚠️ Maintenance escalation for ${prUrl}\n\nReason: ${reason}\n\nIssues:\n${summary}`
     )
 
     state.cancelled = true

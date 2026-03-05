@@ -161,7 +161,7 @@ describe('DispatchEngine', () => {
       expect(mockExec).toHaveBeenNthCalledWith(1, 'amp-worker-pick')
       expect(mockExec).toHaveBeenNthCalledWith(
         2,
-        expect.stringContaining('amp-dispatch --worker worker-1.internal'),
+        expect.stringContaining('amp-dispatch --worker worker-1.internal')
       )
     })
 
@@ -200,7 +200,7 @@ describe('DispatchEngine', () => {
 
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.objectContaining({ ticketId: 'ticket-1' }),
-        'Monitoring timer fired',
+        'Monitoring timer fired'
       )
     })
 
@@ -232,7 +232,7 @@ describe('DispatchEngine', () => {
             workerId: 'worker-1.internal',
             branch: 'ticket/abc123-fix-bug',
           }),
-        }),
+        })
       )
     })
 
@@ -291,7 +291,7 @@ describe('DispatchEngine', () => {
       const cmd = engine.dispatchSkill('INTAKE', 'Process ticket T-123', 'worker-1')
 
       expect(cmd).toBe(
-        'amp-dispatch --worker worker-1 --skill ticket-intake --prompt "Process ticket T-123"',
+        'amp-dispatch --worker worker-1 --skill ticket-intake --prompt "Process ticket T-123"'
       )
     })
   })

@@ -61,7 +61,11 @@ export class GitHubPoller {
   private knownIssues = new Set<string>()
   private polling = false
 
-  constructor(deps: { octokit: OctokitLike; redis?: RedisLike | null; config: GitHubPollerConfig }) {
+  constructor(deps: {
+    octokit: OctokitLike
+    redis?: RedisLike | null
+    config: GitHubPollerConfig
+  }) {
     this.octokit = deps.octokit
     this.redis = deps.redis ?? null
     this.config = deps.config
@@ -116,9 +120,7 @@ export class GitHubPoller {
         for (const pr of data) {
           const author = (pr.user as { login: string }).login
           const requestedReviewers = (pr.requested_reviewers as { login: string }[]) ?? []
-          const isReviewer = requestedReviewers.some(
-            (r) => r.login === this.config.githubUser
-          )
+          const isReviewer = requestedReviewers.some((r) => r.login === this.config.githubUser)
           const isAuthor = author === this.config.githubUser
           const isCodeRabbit = author === 'coderabbitai[bot]'
 

@@ -42,7 +42,7 @@ function verifySignature(
   signingSecret: string,
   timestamp: string,
   body: string,
-  signature: string,
+  signature: string
 ): boolean {
   const sigBasestring = `v0:${timestamp}:${body}`
   const computed = `v0=${crypto.createHmac('sha256', signingSecret).update(sigBasestring).digest('hex')}`
@@ -98,7 +98,7 @@ export function createSlackWebhookApp(options: SlackWebhookOptions): Hono {
 async function processPayload(
   rawBody: string,
   options: SlackWebhookOptions,
-  correlationId: string,
+  correlationId: string
 ): Promise<void> {
   const params = new URLSearchParams(rawBody)
   const payloadStr = params.get('payload')
@@ -167,7 +167,7 @@ function getSelectedCheckboxIndices(actions: SlackAction[]): number[] {
 }
 
 function getSelectedReviewEventType(
-  actions: SlackAction[],
+  actions: SlackAction[]
 ): 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES' {
   const select = actions.find((a) => a.action_id === 'review_event_type')
   const value = select?.selected_option?.value

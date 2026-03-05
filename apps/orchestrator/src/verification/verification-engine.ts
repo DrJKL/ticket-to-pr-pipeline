@@ -37,7 +37,7 @@ export class VerificationEngine {
   async verify(
     ticketId: string,
     expectedState: string,
-    skillName?: string,
+    skillName?: string
   ): Promise<VerificationResult> {
     const correlationId = `verify-${ticketId}-${Date.now()}`
 

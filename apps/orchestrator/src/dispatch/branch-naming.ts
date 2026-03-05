@@ -15,7 +15,7 @@ export function slugify(text: string, maxLength = 50): string {
 export function generateBranchName(
   source: 'notion' | 'github' | 'coderabbit',
   id: string,
-  title?: string,
+  title?: string
 ): string {
   const prefixMap: Record<string, string> = {
     notion: 'ticket',

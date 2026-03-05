@@ -158,7 +158,10 @@ export function buildReviewFindingsMessage(input: ReviewFindingsInput): SlackMes
   const checkboxOptions: SlackOption[] = shown.map((f, i) => ({
     text: {
       type: 'plain_text' as const,
-      text: truncate(`${i + 1}. [${f.severity}] ${f.file}:${f.line} — ${f.body}`, FINDING_TEXT_LIMIT),
+      text: truncate(
+        `${i + 1}. [${f.severity}] ${f.file}:${f.line} — ${f.body}`,
+        FINDING_TEXT_LIMIT
+      ),
     },
     value: `finding_${f.index}`,
   }))
@@ -305,8 +308,7 @@ export function buildMorningBriefing(stats: BriefingStats): SlackMessage {
 }
 
 export function buildThreadUpdate(input: ThreadUpdateInput): SlackMessage {
-  const ciEmoji =
-    input.ciStatus === 'passing' ? '✅' : input.ciStatus === 'failing' ? '❌' : '⏳'
+  const ciEmoji = input.ciStatus === 'passing' ? '✅' : input.ciStatus === 'failing' ? '❌' : '⏳'
 
   const parts = [
     `*CI:* ${ciEmoji} ${input.ciStatus}`,
@@ -347,9 +349,7 @@ export function buildThreadUpdate(input: ThreadUpdateInput): SlackMessage {
 }
 
 export function buildWeeklyRetrospective(stats: WeeklyStats): SlackMessage {
-  const failureModeLines = stats.topFailureModes
-    .map((fm) => `• ${fm.mode}: ${fm.count}`)
-    .join('\n')
+  const failureModeLines = stats.topFailureModes.map((fm) => `• ${fm.mode}: ${fm.count}`).join('\n')
 
   const blocks: SlackBlock[] = [
     {

@@ -1,9 +1,5 @@
 import type { PipelineState, ReviewState, MaintenanceState } from '../types.js'
-import {
-  PIPELINE_TRANSITIONS,
-  REVIEW_TRANSITIONS,
-  MAINTENANCE_TRANSITIONS,
-} from './transitions.js'
+import { PIPELINE_TRANSITIONS, REVIEW_TRANSITIONS, MAINTENANCE_TRANSITIONS } from './transitions.js'
 
 export interface TransitionMetadata {
   trigger?: string
@@ -21,7 +17,7 @@ export class TransitionError extends Error {
   constructor(
     public readonly from: string,
     public readonly to: string,
-    public readonly lifecycle: string,
+    public readonly lifecycle: string
   ) {
     super(`Invalid transition: ${from} → ${to} in ${lifecycle} lifecycle`)
     this.name = 'TransitionError'
@@ -52,7 +48,7 @@ export class PipelineStateMachine {
     lifecycle: L,
     current: LifecycleMap[L]['state'],
     next: LifecycleMap[L]['state'],
-    metadata?: TransitionMetadata,
+    metadata?: TransitionMetadata
   ): TransitionResult<LifecycleMap[L]['state']> {
     const map = TRANSITION_MAPS[lifecycle] as Record<string, string[]>
     const valid = map[current as string]
@@ -72,7 +68,7 @@ export class PipelineStateMachine {
   canTransition<L extends keyof LifecycleMap>(
     lifecycle: L,
     current: LifecycleMap[L]['state'],
-    next: LifecycleMap[L]['state'],
+    next: LifecycleMap[L]['state']
   ): boolean {
     const map = TRANSITION_MAPS[lifecycle] as Record<string, string[]>
     const valid = map[current as string]
@@ -81,7 +77,7 @@ export class PipelineStateMachine {
 
   getValidTransitions<L extends keyof LifecycleMap>(
     lifecycle: L,
-    current: LifecycleMap[L]['state'],
+    current: LifecycleMap[L]['state']
   ): LifecycleMap[L]['state'][] {
     const map = TRANSITION_MAPS[lifecycle] as Record<string, string[]>
     return (map[current as string] ?? []) as LifecycleMap[L]['state'][]

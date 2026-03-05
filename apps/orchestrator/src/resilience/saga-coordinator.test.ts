@@ -35,9 +35,24 @@ describe('SagaCoordinator', () => {
     it('executes steps in order', async () => {
       const order: string[] = []
       const steps: SagaStep[] = [
-        { name: 'step-1', execute: async () => { order.push('step-1') } },
-        { name: 'step-2', execute: async () => { order.push('step-2') } },
-        { name: 'step-3', execute: async () => { order.push('step-3') } },
+        {
+          name: 'step-1',
+          execute: async () => {
+            order.push('step-1')
+          },
+        },
+        {
+          name: 'step-2',
+          execute: async () => {
+            order.push('step-2')
+          },
+        },
+        {
+          name: 'step-3',
+          execute: async () => {
+            order.push('step-3')
+          },
+        },
       ]
 
       await coordinator.executeSaga('saga-1', steps)
@@ -58,13 +73,13 @@ describe('SagaCoordinator', () => {
         1,
         'saga-1',
         'step-1',
-        'completed',
+        'completed'
       )
       expect(mockCheckpointManager.createCheckpoint).toHaveBeenNthCalledWith(
         2,
         'saga-1',
         'step-2',
-        'completed',
+        'completed'
       )
     })
 
@@ -91,17 +106,25 @@ describe('SagaCoordinator', () => {
         {
           name: 'step-1',
           execute: async () => 'ok',
-          compensation: async () => { compensationOrder.push('comp-1') },
+          compensation: async () => {
+            compensationOrder.push('comp-1')
+          },
         },
         {
           name: 'step-2',
           execute: async () => 'ok',
-          compensation: async () => { compensationOrder.push('comp-2') },
+          compensation: async () => {
+            compensationOrder.push('comp-2')
+          },
         },
         {
           name: 'step-3',
-          execute: async () => { throw new Error('boom') },
-          compensation: async () => { compensationOrder.push('comp-3') },
+          execute: async () => {
+            throw new Error('boom')
+          },
+          compensation: async () => {
+            compensationOrder.push('comp-3')
+          },
         },
       ]
 
@@ -123,7 +146,9 @@ describe('SagaCoordinator', () => {
         },
         {
           name: 'push-code',
-          execute: async () => { throw new Error('push failed') },
+          execute: async () => {
+            throw new Error('push failed')
+          },
         },
       ]
 
@@ -142,7 +167,9 @@ describe('SagaCoordinator', () => {
         },
         {
           name: 'notify',
-          execute: async () => { throw new Error('notification failed') },
+          execute: async () => {
+            throw new Error('notification failed')
+          },
         },
       ]
 
@@ -161,7 +188,9 @@ describe('SagaCoordinator', () => {
         },
         {
           name: 'monitor',
-          execute: async () => { throw new Error('monitor failed') },
+          execute: async () => {
+            throw new Error('monitor failed')
+          },
         },
       ]
 
@@ -179,7 +208,9 @@ describe('SagaCoordinator', () => {
         },
         {
           name: 'step-2',
-          execute: async () => { throw new Error('fail') },
+          execute: async () => {
+            throw new Error('fail')
+          },
         },
       ]
 
@@ -187,7 +218,7 @@ describe('SagaCoordinator', () => {
 
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.objectContaining({ sagaId: 'saga-log', step: 'step-1' }),
-        'Compensation succeeded',
+        'Compensation succeeded'
       )
     })
   })
@@ -198,9 +229,7 @@ describe('SagaCoordinator', () => {
         { name: 'step-1', execute: vi.fn().mockResolvedValue('ok') },
         {
           name: 'step-2',
-          execute: vi.fn()
-            .mockRejectedValueOnce(new Error('crash'))
-            .mockResolvedValueOnce('ok'),
+          execute: vi.fn().mockRejectedValueOnce(new Error('crash')).mockResolvedValueOnce('ok'),
         },
       ]
 
@@ -286,9 +315,7 @@ describe('SagaCoordinator', () => {
   describe('idempotency', () => {
     it('saga execution is idempotent (same input → same result)', async () => {
       const execute = vi.fn().mockResolvedValue('ok')
-      const steps: SagaStep[] = [
-        { name: 'step-1', execute },
-      ]
+      const steps: SagaStep[] = [{ name: 'step-1', execute }]
 
       const result1 = await coordinator.executeSaga('saga-idem', steps)
       const result2 = await coordinator.executeSaga('saga-idem', steps)
@@ -298,9 +325,7 @@ describe('SagaCoordinator', () => {
     })
 
     it('duplicate saga request returns existing result', async () => {
-      const steps: SagaStep[] = [
-        { name: 'step-1', execute: async () => 'done' },
-      ]
+      const steps: SagaStep[] = [{ name: 'step-1', execute: async () => 'done' }]
 
       const result1 = await coordinator.executeSaga('saga-dup', steps)
       const result2 = await coordinator.executeSaga('saga-dup', steps)

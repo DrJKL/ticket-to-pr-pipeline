@@ -64,13 +64,9 @@ describe('NotionPoller', () => {
 
       const callArgs = mockNotion.databases.query.mock.calls[0][0]
       const filter = callArgs.filter
-      const statusFilter = filter.and.find(
-        (f: Record<string, unknown>) => 'or' in f
-      )
+      const statusFilter = filter.and.find((f: Record<string, unknown>) => 'or' in f)
       expect(statusFilter).toBeDefined()
-      const statusNames = statusFilter.or.map(
-        (f: Record<string, unknown>) => (f as any).property
-      )
+      const statusNames = statusFilter.or.map((f: Record<string, unknown>) => (f as any).property)
       expect(statusNames).toEqual(['Status', 'Status'])
 
       const statusValues = statusFilter.or.map(

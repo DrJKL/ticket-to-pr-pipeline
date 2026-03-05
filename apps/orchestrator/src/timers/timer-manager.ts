@@ -24,11 +24,7 @@ export interface TimerManagerOptions {
 
 export interface RedisClient {
   zadd(key: string, ...args: (string | number)[]): Promise<number>
-  zrangebyscore(
-    key: string,
-    min: string | number,
-    max: string | number
-  ): Promise<string[]>
+  zrangebyscore(key: string, min: string | number, max: string | number): Promise<string[]>
   zrem(key: string, ...members: string[]): Promise<number>
 }
 

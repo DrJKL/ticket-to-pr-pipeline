@@ -105,9 +105,7 @@ describe('MessageBuilder', () => {
     it('builds numbered list of findings with checkboxes', () => {
       const input = makeInput(3)
       const result = buildReviewFindingsMessage(input)
-      const checkboxBlock = result.blocks.find(
-        (b) => b.accessory?.type === 'checkboxes'
-      )
+      const checkboxBlock = result.blocks.find((b) => b.accessory?.type === 'checkboxes')
       expect(checkboxBlock).toBeDefined()
       expect(checkboxBlock!.accessory!.options).toHaveLength(3)
       expect(checkboxBlock!.accessory!.options![0].text.text).toMatch(/^1\./)

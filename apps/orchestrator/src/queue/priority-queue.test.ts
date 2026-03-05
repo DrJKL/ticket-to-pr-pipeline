@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  createMockOrchestratorEvent,
-  resetOrchestratorCounter,
-} from '@pipeline/shared'
+import { createMockOrchestratorEvent, resetOrchestratorCounter } from '@pipeline/shared'
 import { PriorityQueue } from './priority-queue.js'
 
 describe('PriorityQueue', () => {
@@ -225,9 +222,7 @@ describe('PriorityQueue', () => {
       const enqueuePromises = events.map((e) => Promise.resolve(queue.enqueue(e)))
       await Promise.all(enqueuePromises)
 
-      const dequeuePromises = Array.from({ length: 50 }, () =>
-        Promise.resolve(queue.dequeue())
-      )
+      const dequeuePromises = Array.from({ length: 50 }, () => Promise.resolve(queue.dequeue()))
       const results = await Promise.all(dequeuePromises)
 
       // All dequeued items should be non-null
@@ -236,17 +231,13 @@ describe('PriorityQueue', () => {
     })
 
     it('no item is dequeued twice', async () => {
-      const events = Array.from({ length: 50 }, () =>
-        createMockOrchestratorEvent({ priority: 1 })
-      )
+      const events = Array.from({ length: 50 }, () => createMockOrchestratorEvent({ priority: 1 }))
 
       for (const e of events) {
         queue.enqueue(e)
       }
 
-      const dequeuePromises = Array.from({ length: 50 }, () =>
-        Promise.resolve(queue.dequeue())
-      )
+      const dequeuePromises = Array.from({ length: 50 }, () => Promise.resolve(queue.dequeue()))
       const results = await Promise.all(dequeuePromises)
 
       const ids = results.map((r) => r!.id)

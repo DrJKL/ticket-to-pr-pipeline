@@ -1,0 +1,43 @@
+[
+  {
+    "type": "NEW_TASK",
+    "source": "notion",
+    "data": {
+      "taskId": "t1",
+      "title": "Fix auth bug",
+      "priority": "High"
+    }
+  },
+  {
+    "type": "REVIEW_REQUEST",
+    "source": "github",
+    "data": {
+      "prUrl": "https://github.com/owner/repo/pull/42",
+      "repo": "owner/repo"
+    }
+  },
+  {
+    "type": "PLAN_APPROVED",
+    "source": "slack",
+    "data": {
+      "ticketId": "t1",
+      "approved": true
+    }
+  },
+  {
+    "type": "NEW_TASK",
+    "source": "github",
+    "data": {
+      "issueUrl": "https://github.com/owner/repo/issues/10",
+      "title": "Add feature X"
+    }
+  },
+  {
+    "type": "CODERABBIT_TASK",
+    "source": "github",
+    "data": {
+      "issueUrl": "https://github.com/owner/repo/issues/15",
+      "title": "Fix typo"
+    }
+  }
+]

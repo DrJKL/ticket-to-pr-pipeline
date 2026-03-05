@@ -326,7 +326,7 @@ describe('TimerManager', () => {
       expect(manager.getActiveTimers()).toHaveLength(3)
     })
 
-    it('each timer is independent (resetting one doesn\'t affect others)', () => {
+    it("each timer is independent (resetting one doesn't affect others)", () => {
       const cb1 = vi.fn()
       const cb2 = vi.fn()
 
@@ -394,7 +394,7 @@ describe('TimerManager', () => {
   })
 
   describe('timer events', () => {
-    it('emits \'timer:expired\' event with timer metadata', () => {
+    it("emits 'timer:expired' event with timer metadata", () => {
       const callback = vi.fn()
       const onExpired = vi.fn()
       manager.on('timer:expired', onExpired)
@@ -413,7 +413,7 @@ describe('TimerManager', () => {
       )
     })
 
-    it('emits \'timer:reset\' event on reset', () => {
+    it("emits 'timer:reset' event on reset", () => {
       const callback = vi.fn()
       const onReset = vi.fn()
       manager.on('timer:reset', onReset)
@@ -432,7 +432,7 @@ describe('TimerManager', () => {
       )
     })
 
-    it('emits \'timer:cancelled\' event on cancel', () => {
+    it("emits 'timer:cancelled' event on cancel", () => {
       const callback = vi.fn()
       const onCancelled = vi.fn()
       manager.on('timer:cancelled', onCancelled)
@@ -448,7 +448,7 @@ describe('TimerManager', () => {
       )
     })
 
-    it('emits \'timer:created\' event on creation', () => {
+    it("emits 'timer:created' event on creation", () => {
       const callback = vi.fn()
       const onCreated = vi.fn()
       manager.on('timer:created', onCreated)

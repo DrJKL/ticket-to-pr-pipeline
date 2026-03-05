@@ -48,7 +48,7 @@ describe('VerificationEngine', () => {
       expect(result.actualState).toBe('RESEARCH')
     })
 
-    it('returns failure when state doesn\'t match', async () => {
+    it("returns failure when state doesn't match", async () => {
       mockPipelineClient.getTicket.mockResolvedValue({ state: 'INTAKE' })
 
       const promise = engine.verify('ticket-1', 'RESEARCH')
@@ -174,7 +174,7 @@ describe('VerificationEngine', () => {
           correlationId: expect.stringContaining('verify-ticket-1'),
           result: expect.objectContaining({ success: true }),
         }),
-        'Verification completed',
+        'Verification completed'
       )
     })
   })

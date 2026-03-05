@@ -98,7 +98,7 @@ export class DispatchEngine {
     const sessionName = `session-${ticketId}-${Date.now()}`
 
     const dispatchResult = await this.exec(
-      `amp-dispatch --worker ${workerId} --session ${sessionName} --branch ${branch}`,
+      `amp-dispatch --worker ${workerId} --session ${sessionName} --branch ${branch}`
     )
 
     if (dispatchResult.exitCode !== 0) {

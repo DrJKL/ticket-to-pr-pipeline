@@ -24,7 +24,7 @@ export class CodeRabbitFlow {
     const labels = issue.labels.map((l) => l.name.toLowerCase())
 
     const hasComplexLabel = labels.some((l) =>
-      COMPLEX_INDICATORS.some((indicator) => l.includes(indicator)),
+      COMPLEX_INDICATORS.some((indicator) => l.includes(indicator))
     )
 
     const hasComplexTitle = COMPLEX_INDICATORS.some((indicator) => title.includes(indicator))

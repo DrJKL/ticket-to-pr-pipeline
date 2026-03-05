@@ -18,9 +18,7 @@ function createMockOctokit() {
       pulls: { list: vi.fn().mockResolvedValue({ data: [] }) },
       issues: { list: vi.fn().mockResolvedValue({ data: [] }) },
       repos: {
-        getCombinedStatusForRef: vi
-          .fn()
-          .mockResolvedValue({ data: { state: 'success' } }),
+        getCombinedStatusForRef: vi.fn().mockResolvedValue({ data: { state: 'success' } }),
       },
     },
   }
@@ -49,7 +47,10 @@ describe('GitHubPoller Integration', () => {
         const s = sets.get(key)!
         let added = 0
         for (const m of members) {
-          if (!s.has(m)) { s.add(m); added++ }
+          if (!s.has(m)) {
+            s.add(m)
+            added++
+          }
         }
         return added
       }),

@@ -19,14 +19,23 @@ function createMocks() {
   const mockTimerManager = {
     createTimer: vi.fn((_type: 'settle', targetId: string, callback: (timer: Timer) => void) => {
       timerCallbacks.set(targetId, callback)
-      return { id: `${targetId}:settle`, type: 'settle' as const, targetId, expiresAt: new Date(), metadata: {}, resetCount: 0 }
+      return {
+        id: `${targetId}:settle`,
+        type: 'settle' as const,
+        targetId,
+        expiresAt: new Date(),
+        metadata: {},
+        resetCount: 0,
+      }
     }),
     resetTimer: vi.fn(),
     cancelTimer: vi.fn(),
   }
 
   const mockDispatchEngine = {
-    dispatch: vi.fn().mockResolvedValue({ success: true, workerId: 'w1', sessionName: 's1', branch: 'b1' }),
+    dispatch: vi
+      .fn()
+      .mockResolvedValue({ success: true, workerId: 'w1', sessionName: 's1', branch: 'b1' }),
   }
 
   const mockSlackService = {
@@ -35,7 +44,9 @@ function createMocks() {
   }
 
   const mockMessageBuilder = {
-    buildReviewFindingsMessage: vi.fn().mockReturnValue({ blocks: [{ type: 'section' }], text: 'Review findings' }),
+    buildReviewFindingsMessage: vi
+      .fn()
+      .mockReturnValue({ blocks: [{ type: 'section' }], text: 'Review findings' }),
   }
 
   const mockOctokit = {
@@ -59,7 +70,15 @@ function createMocks() {
     octokit: mockOctokit,
   }
 
-  return { config, mockTimerManager, mockDispatchEngine, mockSlackService, mockMessageBuilder, mockOctokit, timerCallbacks }
+  return {
+    config,
+    mockTimerManager,
+    mockDispatchEngine,
+    mockSlackService,
+    mockMessageBuilder,
+    mockOctokit,
+    timerCallbacks,
+  }
 }
 
 const PR_URL = 'https://github.com/owner/repo/pull/42'
@@ -82,7 +101,7 @@ describe('ReviewFlow', () => {
       expect(mocks.mockTimerManager.createTimer).toHaveBeenCalledWith(
         'settle',
         PR_URL,
-        expect.any(Function),
+        expect.any(Function)
       )
       const state = flow.getReviewState(PR_URL)
       expect(state?.state).toBe('SETTLE_WAIT')
@@ -101,7 +120,14 @@ describe('ReviewFlow', () => {
       // Simulate timer expiry via the captured callback
       const callback = mocks.timerCallbacks.get(PR_URL)
       expect(callback).toBeDefined()
-      await callback!({ id: `${PR_URL}:settle`, type: 'settle', targetId: PR_URL, expiresAt: new Date(), metadata: {}, resetCount: 0 })
+      await callback!({
+        id: `${PR_URL}:settle`,
+        type: 'settle',
+        targetId: PR_URL,
+        expiresAt: new Date(),
+        metadata: {},
+        resetCount: 0,
+      })
 
       const state = flow.getReviewState(PR_URL)
       expect(state?.state).toBe('REVIEWING')
@@ -110,7 +136,7 @@ describe('ReviewFlow', () => {
           type: 'REVIEW_REQUEST',
           payload: expect.objectContaining({ skill: 'reviewing-external-prs' }),
         }),
-        expect.any(String),
+        expect.any(String)
       )
     })
 
@@ -146,7 +172,7 @@ describe('ReviewFlow', () => {
         expect.objectContaining({
           payload: expect.objectContaining({ skill: 'reviewing-external-prs' }),
         }),
-        expect.any(String),
+        expect.any(String)
       )
     })
 
@@ -161,7 +187,7 @@ describe('ReviewFlow', () => {
             repo: 'repo',
           }),
         }),
-        expect.any(String),
+        expect.any(String)
       )
     })
 
@@ -170,7 +196,12 @@ describe('ReviewFlow', () => {
 
       const findings = [
         createMockReviewFinding({ index: 0, file: 'src/app.ts', line: 10, body: 'Unused import' }),
-        createMockReviewFinding({ index: 1, file: 'src/utils.ts', line: 20, body: 'Missing null check' }),
+        createMockReviewFinding({
+          index: 1,
+          file: 'src/utils.ts',
+          line: 20,
+          body: 'Missing null check',
+        }),
       ]
 
       await flow.handleFindingsReady(PR_URL, findings)
@@ -190,7 +221,7 @@ describe('ReviewFlow', () => {
 
       expect(mocks.mockSlackService.sendReviewFindings).toHaveBeenCalledWith(
         expect.any(Array),
-        expect.any(String),
+        expect.any(String)
       )
     })
 
@@ -212,7 +243,7 @@ describe('ReviewFlow', () => {
             expect.objectContaining({ index: 0, file: 'src/a.ts' }),
             expect.objectContaining({ index: 1, file: 'src/b.ts' }),
           ]),
-        }),
+        })
       )
     })
   })
@@ -245,7 +276,7 @@ describe('ReviewFlow', () => {
             expect.objectContaining({ path: 'src/app.ts', body: 'Fix import' }),
             expect.objectContaining({ path: 'src/index.ts', body: 'Typo' }),
           ]),
-        }),
+        })
       )
     })
 
@@ -263,7 +294,7 @@ describe('ReviewFlow', () => {
       await flow.handleCommentSelection(callback)
 
       expect(mocks.mockOctokit.rest.pulls.createReview).toHaveBeenCalledWith(
-        expect.objectContaining({ event: 'REQUEST_CHANGES' }),
+        expect.objectContaining({ event: 'REQUEST_CHANGES' })
       )
     })
   })
@@ -280,7 +311,7 @@ describe('ReviewFlow', () => {
           type: 'RE_REVIEW',
           payload: expect.objectContaining({ skill: 'resolving-comments' }),
         }),
-        expect.any(String),
+        expect.any(String)
       )
     })
 
@@ -295,7 +326,7 @@ describe('ReviewFlow', () => {
         expect.objectContaining({
           event: 'APPROVE',
           body: 'LGTM!',
-        }),
+        })
       )
     })
 

@@ -17,14 +17,14 @@ export class CheckpointManager {
     step: string,
     state: string,
     idempotencyKey: string,
-    metadata: Record<string, unknown> = {},
+    metadata: Record<string, unknown> = {}
   ): Promise<Checkpoint> {
     const result = await this.pool.query(
       `INSERT INTO pipeline_checkpoints (pipeline_run_id, step, state, idempotency_key, metadata)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (idempotency_key) DO UPDATE SET state = EXCLUDED.state
        RETURNING id, pipeline_run_id, step, state, idempotency_key, metadata, created_at`,
-      [runId, step, state, idempotencyKey, JSON.stringify(metadata)],
+      [runId, step, state, idempotencyKey, JSON.stringify(metadata)]
     )
 
     const row = result.rows[0]
@@ -49,7 +49,7 @@ export class CheckpointManager {
        WHERE pipeline_run_id = $1
        ORDER BY created_at DESC
        LIMIT 1`,
-      [runId],
+      [runId]
     )
 
     if (result.rows.length === 0) {
@@ -71,7 +71,7 @@ export class CheckpointManager {
   async isCompleted(idempotencyKey: string): Promise<boolean> {
     const result = await this.pool.query(
       `SELECT 1 FROM pipeline_checkpoints WHERE idempotency_key = $1 AND state = 'COMPLETED' LIMIT 1`,
-      [idempotencyKey],
+      [idempotencyKey]
     )
 
     return result.rows.length > 0
@@ -82,7 +82,7 @@ export class CheckpointManager {
       `SELECT step, state FROM pipeline_checkpoints
        WHERE pipeline_run_id = $1
        ORDER BY created_at ASC`,
-      [runId],
+      [runId]
     )
 
     if (result.rows.length === 0) {
@@ -92,7 +92,7 @@ export class CheckpointManager {
     const completedSteps = new Set(
       result.rows
         .filter((row: { state: string }) => row.state === 'COMPLETED')
-        .map((row: { step: string }) => row.step),
+        .map((row: { step: string }) => row.step)
     )
 
     for (const step of allSteps) {
@@ -112,7 +112,7 @@ export class CheckpointManager {
     const placeholders = completedRunIds.map((_, i) => `$${i + 1}`).join(', ')
     const result = await this.pool.query(
       `DELETE FROM pipeline_checkpoints WHERE pipeline_run_id IN (${placeholders})`,
-      completedRunIds,
+      completedRunIds
     )
 
     const deleted = result.rowCount ?? 0

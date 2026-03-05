@@ -135,9 +135,7 @@ describe('SlackService', () => {
       await service.sendEscalation(blocks, 'Escalation')
 
       const call = mockClient.chat.postMessage.mock.calls[0][0]
-      const actionBlock = call.blocks.find(
-        (b: SlackBlock) => b.type === 'actions'
-      )
+      const actionBlock = call.blocks.find((b: SlackBlock) => b.type === 'actions')
       const button = actionBlock?.elements?.find(
         (e: { action_id?: string }) => e.action_id === 'escalation_open_session'
       )
@@ -164,11 +162,7 @@ describe('SlackService', () => {
         .mockRejectedValueOnce(new Error('thread_not_found'))
         .mockResolvedValueOnce({ ok: true, ts: MOCK_TS })
 
-      const result = await service.threadReply(
-        'bad_thread',
-        makeBlocks(),
-        'Reply'
-      )
+      const result = await service.threadReply('bad_thread', makeBlocks(), 'Reply')
 
       expect(mockClient.chat.postMessage).toHaveBeenCalledTimes(2)
       const fallbackCall = mockClient.chat.postMessage.mock.calls[1][0]
@@ -200,9 +194,7 @@ describe('SlackService', () => {
       await service.updateMessage(MOCK_TS, blocks, 'Approved')
 
       const call = mockClient.chat.update.mock.calls[0][0]
-      const hasActions = call.blocks.some(
-        (b: SlackBlock) => b.type === 'actions'
-      )
+      const hasActions = call.blocks.some((b: SlackBlock) => b.type === 'actions')
       expect(hasActions).toBe(false)
     })
   })
@@ -244,10 +236,7 @@ describe('SlackService', () => {
     it('stores PR → thread_ts mapping in Redis', async () => {
       await service.setThreadTs(prUrl, MOCK_TS)
 
-      expect(mockRedis.set).toHaveBeenCalledWith(
-        `slack:thread:${prUrl}`,
-        MOCK_TS
-      )
+      expect(mockRedis.set).toHaveBeenCalledWith(`slack:thread:${prUrl}`, MOCK_TS)
 
       // Create a new service instance to verify Redis lookup
       const service2 = new SlackService({

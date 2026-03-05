@@ -44,10 +44,7 @@ export PIPELINE_API_URL="${apiUrl}"
 `
 }
 
-export function generatePostSkillScript(
-  config: WrapperConfig,
-  state?: string,
-): string {
+export function generatePostSkillScript(config: WrapperConfig, state?: string): string {
   const { ticketId, apiUrl } = config
   const resolvedState = state ?? config.nextState
 

@@ -48,7 +48,7 @@ describe('MaintenanceLoop Integration', () => {
       { type: 'ci_failure', fixable: true, details: { statuses: [] } },
     ]
     mockPRChecker.checkPR.mockResolvedValue(
-      createMockMaintenanceCheckResult({ prUrl, ciStatus: 'failing', issues }),
+      createMockMaintenanceCheckResult({ prUrl, ciStatus: 'failing', issues })
     )
 
     await loop.runCycle(prUrl, 'run-1')
@@ -70,7 +70,7 @@ describe('MaintenanceLoop Integration', () => {
         prUrl,
         ciStatus: 'failing',
         issues: [{ type: 'ci_failure', fixable: true, details: { statuses: [] } }],
-      }),
+      })
     )
 
     await loop1.runCycle(prUrl, 'run-2')
@@ -84,7 +84,7 @@ describe('MaintenanceLoop Integration', () => {
         prUrl,
         ciStatus: 'failing',
         issues: [{ type: 'ci_failure', fixable: true, details: { statuses: [] } }],
-      }),
+      })
     )
 
     // First cycle on new instance starts fresh (cycle 0 → 1)
@@ -143,13 +143,13 @@ describe('MaintenanceLoop Integration', () => {
     // PR1 got a rebase dispatch
     expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'rebase', prUrl: pr1 }),
-      'run-a',
+      'run-a'
     )
 
     // PR2 got a ci-checker dispatch
     expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'ci-checker', prUrl: pr2 }),
-      'run-b',
+      'run-b'
     )
 
     // PR3 is ready to merge — no dispatch, just notification

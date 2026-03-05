@@ -61,13 +61,16 @@ describe('CheckpointManager', () => {
         'run-1',
         'INTAKE',
         'COMPLETED',
-        'run-1:INTAKE',
+        'run-1:INTAKE'
       )
 
-      expect(mockPool.query).toHaveBeenCalledWith(
-        expect.stringContaining('idempotency_key'),
-        ['run-1', 'INTAKE', 'COMPLETED', 'run-1:INTAKE', '{}'],
-      )
+      expect(mockPool.query).toHaveBeenCalledWith(expect.stringContaining('idempotency_key'), [
+        'run-1',
+        'INTAKE',
+        'COMPLETED',
+        'run-1:INTAKE',
+        '{}',
+      ])
       expect(checkpoint.idempotencyKey).toBe('run-1:INTAKE')
     })
 
@@ -92,7 +95,7 @@ describe('CheckpointManager', () => {
         'RESEARCH',
         'COMPLETED',
         'run-2:RESEARCH',
-        meta,
+        meta
       )
 
       expect(checkpoint.pipelineRunId).toBe('run-2')
@@ -121,7 +124,7 @@ describe('CheckpointManager', () => {
         'run-3',
         'INTAKE',
         'COMPLETED',
-        'run-3:INTAKE',
+        'run-3:INTAKE'
       )
 
       expect(checkpoint.createdAt).toEqual(now)
@@ -153,7 +156,7 @@ describe('CheckpointManager', () => {
       expect(checkpoint!.step).toBe('PLANNING')
       expect(mockPool.query).toHaveBeenCalledWith(
         expect.stringContaining('ORDER BY created_at DESC'),
-        ['run-1'],
+        ['run-1']
       )
     })
 
@@ -188,10 +191,9 @@ describe('CheckpointManager', () => {
 
       await manager.isCompleted('run-5:RESEARCH')
 
-      expect(mockPool.query).toHaveBeenCalledWith(
-        expect.stringContaining('idempotency_key'),
-        ['run-5:RESEARCH'],
-      )
+      expect(mockPool.query).toHaveBeenCalledWith(expect.stringContaining('idempotency_key'), [
+        'run-5:RESEARCH',
+      ])
     })
   })
 
@@ -256,7 +258,7 @@ describe('CheckpointManager', () => {
       expect(deleted).toBe(5)
       expect(mockPool.query).toHaveBeenCalledWith(
         expect.stringContaining('DELETE FROM pipeline_checkpoints'),
-        ['run-1', 'run-2'],
+        ['run-1', 'run-2']
       )
     })
 

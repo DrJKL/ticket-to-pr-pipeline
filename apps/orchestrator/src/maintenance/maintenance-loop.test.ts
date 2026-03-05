@@ -62,7 +62,7 @@ describe('MaintenanceLoop', () => {
           prUrl: PR_URL,
           hasConflicts: true,
           issues: [{ type: 'conflict', fixable: true, details: { mergeable_state: 'dirty' } }],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -70,7 +70,7 @@ describe('MaintenanceLoop', () => {
       expect(mockPRChecker.checkPR).toHaveBeenCalledWith(PR_URL)
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'rebase', prUrl: PR_URL }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -86,7 +86,7 @@ describe('MaintenanceLoop', () => {
               details: { statuses: [{ context: 'ci/test', target_url: 'https://ci.example.com' }] },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -94,7 +94,7 @@ describe('MaintenanceLoop', () => {
       expect(mockPRChecker.checkPR).toHaveBeenCalledWith(PR_URL)
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'ci-checker', prUrl: PR_URL }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -113,7 +113,7 @@ describe('MaintenanceLoop', () => {
               },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -121,7 +121,7 @@ describe('MaintenanceLoop', () => {
       expect(mockPRChecker.checkPR).toHaveBeenCalledWith(PR_URL)
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'resolving-review-comments', prUrl: PR_URL }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -132,7 +132,7 @@ describe('MaintenanceLoop', () => {
         { type: 'review_comment', fixable: true, details: { count: 2, comments: [] } },
       ]
       mockPRChecker.checkPR.mockResolvedValueOnce(
-        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues }),
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -149,14 +149,14 @@ describe('MaintenanceLoop', () => {
           prUrl: PR_URL,
           hasConflicts: true,
           issues: [{ type: 'conflict', fixable: true, details: {} }],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
 
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         { type: 'rebase', prUrl: PR_URL },
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -166,17 +166,17 @@ describe('MaintenanceLoop', () => {
           prUrl: PR_URL,
           hasConflicts: true,
           issues: [{ type: 'conflict', fixable: true, details: {} }],
-        }),
+        })
       )
       mockDispatchEngine.dispatch.mockResolvedValueOnce(
-        createMockDispatchResult({ success: false, error: 'Rebase conflict in src/index.ts' }),
+        createMockDispatchResult({ success: false, error: 'Rebase conflict in src/index.ts' })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
 
       expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
         [],
-        expect.stringContaining('Rebase failed'),
+        expect.stringContaining('Rebase failed')
       )
     })
   })
@@ -194,14 +194,14 @@ describe('MaintenanceLoop', () => {
               details: { statuses: [{ context: 'ci/test', target_url: null }] },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
 
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'ci-checker' }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -215,7 +215,7 @@ describe('MaintenanceLoop', () => {
           prUrl: PR_URL,
           ciStatus: 'failing',
           issues: [{ type: 'ci_failure', fixable: true, details: { statuses: ciStatuses } }],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -225,7 +225,7 @@ describe('MaintenanceLoop', () => {
           type: 'ci-checker',
           ciLogs: ciStatuses,
         }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
   })
@@ -243,14 +243,14 @@ describe('MaintenanceLoop', () => {
               details: { count: 2, comments: [{ id: 1, body: 'Fix', path: 'a.ts' }] },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
 
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'resolving-review-comments', prUrl: PR_URL }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
 
@@ -272,7 +272,7 @@ describe('MaintenanceLoop', () => {
               },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -281,7 +281,7 @@ describe('MaintenanceLoop', () => {
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledTimes(1)
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ batch: true }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
   })
@@ -289,7 +289,7 @@ describe('MaintenanceLoop', () => {
   describe('cycle management', () => {
     it('increments cycle counter after each check', async () => {
       mockPRChecker.checkPR.mockResolvedValue(
-        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues: [] }),
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, issues: [] })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -304,7 +304,7 @@ describe('MaintenanceLoop', () => {
         { type: 'ci_failure', fixable: true, details: { statuses: [] } },
       ]
       mockPRChecker.checkPR.mockResolvedValue(
-        createMockMaintenanceCheckResult({ prUrl: PR_URL, ciStatus: 'failing', issues }),
+        createMockMaintenanceCheckResult({ prUrl: PR_URL, ciStatus: 'failing', issues })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID) // cycle 1
@@ -313,7 +313,7 @@ describe('MaintenanceLoop', () => {
 
       expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
         [],
-        expect.stringContaining('Max cycles (3) reached'),
+        expect.stringContaining('Max cycles (3) reached')
       )
     })
 
@@ -326,7 +326,7 @@ describe('MaintenanceLoop', () => {
           unresolvedComments: 0,
           isApproved: true,
           issues: [],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -334,7 +334,7 @@ describe('MaintenanceLoop', () => {
       expect(mockSlackService.threadReply).toHaveBeenCalledWith(
         PIPELINE_RUN_ID,
         [],
-        expect.stringContaining('ready to merge 🚀'),
+        expect.stringContaining('ready to merge 🚀')
       )
     })
 
@@ -386,14 +386,12 @@ describe('MaintenanceLoop', () => {
   })
 
   describe('escalation', () => {
-    it('escalates unfixable issues immediately (don\'t wait for cycle 3)', async () => {
+    it("escalates unfixable issues immediately (don't wait for cycle 3)", async () => {
       mockPRChecker.checkPR.mockResolvedValueOnce(
         createMockMaintenanceCheckResult({
           prUrl: PR_URL,
-          issues: [
-            { type: 'conflict', fixable: false, details: { reason: 'binary conflict' } },
-          ],
-        }),
+          issues: [{ type: 'conflict', fixable: false, details: { reason: 'binary conflict' } }],
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -401,7 +399,7 @@ describe('MaintenanceLoop', () => {
       expect(mockSlackService.sendEscalation).toHaveBeenCalledTimes(1)
       expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
         [],
-        expect.stringContaining('Unfixable issues detected'),
+        expect.stringContaining('Unfixable issues detected')
       )
       // Should not have tried to dispatch anything
       expect(mockDispatchEngine.dispatch).not.toHaveBeenCalled()
@@ -415,14 +413,14 @@ describe('MaintenanceLoop', () => {
             { type: 'conflict', fixable: false, details: { reason: 'binary file' } },
             { type: 'ci_failure', fixable: false, details: { reason: 'infra down' } },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
 
       expect(mockSlackService.sendEscalation).toHaveBeenCalledWith(
         [],
-        expect.stringMatching(/conflict.*ci_failure/s),
+        expect.stringMatching(/conflict.*ci_failure/s)
       )
     })
   })
@@ -444,7 +442,7 @@ describe('MaintenanceLoop', () => {
               details: { count: 3, comments: [] },
             },
           ],
-        }),
+        })
       )
 
       await loop.runCycle(PR_URL, PIPELINE_RUN_ID)
@@ -453,15 +451,15 @@ describe('MaintenanceLoop', () => {
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledTimes(3)
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'rebase' }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'ci-checker' }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
       expect(mockDispatchEngine.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'resolving-review-comments' }),
-        PIPELINE_RUN_ID,
+        PIPELINE_RUN_ID
       )
     })
   })

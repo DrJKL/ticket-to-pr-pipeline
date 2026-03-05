@@ -36,7 +36,7 @@ describe('WrapperGenerator', () => {
       const script = generatePreSkillScript(createConfig())
 
       expect(script).toContain(
-        'curl -sf -X POST "https://api.pipeline.dev/tickets/TKT-123/register"',
+        'curl -sf -X POST "https://api.pipeline.dev/tickets/TKT-123/register"'
       )
       expect(script).toContain('"branch":"pipeline/TKT-123-fix-bug"')
     })
@@ -44,13 +44,9 @@ describe('WrapperGenerator', () => {
     it('sets environment variables', () => {
       const script = generatePreSkillScript(createConfig())
 
-      expect(script).toContain(
-        'export PIPELINE_BRANCH="pipeline/TKT-123-fix-bug"',
-      )
+      expect(script).toContain('export PIPELINE_BRANCH="pipeline/TKT-123-fix-bug"')
       expect(script).toContain('export TICKET_ID="TKT-123"')
-      expect(script).toContain(
-        'export PIPELINE_API_URL="https://api.pipeline.dev"',
-      )
+      expect(script).toContain('export PIPELINE_API_URL="https://api.pipeline.dev"')
       // API key should reference env var, not contain plaintext
       expect(script).toContain('${PIPELINE_API_KEY}')
       expect(script).not.toContain('test-key')
@@ -59,12 +55,8 @@ describe('WrapperGenerator', () => {
     it('idempotent — skips branch creation if branch exists', () => {
       const script = generatePreSkillScript(createConfig())
 
-      expect(script).toContain(
-        'git rev-parse --verify "pipeline/TKT-123-fix-bug" 2>/dev/null',
-      )
-      expect(script).toContain(
-        'git checkout "pipeline/TKT-123-fix-bug"',
-      )
+      expect(script).toContain('git rev-parse --verify "pipeline/TKT-123-fix-bug" 2>/dev/null')
+      expect(script).toContain('git checkout "pipeline/TKT-123-fix-bug"')
     })
 
     it('handles branch creation failure (stale main) — fetches + retries', () => {
@@ -84,7 +76,7 @@ describe('WrapperGenerator', () => {
       const script = generatePostSkillScript(createConfig())
 
       expect(script).toContain(
-        'curl -sf -X POST "https://api.pipeline.dev/tickets/TKT-123/transition"',
+        'curl -sf -X POST "https://api.pipeline.dev/tickets/TKT-123/transition"'
       )
       expect(script).toContain('"state":"review"')
     })
@@ -138,7 +130,7 @@ describe('WrapperGenerator', () => {
       const script = generateFullWrapper(createConfig())
 
       expect(script).toContain(
-        'amp-dispatch worker-1 comfyanonymous/ComfyUI pipeline/TKT-123-fix-bug "Fix the login bug"',
+        'amp-dispatch worker-1 comfyanonymous/ComfyUI pipeline/TKT-123-fix-bug "Fix the login bug"'
       )
     })
 
