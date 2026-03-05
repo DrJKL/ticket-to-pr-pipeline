@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Orchestrator } from './orchestrator.js'
 import type { OrchestratorDeps } from './orchestrator.js'
-import type { OrchestratorConfig, OrchestratorEvent } from './types.js'
+import type { OrchestratorConfig } from './types.js'
 import { createMockOrchestratorEvent } from '@pipeline/shared'
 
 vi.mock('@pipeline/logger', () => ({

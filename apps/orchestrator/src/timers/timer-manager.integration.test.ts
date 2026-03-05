@@ -87,7 +87,7 @@ describe('TimerManager Integration', () => {
     const callbacks = new Map<string, { callback: ReturnType<typeof vi.fn> }>()
 
     // Create multiple timers concurrently
-    const promises = Array.from({ length: 10 }, (_, i) => {
+    const _promises = Array.from({ length: 10 }, (_, i) => {
       const prUrl = `https://github.com/owner/repo/pull/${i}`
       const cb = vi.fn()
       callbacks.set(`${prUrl}:settle`, { callback: cb })

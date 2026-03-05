@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { PipelineStateMachine, TransitionError } from './pipeline-state-machine.js'
-import type { PipelineState, ReviewState, MaintenanceState } from '../types.js'
+import type { PipelineState } from '../types.js'
 
 const sm = new PipelineStateMachine()
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { DispatchEngine } from './dispatch-engine.js'
-import { generateBranchName, slugify } from './branch-naming.js'
-import { getSkillForState, SKILL_MAP } from './skill-mapping.js'
+import { slugify } from './branch-naming.js'
+import { getSkillForState } from './skill-mapping.js'
 import { createMockOrchestratorEvent } from '@pipeline/shared'
 
 const mockLogger = vi.hoisted(() => ({
@@ -155,7 +155,7 @@ describe('DispatchEngine', () => {
         payload: { ticketId: 'abc123', title: 'Fix bug' },
       })
 
-      const result = await engine.dispatch(event, 'ticket-1')
+      await engine.dispatch(event, 'ticket-1')
 
       expect(mockExec).toHaveBeenCalledTimes(2)
       expect(mockExec).toHaveBeenNthCalledWith(1, 'amp-worker-pick')

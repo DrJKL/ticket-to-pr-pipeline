@@ -143,7 +143,7 @@ describe('EventRouter', () => {
       const key = shortRouter.generateIdempotencyKey('NEW_TASK', 'issue-5')
 
       // Manually set a timestamp in the past
-      ;(shortRouter as any).seen.set(key, Date.now() - 200)
+      ;(shortRouter as unknown as { seen: Map<string, number> }).seen.set(key, Date.now() - 200)
       expect(shortRouter.isDuplicate(key)).toBe(false)
     })
   })

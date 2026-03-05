@@ -9,7 +9,7 @@ export interface SlackWebhookOptions {
   signingSecret: string
   onPlanApproval: (cb: PlanApprovalCallback) => void
   onReviewSelection: (cb: ReviewSelectionCallback) => void
-  onEscalationResponse: (data: any) => void
+  onEscalationResponse: (data: unknown) => void
 }
 
 interface SlackAction {

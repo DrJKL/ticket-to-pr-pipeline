@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import crypto from 'node:crypto'
 import { createSlackWebhookApp } from './slack-webhook.js'
-import type { PlanApprovalCallback, ReviewSelectionCallback } from '../types.js'
 
 const mockLogger = vi.hoisted(() => ({
   info: vi.fn(),

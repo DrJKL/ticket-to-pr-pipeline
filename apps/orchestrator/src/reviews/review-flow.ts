@@ -10,7 +10,7 @@ import type { SlackMessage } from '../slack/message-builder.js'
 
 const logger = createLogger({ service: 'review-flow' })
 
-const SETTLE_MS = 1_800_000 // 30 min
+const _SETTLE_MS = 1_800_000 // 30 min
 const SETTLE_MAX_MS = 14_400_000 // 4 hours
 const MAX_AUTO_APPROVE_ROUNDS = 2
 

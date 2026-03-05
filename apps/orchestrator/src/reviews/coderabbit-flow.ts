@@ -3,7 +3,7 @@ import type { MockGitHubIssue } from '@pipeline/shared'
 
 const logger = createLogger({ service: 'coderabbit-flow' })
 
-const SIMPLE_LABEL = 'coderabbit'
+const _SIMPLE_LABEL = 'coderabbit'
 const COMPLEX_INDICATORS = ['multi-file', 'design', 'architecture', 'refactor', 'breaking']
 
 export class CodeRabbitFlow {

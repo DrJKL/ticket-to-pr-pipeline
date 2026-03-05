@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { TimerManager, type TimerCallback } from './timer-manager.js'
-import type { Timer } from '../types.js'
+import { TimerManager } from './timer-manager.js'
 
 describe('TimerManager', () => {
   let manager: TimerManager

@@ -66,11 +66,13 @@ describe('NotionPoller', () => {
       const filter = callArgs.filter
       const statusFilter = filter.and.find((f: Record<string, unknown>) => 'or' in f)
       expect(statusFilter).toBeDefined()
-      const statusNames = statusFilter.or.map((f: Record<string, unknown>) => (f as any).property)
+      const statusNames = statusFilter.or.map(
+        (f: Record<string, unknown>) => (f as Record<string, unknown>).property
+      )
       expect(statusNames).toEqual(['Status', 'Status'])
 
       const statusValues = statusFilter.or.map(
-        (f: Record<string, unknown>) => (f as any).status.equals
+        (f: Record<string, unknown>) => (f as Record<string, Record<string, unknown>>).status.equals
       )
       expect(statusValues).toContain('Not Started')
       expect(statusValues).toContain('In Progress')
@@ -183,8 +185,10 @@ describe('NotionPoller', () => {
       }) as unknown as NotionPage
 
       // Add extra properties that exist on the real type
-      ;(task.properties as any).Tags = { multi_select: [{ name: 'frontend' }, { name: 'bug' }] }
-      ;(task.properties as any)['Linked Issues'] = {
+      ;(task.properties as Record<string, unknown>).Tags = {
+        multi_select: [{ name: 'frontend' }, { name: 'bug' }],
+      }
+      ;(task.properties as Record<string, unknown>)['Linked Issues'] = {
         relation: [{ id: 'issue-1' }, { id: 'issue-2' }],
       }
 
