@@ -35,29 +35,29 @@ describe('server endpoints', () => {
     it('includes mode: shadow in shadow mode', async () => {
       const app = createApp(testConfig({ mode: 'shadow' }))
       const res = await app.request('/health')
-      const body = await res.json()
+      const body = (await res.json()) as Record<string, unknown>
       expect(body.mode).toBe('shadow')
     })
 
     it('includes mode: live in live mode', async () => {
       const app = createApp(testConfig({ mode: 'live' }))
       const res = await app.request('/health')
-      const body = await res.json()
+      const body = (await res.json()) as Record<string, unknown>
       expect(body.mode).toBe('live')
     })
 
     it('returns a valid ISO timestamp', async () => {
       const app = createApp(testConfig())
       const res = await app.request('/health')
-      const body = await res.json()
-      const parsed = new Date(body.timestamp)
+      const body = (await res.json()) as Record<string, unknown>
+      const parsed = new Date(body.timestamp as string)
       expect(parsed.toISOString()).toBe(body.timestamp)
     })
 
     it('returns uptime as a positive number', async () => {
       const app = createApp(testConfig())
       const res = await app.request('/health')
-      const body = await res.json()
+      const body = (await res.json()) as Record<string, unknown>
       expect(typeof body.uptime).toBe('number')
       expect(body.uptime).toBeGreaterThan(0)
     })

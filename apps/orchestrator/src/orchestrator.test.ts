@@ -438,6 +438,411 @@ describe('Orchestrator', () => {
     })
   })
 
+  describe('shadow mode', () => {
+    let shadowOrchestrator: Orchestrator
+    let shadowDeps: OrchestratorDeps
+
+    beforeEach(() => {
+      shadowDeps = createMockDeps()
+      shadowOrchestrator = new Orchestrator(createMockConfig({ mode: 'shadow' }), shadowDeps)
+    })
+
+    afterEach(async () => {
+      if (shadowOrchestrator.isRunning()) {
+        vi.useRealTimers()
+        await shadowOrchestrator.stop()
+        vi.useFakeTimers()
+      }
+    })
+
+    it('NEW_TASK logs shadow action instead of dispatching', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        payload: { ticketId: 'shadow-t1' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.dispatchEngine.dispatch).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('DISPATCH_INTAKE')
+      expect(log[0].target).toBe('shadow-t1')
+    })
+
+    it('REVIEW_REQUEST logs shadow action with settle timer', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'REVIEW_REQUEST',
+        payload: { prUrl: 'https://github.com/o/r/pull/1', repo: 'o/r' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.reviewFlow.startReview).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(2)
+      expect(log[0].actionType).toBe('START_REVIEW')
+      expect(log[1].actionType).toBe('CREATE_SETTLE_TIMER')
+    })
+
+    it('RE_REVIEW logs shadow action', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'RE_REVIEW',
+        payload: { prUrl: 'https://github.com/o/r/pull/2' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.reviewFlow.handleReAssignment).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('RE_REVIEW')
+    })
+
+    it('PLAN_APPROVED logs shadow action', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'PLAN_APPROVED',
+        payload: { ticketId: 'shadow-t2' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.stateMachine.transition).not.toHaveBeenCalled()
+      expect(shadowDeps.dispatchEngine.dispatch).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('DISPATCH_IMPLEMENTATION')
+    })
+
+    it('PLAN_REJECTED logs shadow action', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'PLAN_REJECTED',
+        payload: { ticketId: 'shadow-t3' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.stateMachine.transition).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('PLAN_REJECTED')
+    })
+
+    it('REVIEW_COMMENTS_SELECTED logs shadow action', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'REVIEW_COMMENTS_SELECTED',
+        payload: { prUrl: 'https://github.com/o/r/pull/3', selectedIndices: [0, 1] },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      expect(shadowDeps.reviewFlow.handleCommentSelection).not.toHaveBeenCalled()
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('POST_REVIEW')
+    })
+
+    it('ESCALATION_RESPONSE logs shadow action', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'ESCALATION_RESPONSE',
+        payload: { action: 'retry' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      const log = shadowOrchestrator.getShadowLog()
+      expect(log).toHaveLength(1)
+      expect(log[0].actionType).toBe('ESCALATION_RESPONSE')
+    })
+
+    it('getShadowLog returns a copy of shadow log entries', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        payload: { ticketId: 'copy-test' },
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event)
+
+      const log1 = shadowOrchestrator.getShadowLog()
+      const log2 = shadowOrchestrator.getShadowLog()
+      expect(log1).toEqual(log2)
+      expect(log1).not.toBe(log2)
+    })
+
+    it('getShadowLogByTimeRange filters by date range', async () => {
+      const now = new Date()
+      const event1 = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        payload: { ticketId: 'range-1' },
+        idempotencyKey: 'range-k1',
+      })
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await shadowOrchestrator.processEvent(event1)
+
+      // Advance time by 10 seconds
+      vi.advanceTimersByTime(10_000)
+
+      const event2 = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        payload: { ticketId: 'range-2' },
+        idempotencyKey: 'range-k2',
+      })
+      await shadowOrchestrator.processEvent(event2)
+
+      // Query only entries from the future (after both events)
+      const futureStart = new Date(now.getTime() + 20_000)
+      const futureEnd = new Date(now.getTime() + 30_000)
+      const filtered = shadowOrchestrator.getShadowLogByTimeRange(futureStart, futureEnd)
+      expect(filtered).toHaveLength(0)
+
+      // Query with range covering all events
+      const allRange = shadowOrchestrator.getShadowLogByTimeRange(
+        new Date(now.getTime() - 1000),
+        new Date(now.getTime() + 20_000)
+      )
+      expect(allRange).toHaveLength(2)
+    })
+
+    it('shadow mode never calls dispatchEngine or slackService for any event type', async () => {
+      ;(shadowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      const events = [
+        createMockOrchestratorEvent({
+          type: 'NEW_TASK',
+          payload: { ticketId: 'multi-1' },
+          idempotencyKey: 'multi-k1',
+        }),
+        createMockOrchestratorEvent({
+          type: 'PLAN_APPROVED',
+          payload: { ticketId: 'multi-2' },
+          idempotencyKey: 'multi-k2',
+        }),
+        createMockOrchestratorEvent({
+          type: 'PLAN_REJECTED',
+          payload: { ticketId: 'multi-3' },
+          idempotencyKey: 'multi-k3',
+        }),
+      ]
+
+      for (const event of events) {
+        await shadowOrchestrator.processEvent(event)
+      }
+
+      expect(shadowDeps.dispatchEngine.dispatch).not.toHaveBeenCalled()
+      expect(shadowDeps.slackService.sendEscalation).not.toHaveBeenCalled()
+      expect(shadowOrchestrator.getShadowLog()).toHaveLength(3)
+    })
+  })
+
+  describe('live mode handler tests', () => {
+    it('PLAN_REJECTED transitions state to PLANNING', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'PLAN_REJECTED',
+        payload: { ticketId: 'reject-1' },
+      })
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orchestrator.processEvent(event)
+
+      expect(deps.stateMachine.transition).toHaveBeenCalledWith(
+        'pipeline',
+        'AWAITING_APPROVAL',
+        'PLANNING',
+        { trigger: 'plan_rejected' }
+      )
+    })
+
+    it('REVIEW_COMMENTS_SELECTED calls reviewFlow.handleCommentSelection', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'REVIEW_COMMENTS_SELECTED',
+        payload: {
+          prUrl: 'https://github.com/o/r/pull/5',
+          selectedIndices: [0, 2],
+          eventType: 'COMMENT',
+          userId: 'u1',
+        },
+      })
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orchestrator.processEvent(event)
+
+      expect(deps.reviewFlow.handleCommentSelection).toHaveBeenCalledWith({
+        prUrl: 'https://github.com/o/r/pull/5',
+        selectedIndices: [0, 2],
+        eventType: 'COMMENT',
+        userId: 'u1',
+      })
+    })
+
+    it('ESCALATION_RESPONSE logs info (no crash)', async () => {
+      const event = createMockOrchestratorEvent({
+        type: 'ESCALATION_RESPONSE',
+        payload: { action: 'acknowledged' },
+      })
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await expect(orchestrator.processEvent(event)).resolves.not.toThrow()
+    })
+  })
+
+  describe('recovery', () => {
+    it('recoverInFlightPipelines skips if no pool', async () => {
+      const nopDeps = createMockDeps({ pool: undefined })
+      const o = new Orchestrator(createMockConfig(), nopDeps)
+      await o.start()
+
+      // No query should have been attempted
+      expect(nopDeps.pool).toBeUndefined()
+
+      vi.useRealTimers()
+      await o.stop()
+      vi.useFakeTimers()
+    })
+
+    it('recoverInFlightPipelines handles DB query error gracefully', async () => {
+      const errorDeps = createMockDeps()
+      ;(errorDeps.pool!.query as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new Error('DB down')
+      )
+
+      const o = new Orchestrator(createMockConfig(), errorDeps)
+      // Should not throw even when DB query fails
+      await expect(o.start()).resolves.not.toThrow()
+
+      vi.useRealTimers()
+      await o.stop()
+      vi.useFakeTimers()
+    })
+
+    it('recoverInFlightPipelines creates maintenance timers for MAINTENANCE state runs', async () => {
+      const recoveryDeps = createMockDeps()
+      ;(recoveryDeps.pool!.query as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        rows: [
+          { id: 'run-m1', ticket_id: 'tm1', state: 'MAINTENANCE' },
+          { id: 'run-m2', ticket_id: 'tm2', state: 'MAINTENANCE' },
+        ],
+      })
+
+      const o = new Orchestrator(createMockConfig(), recoveryDeps)
+      await o.start()
+
+      expect(recoveryDeps.timerManager.createTimer).toHaveBeenCalledTimes(2)
+      expect(recoveryDeps.timerManager.createTimer).toHaveBeenCalledWith(
+        'maintenance',
+        'run-m1',
+        expect.any(Function)
+      )
+      expect(recoveryDeps.timerManager.createTimer).toHaveBeenCalledWith(
+        'maintenance',
+        'run-m2',
+        expect.any(Function)
+      )
+
+      vi.useRealTimers()
+      await o.stop()
+      vi.useFakeTimers()
+    })
+
+    it('recoverInFlightPipelines does not create timers for non-MAINTENANCE states', async () => {
+      const recoveryDeps = createMockDeps()
+      ;(recoveryDeps.pool!.query as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        rows: [
+          { id: 'run-r1', ticket_id: 'tr1', state: 'RESEARCH' },
+          { id: 'run-r2', ticket_id: 'tr2', state: 'IMPLEMENTATION' },
+        ],
+      })
+
+      const o = new Orchestrator(createMockConfig(), recoveryDeps)
+      await o.start()
+
+      expect(recoveryDeps.timerManager.createTimer).not.toHaveBeenCalled()
+
+      vi.useRealTimers()
+      await o.stop()
+      vi.useFakeTimers()
+    })
+  })
+
+  describe('retryDispatch errors', () => {
+    it('RE_REVIEW retry throws "Retry not supported"', async () => {
+      ;(deps.dispatchEngine.dispatch as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('fail')
+      )
+      // RE_REVIEW handler will succeed in shadow=false, but if it throws,
+      // retryDispatch for RE_REVIEW throws 'Retry not supported'
+      ;(deps.reviewFlow.handleReAssignment as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('first fail')
+      )
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      const event = createMockOrchestratorEvent({
+        type: 'RE_REVIEW',
+        payload: { prUrl: 'https://github.com/o/r/pull/99' },
+      })
+
+      await orchestrator.processEvent(event)
+
+      // Should escalate because retry throws
+      expect(deps.slackService.sendEscalation).toHaveBeenCalled()
+    })
+
+    it('PLAN_APPROVED retry throws "Retry not supported"', async () => {
+      ;(deps.stateMachine.transition as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw new Error('transition fail')
+      })
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      const event = createMockOrchestratorEvent({
+        type: 'PLAN_APPROVED',
+        payload: { ticketId: 'retry-plan' },
+      })
+
+      await orchestrator.processEvent(event)
+
+      // Should escalate because retry is not supported for PLAN_APPROVED
+      expect(deps.slackService.sendEscalation).toHaveBeenCalled()
+    })
+  })
+
   describe('graceful shutdown', () => {
     it('stops accepting new events on SIGTERM', async () => {
       await orchestrator.start()

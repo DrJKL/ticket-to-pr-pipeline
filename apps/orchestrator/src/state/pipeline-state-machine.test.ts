@@ -217,6 +217,169 @@ describe('PipelineStateMachine', () => {
     })
   })
 
+  describe('getValidTransitions edge cases', () => {
+    it('returns ["INTAKE"] for pipeline QUEUED state', () => {
+      expect(sm.getValidTransitions('pipeline', 'QUEUED')).toEqual(['INTAKE'])
+    })
+
+    it('returns [] for pipeline DONE state (terminal)', () => {
+      expect(sm.getValidTransitions('pipeline', 'DONE')).toEqual([])
+    })
+
+    it('returns [] for pipeline ESCALATED state (terminal)', () => {
+      expect(sm.getValidTransitions('pipeline', 'ESCALATED')).toEqual([])
+    })
+
+    it('returns ["QUEUED"] for pipeline FAILED state (can retry)', () => {
+      expect(sm.getValidTransitions('pipeline', 'FAILED')).toEqual(['QUEUED'])
+    })
+
+    it('returns ["SETTLE_WAIT", "REVIEWING"] for review SETTLE_WAIT', () => {
+      expect(sm.getValidTransitions('review', 'SETTLE_WAIT')).toEqual(['SETTLE_WAIT', 'REVIEWING'])
+    })
+
+    it('returns [] for review DONE (terminal)', () => {
+      expect(sm.getValidTransitions('review', 'DONE')).toEqual([])
+    })
+
+    it('returns ["FIXING", "IDLE", "DONE", "ESCALATED"] for maintenance CHECKING', () => {
+      expect(sm.getValidTransitions('maintenance', 'CHECKING')).toEqual([
+        'FIXING',
+        'IDLE',
+        'DONE',
+        'ESCALATED',
+      ])
+    })
+
+    it('returns [] for maintenance DONE (terminal)', () => {
+      expect(sm.getValidTransitions('maintenance', 'DONE')).toEqual([])
+    })
+
+    it('returns empty array for unknown state', () => {
+      expect(sm.getValidTransitions('pipeline', 'NONEXISTENT' as PipelineState)).toEqual([])
+    })
+  })
+
+  describe('canTransition', () => {
+    it('returns true for valid pipeline transitions', () => {
+      expect(sm.canTransition('pipeline', 'QUEUED', 'INTAKE')).toBe(true)
+      expect(sm.canTransition('pipeline', 'INTAKE', 'RESEARCH')).toBe(true)
+    })
+
+    it('returns false for invalid pipeline transitions', () => {
+      expect(sm.canTransition('pipeline', 'QUEUED', 'DONE')).toBe(false)
+      expect(sm.canTransition('pipeline', 'INTAKE', 'MAINTENANCE')).toBe(false)
+    })
+
+    it('returns true for valid review transitions', () => {
+      expect(sm.canTransition('review', 'SETTLE_WAIT', 'REVIEWING')).toBe(true)
+      expect(sm.canTransition('review', 'REVIEWING', 'FINDINGS_READY')).toBe(true)
+    })
+
+    it('returns false for invalid review transitions', () => {
+      expect(sm.canTransition('review', 'SETTLE_WAIT', 'DONE')).toBe(false)
+      expect(sm.canTransition('review', 'REVIEWING', 'DONE')).toBe(false)
+    })
+
+    it('returns true for valid maintenance transitions', () => {
+      expect(sm.canTransition('maintenance', 'CHECKING', 'FIXING')).toBe(true)
+      expect(sm.canTransition('maintenance', 'FIXING', 'PUSHING')).toBe(true)
+    })
+
+    it('returns false for invalid maintenance transitions', () => {
+      expect(sm.canTransition('maintenance', 'CHECKING', 'PUSHING')).toBe(false)
+      expect(sm.canTransition('maintenance', 'IDLE', 'DONE')).toBe(false)
+    })
+
+    it('returns false for terminal states (DONE → anything)', () => {
+      expect(sm.canTransition('pipeline', 'DONE', 'QUEUED')).toBe(false)
+      expect(sm.canTransition('review', 'DONE', 'SETTLE_WAIT')).toBe(false)
+      expect(sm.canTransition('maintenance', 'DONE', 'CHECKING')).toBe(false)
+    })
+
+    it('returns false for invalid state name', () => {
+      expect(sm.canTransition('pipeline', 'NONEXISTENT' as PipelineState, 'INTAKE')).toBe(false)
+    })
+  })
+
+  describe('transition edge cases', () => {
+    it('TransitionError has correct from, to, and lifecycle properties', () => {
+      try {
+        sm.transition('pipeline', 'QUEUED', 'DONE')
+        expect.fail('should have thrown')
+      } catch (e) {
+        expect(e).toBeInstanceOf(TransitionError)
+        const err = e as TransitionError
+        expect(err.from).toBe('QUEUED')
+        expect(err.to).toBe('DONE')
+        expect(err.lifecycle).toBe('pipeline')
+        expect(err.message).toBe('Invalid transition: QUEUED → DONE in pipeline lifecycle')
+      }
+    })
+
+    it('metadata is optional (trigger and actor not included when undefined)', () => {
+      const result = sm.transition('pipeline', 'QUEUED', 'INTAKE')
+      expect(result.trigger).toBeUndefined()
+      expect(result.actor).toBeUndefined()
+      expect('trigger' in result).toBe(false)
+      expect('actor' in result).toBe(false)
+    })
+
+    it('metadata with only trigger (no actor)', () => {
+      const result = sm.transition('pipeline', 'QUEUED', 'INTAKE', {
+        trigger: 'dispatch',
+      })
+      expect(result.trigger).toBe('dispatch')
+      expect(result.actor).toBeUndefined()
+      expect('actor' in result).toBe(false)
+    })
+
+    it('metadata with only actor (no trigger)', () => {
+      const result = sm.transition('pipeline', 'QUEUED', 'INTAKE', {
+        actor: 'worker-1',
+      })
+      expect(result.actor).toBe('worker-1')
+      expect(result.trigger).toBeUndefined()
+      expect('trigger' in result).toBe(false)
+    })
+
+    it('timestamp is a valid ISO string', () => {
+      const result = sm.transition('pipeline', 'QUEUED', 'INTAKE')
+      const parsed = new Date(result.timestamp)
+      expect(parsed.toISOString()).toBe(result.timestamp)
+      expect(Math.abs(parsed.getTime() - Date.now())).toBeLessThan(5000)
+    })
+
+    it('FAILED → QUEUED is a valid pipeline transition (retry)', () => {
+      const result = sm.transition('pipeline', 'FAILED', 'QUEUED', {
+        trigger: 'retry',
+        actor: 'orchestrator',
+      })
+      expect(result.state).toBe('QUEUED')
+      expect(result.trigger).toBe('retry')
+    })
+  })
+
+  describe('cross-lifecycle', () => {
+    it('all three lifecycles work independently', () => {
+      const p = sm.transition('pipeline', 'QUEUED', 'INTAKE')
+      const r = sm.transition('review', 'SETTLE_WAIT', 'REVIEWING')
+      const m = sm.transition('maintenance', 'CHECKING', 'FIXING')
+      expect(p.state).toBe('INTAKE')
+      expect(r.state).toBe('REVIEWING')
+      expect(m.state).toBe('FIXING')
+    })
+
+    it('terminal states have no valid transitions in any lifecycle', () => {
+      expect(sm.getValidTransitions('pipeline', 'DONE')).toEqual([])
+      expect(sm.getValidTransitions('pipeline', 'ESCALATED')).toEqual([])
+      expect(sm.getValidTransitions('review', 'DONE')).toEqual([])
+      expect(sm.getValidTransitions('review', 'ESCALATED')).toEqual([])
+      expect(sm.getValidTransitions('maintenance', 'DONE')).toEqual([])
+      expect(sm.getValidTransitions('maintenance', 'ESCALATED')).toEqual([])
+    })
+  })
+
   describe('state persistence', () => {
     it('returns new state after transition', () => {
       const result = sm.transition('pipeline', 'QUEUED', 'INTAKE')
