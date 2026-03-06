@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+
+const originalFetch = globalThis.fetch
 
 process.env.PIPELINE_API_KEY = 'test-api-key'
 
@@ -36,6 +38,10 @@ vi.mock('@google-cloud/pubsub', () => ({
 import { app } from './server.js'
 
 describe('HTTP Integration Tests', () => {
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
   describe('Health endpoints', () => {
     it('GET /health/live returns 200', async () => {
       const res = await app.request('/health/live')
@@ -101,6 +107,63 @@ describe('HTTP Integration Tests', () => {
         headers: { Authorization: 'Bearer test-api-key' },
       })
       expect(res.status).toBe(200)
+    })
+  })
+
+  describe('Orchestrator proxy', () => {
+    it('returns 401 for /v1/orchestrator/status without auth', async () => {
+      const res = await app.request('/v1/orchestrator/status')
+      expect(res.status).toBe(401)
+    })
+
+    it('proxies /v1/orchestrator/status with valid auth', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ mode: 'shadow', running: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+
+      const res = await app.request('/v1/orchestrator/status', {
+        headers: { Authorization: 'Bearer test-api-key' },
+      })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { mode: string }
+      expect(body.mode).toBe('shadow')
+    })
+
+    it('returns 502 when orchestrator is unreachable via /v1/orchestrator/*', async () => {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'))
+
+      const res = await app.request('/v1/orchestrator/status', {
+        headers: { Authorization: 'Bearer test-api-key' },
+      })
+      expect(res.status).toBe(502)
+    })
+  })
+
+  describe('Public orchestrator status', () => {
+    it('returns orchestrator health at /public/orchestrator/status', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ status: 'ok', mode: 'shadow' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+
+      const res = await app.request('/public/orchestrator/status')
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { status: string; mode: string }
+      expect(body.status).toBe('ok')
+    })
+
+    it('returns 502 when orchestrator is unreachable at /public/orchestrator/status', async () => {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'))
+
+      const res = await app.request('/public/orchestrator/status')
+      expect(res.status).toBe(502)
+      const body = (await res.json()) as { status: string }
+      expect(body.status).toBe('unavailable')
     })
   })
 })

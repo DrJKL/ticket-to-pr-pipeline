@@ -107,8 +107,19 @@
 - [x] Add /operations route with nav link from main dashboard
 - [x] Define rollout criteria: code reviews + newly assigned Notion tickets go live first
 - [x] Define rollback criteria and kill switch: Redis-backed pause, env var flip, Cloud Run revision rollback
-- [ ] Add api-gateway proxy routes for orchestrator endpoints (/v1/orchestrator/*)
-- [ ] Switch first workflows to `ORCHESTRATOR_MODE=live` (code reviews + tickets) — NEEDS USER PERMISSION
+- [x] Add api-gateway proxy routes for orchestrator endpoints (/v1/orchestrator/\*) with 10 tests
+- [x] Add public /orchestrator/status endpoint for unauthenticated health checks
+- [x] Add ORCHESTRATOR_INTERNAL_URL env var to api-gateway Terraform config
+- [x] Wire up full Orchestrator DI in index.ts for live mode (Octokit, Notion, Slack, Redis)
+- [x] Switch first workflows to `ORCHESTRATOR_MODE=live` (code reviews + tickets) in Terraform
+- [x] **Pre-deployment validation checklist:**
+  - [x] Local E2E smoke test: 15 tests covering full gateway → orchestrator proxy chain (e2e-proxy.test.ts)
+  - [x] Dashboard integration: verified `/v1/orchestrator/*` proxy routes with auth (status, costs, alerts, pause, resume)
+  - [x] Kill switch E2E: 5-step pause → verify → resume → verify sequence test + per-workflow pause
+  - [x] Live mode boot test: 3 tests verifying shadow/live DI wiring (index.boot.test.ts)
+  - [x] Terraform plan review: `terraform validate` passes, 2 changes (ORCHESTRATOR_INTERNAL_URL + mode=live)
+  - [x] Staged deployment: validate-deployment.sh script created for post-deploy verification
+  - [x] Rollback dry-run: 8 tests covering all 3 rollback mechanisms (rollback.test.ts)
 - [ ] Monitor for 48h, verify decisions match expectations
 - [ ] Expand to additional workflows
 

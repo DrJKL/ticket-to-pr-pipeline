@@ -1,12 +1,17 @@
 import { serve } from '@hono/node-server'
 import { createLogger } from '@pipeline/logger'
 import { closePool } from '@pipeline/db'
+import { Octokit } from '@octokit/rest'
+import { Client as NotionClient } from '@notionhq/client'
+import { WebClient as SlackClient } from '@slack/web-api'
+import Redis from 'ioredis'
 import { loadConfig } from './config.js'
 import { createApp } from './server.js'
 import { Orchestrator } from './orchestrator.js'
 import { OrchestratorControl } from './control.js'
 import { CostSnapshotService } from './costs/cost-snapshot.js'
 import { CostAlerting } from './costs/cost-alerting.js'
+import { createOrchestratorDeps } from './deps.js'
 
 const logger = createLogger({ service: 'orchestrator' })
 const config = loadConfig()
@@ -19,13 +24,23 @@ const alerting = new CostAlerting()
 
 const app = createApp(config, { control, costService, alerting })
 
-const orchestrator: Orchestrator | null = null
+let orchestrator: Orchestrator | null = null
 
-// Only wire up full orchestrator in live mode with all env vars present
+// Wire up full orchestrator in live mode with real clients
 if (config.mode === 'live') {
-  logger.info({}, 'Live mode — orchestrator DI wiring deferred until external clients available')
-  // Full DI wiring happens when createOrchestratorDeps is called with real clients
-  // For now, the HTTP server + control endpoints are available immediately
+  const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN })
+  const notionClient = new NotionClient({ auth: process.env.NOTION_API_KEY })
+  const slackClient = new SlackClient(process.env.SLACK_BOT_TOKEN)
+  const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379')
+
+  const deps = createOrchestratorDeps(config, { octokit, notionClient, slackClient, redis })
+  orchestrator = new Orchestrator(config, deps)
+
+  orchestrator.start().catch((err) => {
+    logger.error({ err }, 'Failed to start orchestrator')
+  })
+
+  logger.info({}, 'Live mode — orchestrator started with full DI')
 }
 
 const server = serve(

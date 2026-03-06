@@ -44,4 +44,18 @@ publicRoutes.get('/tickets/:id', async (c) => {
   }
 })
 
+publicRoutes.get('/orchestrator/status', async (c) => {
+  const url = process.env.ORCHESTRATOR_INTERNAL_URL || 'http://orchestrator:8080'
+  try {
+    const upstream = await fetch(`${url}/health`)
+    const body = await upstream.text()
+    return new Response(body, {
+      status: upstream.status,
+      headers: { 'content-type': 'application/json' },
+    })
+  } catch {
+    return c.json({ status: 'unavailable' }, 502)
+  }
+})
+
 export { publicRoutes }

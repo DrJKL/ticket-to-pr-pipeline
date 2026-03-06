@@ -15,6 +15,7 @@ import { sync } from './routes/sync.js'
 import { claim } from './routes/claim.js'
 import { publicRoutes } from './routes/public.js'
 import { metrics } from './routes/metrics.js'
+import { orchestrator } from './routes/orchestrator.js'
 
 const log = createLogger({ service: 'api-gateway' })
 
@@ -45,6 +46,7 @@ v1.route('/health', health)
 v1.route('/tickets', tickets)
 v1.route('/tickets', claim)
 v1.route('/sync', sync)
+v1.route('/orchestrator', orchestrator)
 
 app.route('/v1', v1)
 

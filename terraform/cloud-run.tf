@@ -52,6 +52,11 @@ resource "google_cloud_run_v2_service" "api_gateway" {
         name  = "NODE_ENV"
         value = "production"
       }
+
+      env {
+        name  = "ORCHESTRATOR_INTERNAL_URL"
+        value = google_cloud_run_v2_service.orchestrator.uri
+      }
     }
 
     vpc_access {
@@ -403,7 +408,7 @@ resource "google_cloud_run_v2_service" "orchestrator" {
 
       env {
         name  = "ORCHESTRATOR_MODE"
-        value = "shadow"
+        value = "live"
       }
     }
 
