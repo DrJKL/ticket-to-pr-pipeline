@@ -940,5 +940,71 @@ describe('Orchestrator', () => {
       expect(deps.queue.enqueue).not.toHaveBeenCalled()
       expect(deps.dispatchEngine.dispatch).not.toHaveBeenCalled()
     })
+
+    it('waits for in-flight processing to finish before completing stop', async () => {
+      vi.useRealTimers()
+
+      let resolveDispatch: () => void
+      const dispatchPromise = new Promise<void>((resolve) => {
+        resolveDispatch = resolve
+      })
+
+      const slowDeps = createMockDeps()
+      ;(slowDeps.dispatchEngine.dispatch as ReturnType<typeof vi.fn>).mockImplementation(() =>
+        dispatchPromise.then(() => ({
+          workerId: 'w1',
+          sessionName: 's1',
+          branch: 'b1',
+          success: true,
+        }))
+      )
+      ;(slowDeps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'queue',
+      })
+      ;(slowDeps.queue.dequeue as ReturnType<typeof vi.fn>)
+        .mockReturnValueOnce(
+          createMockOrchestratorEvent({ type: 'NEW_TASK', payload: { ticketId: 'slow-1' } })
+        )
+        .mockReturnValue(null)
+      ;(slowDeps.queue.size as ReturnType<typeof vi.fn>).mockReturnValue(0)
+
+      const slowOrch = new Orchestrator(createMockConfig(), slowDeps)
+
+      const event = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        idempotencyKey: 'slow-key',
+        payload: { ticketId: 'slow-1' },
+      })
+
+      // Start processing (will block on dispatch)
+      const processPromise = slowOrch.processEvent(event)
+
+      // Start shutdown while processing is in-flight
+      const stopPromise = slowOrch.stop()
+
+      // Resolve the dispatch to unblock
+      resolveDispatch!()
+      await processPromise
+      await stopPromise
+
+      expect(slowOrch.isRunning()).toBe(false)
+    })
+  })
+
+  describe('duplicate event detection', () => {
+    it('skips duplicate events with same idempotency key', async () => {
+      ;(deps.eventRouter.isDuplicate as ReturnType<typeof vi.fn>).mockReturnValue(true)
+
+      const event = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        idempotencyKey: 'already-seen',
+      })
+
+      await orchestrator.processEvent(event)
+
+      expect(deps.eventRouter.markSeen).not.toHaveBeenCalled()
+      expect(deps.queue.enqueue).not.toHaveBeenCalled()
+      expect(deps.dispatchEngine.dispatch).not.toHaveBeenCalled()
+    })
   })
 })
