@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: devpassword
       POSTGRES_DB: pipeline
     ports:
-      - '5432:5432'
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - pipeline-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
     image: redis:7-alpine
     container_name: pipeline-redis
     ports:
-      - '6379:6379'
+      - '${REDIS_PORT:-6379}:6379'
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -34,7 +34,145 @@ services:
     container_name: pipeline-pubsub
     command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
     ports:
-      - '8085:8085'
+      - '${PUBSUB_PORT:-8085}:8085'
+
+  # --- Application services (require --profile prod or --profile dev) ---
+
+  migrate:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-migrate
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.migrate
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-gateway:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-api-gateway
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_NAME: api-gateway
+    ports:
+      - '${API_PORT:-8080}:8080'
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      PIPELINE_API_KEY: ${PIPELINE_API_KEY:-dev-api-key}
+      APP_NAME: api-gateway
+      PORT: 8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  orchestrator:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-orchestrator
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_NAME: orchestrator
+    ports:
+      - '${ORCHESTRATOR_PORT:-8081}:8080'
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      PIPELINE_API_KEY: ${PIPELINE_API_KEY:-dev-api-key}
+      PIPELINE_API_URL: http://api-gateway:8080
+      NOTION_API_KEY: ${NOTION_API_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      APP_NAME: orchestrator
+      PORT: 8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  notion-sync:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-notion-sync
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_NAME: notion-sync
+    ports:
+      - '${NOTION_SYNC_PORT:-8082}:8080'
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      NOTION_API_KEY: ${NOTION_API_KEY:-}
+      APP_NAME: notion-sync
+      PORT: 8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  pr-checker:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-pr-checker
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_NAME: pr-checker
+    ports:
+      - '${PR_CHECKER_PORT:-8083}:8080'
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      APP_NAME: pr-checker
+      PORT: 8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  retry-worker:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-retry-worker
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_NAME: retry-worker
+    ports:
+      - '${RETRY_WORKER_PORT:-8084}:8080'
+    environment:
+      DATABASE_URL: postgres://pipeline:devpassword@postgres:5432/pipeline?sslmode=disable
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      APP_NAME: retry-worker
+      PORT: 8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  dashboard:
+    profiles: ['dev', 'prod']
+    container_name: pipeline-dashboard
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dashboard
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-8080}
+    ports:
+      - '${DASHBOARD_PORT:-5173}:80'
+    depends_on:
+      - api-gateway
 
 volumes:
   pipeline-postgres-data:

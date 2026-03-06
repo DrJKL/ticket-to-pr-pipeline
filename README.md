@@ -151,14 +151,40 @@ flowchart TB
 
 ## Quick Start
 
-### Prerequisites
+### Docker (Recommended)
 
-- Node.js 20+
+Only Docker is required -- no Node.js, pnpm, or dbmate installation needed.
+
+```bash
+git clone https://github.com/christian-byrne/ticket-to-pr-pipeline.git
+cd ticket-to-pr-pipeline
+cp docker/.env.example docker/.env   # add your API keys
+docker compose -f docker/docker-compose.yml --profile prod up --build -d
+```
+
+Dashboard: http://localhost:5173 | API: http://localhost:8080
+
+With pnpm installed, `pnpm run docker:up` is a shortcut for the above.
+
+```bash
+# View logs
+pnpm run docker:logs    # or: docker compose -f docker/docker-compose.yml --profile prod logs -f
+
+# Stop everything
+pnpm run docker:down    # or: docker compose -f docker/docker-compose.yml --profile prod down
+```
+
+> **Infra only:** `docker compose -f docker/docker-compose.yml up -d` starts just Postgres, Redis, and Pub/Sub (backward compatible).
+
+### Local Development (without Docker for app services)
+
+#### Prerequisites
+
+- Node.js 24+
 - pnpm 9+
-- Docker & Docker Compose
+- Docker & Docker Compose (for infrastructure)
+- dbmate (for migrations)
 - GCP CLI (`gcloud`) for production deployment
-
-### Local Development
 
 ```bash
 # Clone and install dependencies

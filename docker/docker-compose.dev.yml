@@ -1,0 +1,58 @@
+# Dev override: volume mounts + hot reload via tsx watch
+# Requires Docker Compose v2.24+ (for !reset syntax)
+# Usage: docker compose -f docker/docker-compose.yml -f docker/docker-compose.dev.yml --profile dev up
+
+services:
+  api-gateway:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint: ['/app/docker/entrypoint.dev.sh']
+
+  orchestrator:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint: ['/app/docker/entrypoint.dev.sh']
+
+  notion-sync:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint: ['/app/docker/entrypoint.dev.sh']
+
+  pr-checker:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint: ['/app/docker/entrypoint.dev.sh']
+
+  retry-worker:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint: ['/app/docker/entrypoint.dev.sh']
+
+  dashboard:
+    build: !reset null
+    image: node:24-alpine
+    volumes:
+      - ..:/app
+    working_dir: /app
+    entrypoint:
+      [
+        'sh',
+        '-c',
+        'corepack enable && corepack prepare pnpm@9.15.0 --activate && pnpm --filter
+        @pipeline/dashboard dev --host 0.0.0.0',
+      ]

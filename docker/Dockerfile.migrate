@@ -1,0 +1,10 @@
+# Migration runner using dbmate
+FROM ghcr.io/amacneil/dbmate:2 AS dbmate
+FROM alpine:3.20
+
+COPY --from=dbmate /usr/local/bin/dbmate /usr/local/bin/dbmate
+COPY db/migrations/ /app/db/migrations/
+
+WORKDIR /app
+
+CMD ["dbmate", "--migrations-dir", "/app/db/migrations", "--no-dump-schema", "up"]
