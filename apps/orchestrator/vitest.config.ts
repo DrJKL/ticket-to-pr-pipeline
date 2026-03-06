@@ -17,6 +17,7 @@ export default defineConfig({
         'src/**/index.ts',
         'src/**/*.d.ts',
         'src/types.ts',
+        'src/deps.ts',
         'tests/**',
       ],
     },

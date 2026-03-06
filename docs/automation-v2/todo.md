@@ -53,7 +53,7 @@
 - [x] Wave 4: Maintenance Loop (T16), Review Flow (T17)
 - [x] Wave 5: Orchestrator + E2E + Shadow Mode (T18)
 
-**Total: 19 modules, 898 tests (all passing), 7 DB migrations. Coverage: 100% statements, 100% functions, 100% lines, 95.7% branches.**
+**Total: 22 modules, 962 tests (all passing), 8 DB migrations. Coverage: 100% statements, 100% functions, 100% lines, 95.89% branches.**
 
 ## Phase: Validation & Deployment ← CURRENT
 
@@ -93,11 +93,22 @@
 - [x] Verify health check: `{"status":"ok","mode":"shadow"}`
 - [x] Verify all 5 Cloud Run services running (no impact on existing 4)
 
-### Wave D4: Gradual Rollout
+### Wave D4: Gradual Rollout ← CURRENT
 
-- [ ] Define rollout criteria: which workflows go live first (e.g., CodeRabbit triage — lowest risk)
-- [ ] Define rollback criteria and kill switch (env var flip to shadow)
-- [ ] Switch first workflow to `ORCHESTRATOR_MODE=live` with restricted scope
+- [x] Create OrchestratorControl (Redis-backed pause/resume per workflow) with 20 tests
+- [x] Create CostSnapshotService (GCP/Amp/dispatch cost tracking) with 14 tests
+- [x] Create CostAlerting (spike detection, balance alerts, cooldown dedup) with 15 tests
+- [x] Create cost_snapshots + orchestrator_control DB migration
+- [x] Add orchestrator API endpoints (/api/status, /api/pause, /api/resume, /api/costs, /api/alerts) with 15 tests
+- [x] Create deps.ts factory for real dependency injection
+- [x] Wire up index.ts with control, costs, alerting + graceful shutdown
+- [x] Create Dashboard Operations page (Vue 3): OrchestratorControls, CostDashboard, AlertBanner
+- [x] Create dashboard API client for orchestrator endpoints
+- [x] Add /operations route with nav link from main dashboard
+- [x] Define rollout criteria: code reviews + newly assigned Notion tickets go live first
+- [x] Define rollback criteria and kill switch: Redis-backed pause, env var flip, Cloud Run revision rollback
+- [ ] Add api-gateway proxy routes for orchestrator endpoints (/v1/orchestrator/*)
+- [ ] Switch first workflows to `ORCHESTRATOR_MODE=live` (code reviews + tickets) — NEEDS USER PERMISSION
 - [ ] Monitor for 48h, verify decisions match expectations
 - [ ] Expand to additional workflows
 
