@@ -18,40 +18,40 @@ Wire up the Orchestrator class with real dependency injection, add operational c
 
 ### WS1: Orchestrator DI + Lifecycle (apps/orchestrator)
 
-| Task | File | Description |
-|------|------|-------------|
-| T1 | `src/deps.ts` + `src/deps.test.ts` | Factory function `createOrchestratorDeps()` that wires real deps |
-| T2 | `src/control.ts` + `src/control.test.ts` | `OrchestratorControl` class with Redis-backed pause/resume per workflow |
-| T3 | `src/server.ts` + `src/server.test.ts` | Add `/api/status`, `/api/pause`, `/api/resume`, `/api/costs`, `/api/alerts` endpoints |
-| T4 | `src/index.ts` | Wire Orchestrator + deps + control + graceful shutdown |
-| T5 | `src/costs/cost-snapshot.ts` + test | Cost snapshot service: reads from `cost_snapshots` + `skill_executions` |
-| T6 | `src/costs/cost-alerting.ts` + test | Cost spike detection: daily > 2x 7-day avg AND > absolute threshold |
+| Task | File                                     | Description                                                                           |
+| ---- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| T1   | `src/deps.ts` + `src/deps.test.ts`       | Factory function `createOrchestratorDeps()` that wires real deps                      |
+| T2   | `src/control.ts` + `src/control.test.ts` | `OrchestratorControl` class with Redis-backed pause/resume per workflow               |
+| T3   | `src/server.ts` + `src/server.test.ts`   | Add `/api/status`, `/api/pause`, `/api/resume`, `/api/costs`, `/api/alerts` endpoints |
+| T4   | `src/index.ts`                           | Wire Orchestrator + deps + control + graceful shutdown                                |
+| T5   | `src/costs/cost-snapshot.ts` + test      | Cost snapshot service: reads from `cost_snapshots` + `skill_executions`               |
+| T6   | `src/costs/cost-alerting.ts` + test      | Cost spike detection: daily > 2x 7-day avg AND > absolute threshold                   |
 
 ### WS2: API Gateway Proxy (apps/api-gateway)
 
-| Task | File | Description |
-|------|------|-------------|
-| T7 | `src/routes/orchestrator.ts` + test | Proxy routes `/v1/orchestrator/*` → orchestrator Cloud Run service |
-| T8 | `src/routes/public.ts` | Add `/public/orchestrator/status` (read-only, no auth) |
+| Task | File                                | Description                                                        |
+| ---- | ----------------------------------- | ------------------------------------------------------------------ |
+| T7   | `src/routes/orchestrator.ts` + test | Proxy routes `/v1/orchestrator/*` → orchestrator Cloud Run service |
+| T8   | `src/routes/public.ts`              | Add `/public/orchestrator/status` (read-only, no auth)             |
 
 ### WS3: Dashboard UI (apps/dashboard)
 
-| Task | File | Description |
-|------|------|-------------|
-| T9 | `src/router.ts` | Add `/operations` route |
-| T10 | `src/views/OperationsView.vue` + test | Operations page layout with tabs |
-| T11 | `src/components/OrchestratorControls.vue` + test | Pause/resume per workflow, mode indicator, status |
-| T12 | `src/components/CostDashboard.vue` + test | GCP + Amp cost panels with daily trends |
-| T13 | `src/components/AlertBanner.vue` + test | Cost spike alert banner |
-| T14 | `src/lib/api/orchestrator.ts` + test | API client for orchestrator endpoints |
+| Task | File                                             | Description                                       |
+| ---- | ------------------------------------------------ | ------------------------------------------------- |
+| T9   | `src/router.ts`                                  | Add `/operations` route                           |
+| T10  | `src/views/OperationsView.vue` + test            | Operations page layout with tabs                  |
+| T11  | `src/components/OrchestratorControls.vue` + test | Pause/resume per workflow, mode indicator, status |
+| T12  | `src/components/CostDashboard.vue` + test        | GCP + Amp cost panels with daily trends           |
+| T13  | `src/components/AlertBanner.vue` + test          | Cost spike alert banner                           |
+| T14  | `src/lib/api/orchestrator.ts` + test             | API client for orchestrator endpoints             |
 
 ### WS4: Infrastructure & Docs
 
-| Task | File | Description |
-|------|------|-------------|
-| T15 | `db/migrations/` | `cost_snapshots` table migration |
-| T16 | `docs/automation-v2/runbook-orchestrator.md` | Update runbook with pause/resume, rollback, cost alerting |
-| T17 | `docs/automation-v2/todo.md` | Update with D4 tasks |
+| Task | File                                         | Description                                               |
+| ---- | -------------------------------------------- | --------------------------------------------------------- |
+| T15  | `db/migrations/`                             | `cost_snapshots` table migration                          |
+| T16  | `docs/automation-v2/runbook-orchestrator.md` | Update runbook with pause/resume, rollback, cost alerting |
+| T17  | `docs/automation-v2/todo.md`                 | Update with D4 tasks                                      |
 
 ## Rollback Criteria
 
@@ -64,7 +64,7 @@ Wire up the Orchestrator class with real dependency injection, add operational c
 
 1. T15 (DB migration) — no deps
 2. T2 (OrchestratorControl) — needs Redis, tested standalone
-3. T5, T6 (cost services) — need DB, tested standalone  
+3. T5, T6 (cost services) — need DB, tested standalone
 4. T1 (deps factory) — needs all above
 5. T3 (server endpoints) — needs control + costs
 6. T4 (index.ts wiring) — needs everything

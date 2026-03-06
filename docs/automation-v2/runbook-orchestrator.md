@@ -460,13 +460,13 @@ gcloud run services update orchestrator \
 
 Trigger a rollback if any of these conditions are met:
 
-| Condition | Threshold | Action |
-|-----------|-----------|--------|
-| Daily cost spike | > $50/day AND > 2x 7-day avg | Pause all, investigate |
-| Dispatch failure rate | > 30% over 1 hour | Pause affected workflow |
-| Crash loop | > 3 restarts in 10 min | Revert to shadow mode |
-| Queue depth | > 100 events | Pause ingestion |
-| Amp balance | < $20 remaining | Pause all dispatches |
+| Condition             | Threshold                    | Action                  |
+| --------------------- | ---------------------------- | ----------------------- |
+| Daily cost spike      | > $50/day AND > 2x 7-day avg | Pause all, investigate  |
+| Dispatch failure rate | > 30% over 1 hour            | Pause affected workflow |
+| Crash loop            | > 3 restarts in 10 min       | Revert to shadow mode   |
+| Queue depth           | > 100 events                 | Pause ingestion         |
+| Amp balance           | < $20 remaining              | Pause all dispatches    |
 
 ### Resuming After Pause
 
@@ -486,11 +486,11 @@ curl https://orchestrator-856475788601.us-central1.run.app/api/status
 
 ### Cost Sources
 
-| Source | Tracking Method |
-|--------|----------------|
+| Source                      | Tracking Method                                |
+| --------------------------- | ---------------------------------------------- |
 | GCP (Cloud Run, SQL, Redis) | BigQuery Billing Export → cost_snapshots table |
-| Amp (AI agent usage) | `amp usage` CLI → cost_snapshots table |
-| Dispatch (agent execution) | skill_executions.duration_ms × $0.01/min |
+| Amp (AI agent usage)        | `amp usage` CLI → cost_snapshots table         |
+| Dispatch (agent execution)  | skill_executions.duration_ms × $0.01/min       |
 
 ### Dashboard
 
