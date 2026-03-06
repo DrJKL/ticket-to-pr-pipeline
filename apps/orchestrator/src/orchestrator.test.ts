@@ -154,10 +154,197 @@ describe('Orchestrator', () => {
       expect(deps.notionPoller.poll).toHaveBeenCalled()
     })
 
+    it('GitHub poll callback classifies events and processes them', async () => {
+      const rawEvent = { type: 'pull_request', action: 'opened' }
+      const classified = createMockOrchestratorEvent({
+        id: 'gh-poll-1',
+        type: 'REVIEW_REQUEST',
+        payload: { prUrl: 'https://github.com/o/r/pull/1', repo: 'o/r' },
+      })
+
+      ;(deps.githubPoller.poll as ReturnType<typeof vi.fn>).mockResolvedValue([rawEvent])
+      ;(deps.eventRouter.classifyEvent as ReturnType<typeof vi.fn>).mockReturnValue(classified)
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.githubPollIntervalMs + 1)
+
+      expect(deps.githubPoller.poll).toHaveBeenCalled()
+      expect(deps.eventRouter.classifyEvent).toHaveBeenCalledWith(rawEvent)
+      expect(deps.reviewFlow.startReview).toHaveBeenCalledWith(
+        'https://github.com/o/r/pull/1',
+        'o/r'
+      )
+    })
+
+    it('Notion poll callback classifies events and processes them', async () => {
+      const rawEvent = { type: 'page', action: 'updated' }
+      const classified = createMockOrchestratorEvent({
+        id: 'notion-poll-1',
+        type: 'NEW_TASK',
+        source: 'notion',
+        payload: { ticketId: 'nt-1', title: 'New task from Notion' },
+      })
+
+      ;(deps.notionPoller.poll as ReturnType<typeof vi.fn>).mockResolvedValue([rawEvent])
+      ;(deps.eventRouter.classifyEvent as ReturnType<typeof vi.fn>).mockReturnValue(classified)
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.notionPollIntervalMs + 1)
+
+      expect(deps.notionPoller.poll).toHaveBeenCalled()
+      expect(deps.eventRouter.classifyEvent).toHaveBeenCalledWith(rawEvent)
+      expect(deps.dispatchEngine.dispatch).toHaveBeenCalled()
+    })
+
+    it('Notion poll callback processes multiple events from a single poll', async () => {
+      const rawEvents = [
+        { type: 'page', action: 'created' },
+        { type: 'page', action: 'updated' },
+      ]
+      const classified1 = createMockOrchestratorEvent({
+        id: 'np-1',
+        type: 'NEW_TASK',
+        idempotencyKey: 'np-key-1',
+        payload: { ticketId: 'nt-1' },
+      })
+      const classified2 = createMockOrchestratorEvent({
+        id: 'np-2',
+        type: 'NEW_TASK',
+        idempotencyKey: 'np-key-2',
+        payload: { ticketId: 'nt-2' },
+      })
+
+      ;(deps.notionPoller.poll as ReturnType<typeof vi.fn>).mockResolvedValue(rawEvents)
+      ;(deps.eventRouter.classifyEvent as ReturnType<typeof vi.fn>)
+        .mockReturnValueOnce(classified1)
+        .mockReturnValueOnce(classified2)
+      ;(deps.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.notionPollIntervalMs + 1)
+
+      expect(deps.eventRouter.classifyEvent).toHaveBeenCalledTimes(2)
+      expect(deps.dispatchEngine.dispatch).toHaveBeenCalledTimes(2)
+    })
+
+    it('Notion poll callback skips events that classifyEvent returns null for', async () => {
+      const rawEvents = [{ type: 'page', action: 'ignored' }]
+
+      ;(deps.notionPoller.poll as ReturnType<typeof vi.fn>).mockResolvedValue(rawEvents)
+      ;(deps.eventRouter.classifyEvent as ReturnType<typeof vi.fn>).mockReturnValue(null)
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.notionPollIntervalMs + 1)
+
+      expect(deps.notionPoller.poll).toHaveBeenCalled()
+      expect(deps.eventRouter.classifyEvent).toHaveBeenCalled()
+      expect(deps.dispatchEngine.dispatch).not.toHaveBeenCalled()
+    })
+
+    it('Notion poll callback catches and logs errors without crashing', async () => {
+      ;(deps.notionPoller.poll as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('Notion API down')
+      )
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.notionPollIntervalMs + 1)
+
+      // Should not throw — error is caught and logged
+      expect(deps.notionPoller.poll).toHaveBeenCalled()
+      // Orchestrator still running
+      expect(orchestrator.isRunning()).toBe(true)
+    })
+
+    it('GitHub poll callback catches and logs errors without crashing', async () => {
+      ;(deps.githubPoller.poll as ReturnType<typeof vi.fn>).mockRejectedValue(
+        new Error('GitHub API down')
+      )
+
+      await orchestrator.start()
+      await vi.advanceTimersByTimeAsync(config.githubPollIntervalMs + 1)
+
+      expect(deps.githubPoller.poll).toHaveBeenCalled()
+      expect(orchestrator.isRunning()).toBe(true)
+    })
+
+    it('poll callbacks do not run after orchestrator is stopped', async () => {
+      await orchestrator.start()
+      vi.useRealTimers()
+      await orchestrator.stop()
+      vi.useFakeTimers()
+      ;(deps.githubPoller.poll as ReturnType<typeof vi.fn>).mockClear()
+      ;(deps.notionPoller.poll as ReturnType<typeof vi.fn>).mockClear()
+
+      // Intervals were cleared, so advancing should not trigger polls
+      await vi.advanceTimersByTimeAsync(config.githubPollIntervalMs * 2)
+      expect(deps.githubPoller.poll).not.toHaveBeenCalled()
+      expect(deps.notionPoller.poll).not.toHaveBeenCalled()
+    })
+
     it('registers Slack webhook handler', async () => {
       await orchestrator.start()
 
       expect(orchestrator.isSlackWebhookRegistered()).toBe(true)
+    })
+
+    it('reassigns slackWebhookHandler when provided in deps', async () => {
+      const originalHandler = vi.fn()
+      const depsWithSlack = createMockDeps({
+        slackWebhookHandler: originalHandler,
+      })
+      const orch = new Orchestrator(config, depsWithSlack)
+
+      await orch.start()
+
+      // The handler should have been reassigned to a new function that calls processEvent
+      expect(orch.isSlackWebhookRegistered()).toBe(true)
+      // The handler was replaced — calling it should trigger processEvent path
+      expect(depsWithSlack.slackWebhookHandler).not.toBe(originalHandler)
+
+      vi.useRealTimers()
+      await orch.stop()
+      vi.useFakeTimers()
+    })
+
+    it('slackWebhookHandler reassignment calls processEvent when invoked', async () => {
+      const originalHandler = vi.fn()
+      const depsWithSlack = createMockDeps({
+        slackWebhookHandler: originalHandler,
+      })
+      ;(depsWithSlack.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      const orch = new Orchestrator(createMockConfig({ mode: 'shadow' }), depsWithSlack)
+      await orch.start()
+
+      // Invoke the reassigned handler with a mock event
+      const event = createMockOrchestratorEvent({
+        type: 'NEW_TASK',
+        payload: { ticketId: 'slack-wh-1' },
+      })
+      depsWithSlack.slackWebhookHandler!(event)
+
+      // Give the void promise time to settle
+      await vi.advanceTimersByTimeAsync(10)
+
+      // Should have logged a shadow action via processEvent
+      const log = orch.getShadowLog()
+      expect(log).toEqual(
+        expect.arrayContaining([expect.objectContaining({ actionType: 'DISPATCH_INTAKE' })])
+      )
+
+      vi.useRealTimers()
+      await orch.stop()
+      vi.useFakeTimers()
     })
 
     it('recovers in-flight pipelines from DB on startup', async () => {
