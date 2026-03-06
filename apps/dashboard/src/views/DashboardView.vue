@@ -10,6 +10,7 @@ import TicketCard from '@/components/TicketCard.vue'
 import TicketDetail from '@/components/TicketDetail.vue'
 import StateFilter from '@/components/StateFilter.vue'
 import StateSummary from '@/components/StateSummary.vue'
+import { RouterLink } from 'vue-router'
 import {
   RefreshCw,
   CheckCircle2,
@@ -21,6 +22,7 @@ import {
   Moon,
   Sun,
   Keyboard,
+  Activity,
 } from 'lucide-vue-next'
 
 type SortField = 'updated' | 'created' | 'state' | 'title'
@@ -343,6 +345,11 @@ onUnmounted(() => {
           </div>
 
           <div class="flex items-center gap-3">
+            <RouterLink to="/operations">
+              <Button variant="ghost" size="sm" title="Operations">
+                <Activity class="h-4 w-4" />
+              </Button>
+            </RouterLink>
             <Button
               variant="ghost"
               size="sm"

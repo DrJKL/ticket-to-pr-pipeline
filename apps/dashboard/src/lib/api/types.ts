@@ -59,3 +59,5 @@ export interface HealthResponse {
   status: 'healthy' | 'unhealthy'
   timestamp: string
 }
+
+export type WorkflowType = 'all' | 'reviews' | 'tickets'

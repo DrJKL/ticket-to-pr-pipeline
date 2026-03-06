@@ -29,7 +29,7 @@ export interface CostSnapshot {
   createdAt: Date
 }
 
-const COST_PER_MS = 0.01 / 60000 // $0.01/min same as skill-tracker
+const COST_PER_MS = 0.01 / 60000
 
 export class CostSnapshotService {
   private pool: Pool
@@ -50,7 +50,6 @@ export class CostSnapshotService {
       this.getDispatchCosts(dayAgo, weekAgo, monthAgo),
     ])
 
-    // Get Amp balance from latest snapshot metadata
     const balanceResult = await this.pool.query(
       `SELECT metadata FROM cost_snapshots WHERE source = 'amp' ORDER BY created_at DESC LIMIT 1`
     )
@@ -72,14 +71,9 @@ export class CostSnapshotService {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 
     const result = await this.pool.query(
-      `SELECT 
-        date_trunc('day', period_start) as date,
-        source,
-        SUM(amount_usd) as total
-       FROM cost_snapshots 
-       WHERE period_start >= $1
-       GROUP BY date_trunc('day', period_start), source
-       ORDER BY date`,
+      `SELECT date_trunc('day', period_start) as date, source, SUM(amount_usd) as total
+       FROM cost_snapshots WHERE period_start >= $1
+       GROUP BY date_trunc('day', period_start), source ORDER BY date`,
       [since]
     )
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { OrchestratorControl } from './control.js'
-import type { RedisLike, PauseState } from './control.js'
+import type { RedisLike } from './control.js'
 
 vi.mock('@pipeline/logger', () => ({
   createLogger: () => ({

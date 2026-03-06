@@ -25,7 +25,7 @@ const DEFAULT_THRESHOLDS: AlertThresholds = {
   dailyAbsoluteUsd: 50,
   dailyMultiplier: 2.0,
   ampBalanceLowUsd: 50,
-  alertCooldownMs: 4 * 60 * 60 * 1000, // 4 hours
+  alertCooldownMs: 4 * 60 * 60 * 1000,
 }
 
 export class CostAlerting {
@@ -40,7 +40,6 @@ export class CostAlerting {
   evaluate(params: { dailyCost: number; weeklyAvgDaily: number; ampBalance: number }): CostAlert[] {
     const newAlerts: CostAlert[] = []
 
-    // Spike: daily cost > multiplier * 7-day avg AND > absolute threshold
     if (
       params.dailyCost > this.thresholds.dailyMultiplier * params.weeklyAvgDaily &&
       params.dailyCost > this.thresholds.dailyAbsoluteUsd
@@ -56,7 +55,6 @@ export class CostAlerting {
       if (alert) newAlerts.push(alert)
     }
 
-    // Threshold: daily cost > absolute threshold
     if (params.dailyCost > this.thresholds.dailyAbsoluteUsd) {
       const alert = this.createAlert(
         'threshold',
@@ -69,7 +67,6 @@ export class CostAlerting {
       if (alert) newAlerts.push(alert)
     }
 
-    // Amp balance low
     if (params.ampBalance > 0 && params.ampBalance < this.thresholds.ampBalanceLowUsd) {
       const alert = this.createAlert(
         'balance_low',
@@ -117,7 +114,7 @@ export class CostAlerting {
     const now = Date.now()
 
     if (now - lastTime < this.thresholds.alertCooldownMs) {
-      return null // Still in cooldown
+      return null
     }
 
     const alert: CostAlert = {

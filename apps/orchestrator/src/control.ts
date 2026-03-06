@@ -41,10 +41,10 @@ export class OrchestratorControl {
     actor: string = 'system',
     reason?: string
   ): Promise<PauseState> {
+    this.localState[workflow] = true
     if (this.redis) {
       await this.redis.hset(PAUSE_KEY, workflow, 'true')
     }
-    this.localState[workflow] = true
 
     if (workflow === 'all') {
       this.localState.reviews = true
@@ -55,16 +55,8 @@ export class OrchestratorControl {
       }
     }
 
-    const entry: ControlAuditEntry = {
-      action: 'pause',
-      workflow,
-      actor,
-      timestamp: new Date(),
-      reason,
-    }
-    this.auditLog.push(entry)
+    this.auditLog.push({ action: 'pause', workflow, actor, timestamp: new Date(), reason })
     logger.info({ workflow, actor, reason }, 'Workflow paused')
-
     return this.getState()
   }
 
@@ -73,10 +65,10 @@ export class OrchestratorControl {
     actor: string = 'system',
     reason?: string
   ): Promise<PauseState> {
+    this.localState[workflow] = false
     if (this.redis) {
       await this.redis.hset(PAUSE_KEY, workflow, 'false')
     }
-    this.localState[workflow] = false
 
     if (workflow === 'all') {
       this.localState.reviews = false
@@ -87,16 +79,8 @@ export class OrchestratorControl {
       }
     }
 
-    const entry: ControlAuditEntry = {
-      action: 'resume',
-      workflow,
-      actor,
-      timestamp: new Date(),
-      reason,
-    }
-    this.auditLog.push(entry)
+    this.auditLog.push({ action: 'resume', workflow, actor, timestamp: new Date(), reason })
     logger.info({ workflow, actor, reason }, 'Workflow resumed')
-
     return this.getState()
   }
 
