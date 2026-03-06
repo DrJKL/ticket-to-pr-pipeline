@@ -30,9 +30,11 @@ export PIPELINE_API_KEY="..."  # Get from GCP Secret Manager or ask admin
 
 ## Workflow
 
-### 0. Checkout PR Branch (if not already on it)
+### 0. Checkout PR Branch (MANDATORY)
 
-If given a PR URL/number and not already on the branch, check it out:
+**IMPORTANT: Do NOT use `gh api repos/.../contents` or any other remote API to read file contents. Always work from a local checkout. It is faster for multiple file reads, enables grep and broad context checks, and produces more reliable verification.**
+
+You MUST have a local working copy of the PR branch before proceeding to any later step. Check it out:
 
 ```bash
 # Extract PR info
