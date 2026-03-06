@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createMockOrchestratorEvent, resetOrchestratorCounter } from '@pipeline/shared'
 import { PriorityQueue } from './priority-queue.js'
 
@@ -799,7 +799,7 @@ describe('PriorityQueue', () => {
       expect(queue.size()).toBe(0)
     })
 
-    it('should process 1000 items maintaining strict priority then FIFO order', () => {
+    it('should process 1000 items maintaining strict priority and FIFO order', () => {
       const events: ReturnType<typeof createMockOrchestratorEvent>[] = []
       for (let i = 0; i < 1000; i++) {
         events.push(createMockOrchestratorEvent({ priority: (i % 5) + 1 }))
@@ -827,6 +827,284 @@ describe('PriorityQueue', () => {
         expect(item.priority).toBeGreaterThanOrEqual(lastPriority)
         lastPriority = item.priority
       }
+    })
+  })
+
+  describe('Redis persistence', () => {
+    function createMockRedis() {
+      return {
+        zadd: vi.fn().mockResolvedValue(1),
+        zrem: vi.fn().mockResolvedValue(1),
+        zrange: vi.fn().mockResolvedValue([]),
+        get: vi.fn().mockResolvedValue(null),
+        set: vi.fn().mockResolvedValue('OK'),
+        sadd: vi.fn().mockResolvedValue(1),
+        srem: vi.fn().mockResolvedValue(1),
+        sismember: vi.fn().mockResolvedValue(0),
+      }
+    }
+
+    describe('persistEnqueue', () => {
+      it('calls zadd, set, and sadd when Redis is available', () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+        const event = createMockOrchestratorEvent({ priority: 2 })
+
+        q.enqueue(event)
+
+        expect(redis.zadd).toHaveBeenCalledWith('test:queue', expect.any(Number), event.id)
+        expect(redis.set).toHaveBeenCalledWith(
+          `test:queue:events:${event.id}`,
+          JSON.stringify(event)
+        )
+        expect(redis.sadd).toHaveBeenCalledWith('test:queue:idempotency', event.idempotencyKey)
+      })
+
+      it('does not throw when no Redis is configured', () => {
+        const q = new PriorityQueue()
+        const event = createMockOrchestratorEvent()
+
+        expect(() => q.enqueue(event)).not.toThrow()
+      })
+
+      it('catches Redis failure silently', () => {
+        const redis = createMockRedis()
+        redis.zadd.mockImplementation(() => {
+          throw new Error('connection refused')
+        })
+        const q = new PriorityQueue({ redis })
+        const event = createMockOrchestratorEvent()
+
+        expect(() => q.enqueue(event)).not.toThrow()
+        expect(q.size()).toBe(1)
+      })
+    })
+
+    describe('persistDequeue', () => {
+      it('calls zrem and srem when Redis is available', () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+        q.dequeue()
+
+        expect(redis.zrem).toHaveBeenCalledWith('test:queue', event.id)
+        expect(redis.srem).toHaveBeenCalledWith('test:queue:idempotency', event.idempotencyKey)
+      })
+
+      it('does not throw when no Redis is configured', () => {
+        const q = new PriorityQueue()
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+        expect(() => q.dequeue()).not.toThrow()
+      })
+
+      it('catches Redis failure silently', () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis })
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+
+        redis.zrem.mockImplementation(() => {
+          throw new Error('connection refused')
+        })
+
+        expect(() => q.dequeue()).not.toThrow()
+      })
+    })
+
+    describe('persistRemove', () => {
+      it('calls zrem and srem when Redis is available', () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+        redis.zrem.mockClear()
+        redis.srem.mockClear()
+
+        q.remove(event.id)
+
+        expect(redis.zrem).toHaveBeenCalledWith('test:queue', event.id)
+        expect(redis.srem).toHaveBeenCalledWith('test:queue:idempotency', event.idempotencyKey)
+      })
+
+      it('does not throw when no Redis is configured', () => {
+        const q = new PriorityQueue()
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+        expect(() => q.remove(event.id)).not.toThrow()
+      })
+
+      it('catches Redis failure silently', () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis })
+        const event = createMockOrchestratorEvent()
+
+        q.enqueue(event)
+
+        redis.zrem.mockImplementation(() => {
+          throw new Error('connection refused')
+        })
+
+        expect(() => q.remove(event.id)).not.toThrow()
+      })
+    })
+
+    describe('restore', () => {
+      it('returns immediately when no Redis is configured', async () => {
+        const q = new PriorityQueue()
+        await expect(q.restore()).resolves.toBeUndefined()
+        expect(q.size()).toBe(0)
+      })
+
+      it('restores events from Redis sorted set', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+
+        const event1 = createMockOrchestratorEvent({ id: 'restored-1', priority: 2 })
+        const event2 = createMockOrchestratorEvent({ id: 'restored-2', priority: 1 })
+        const score1 = 2_000_001
+        const score2 = 1_000_002
+
+        redis.zrange.mockResolvedValue(['restored-1', String(score1), 'restored-2', String(score2)])
+        redis.get.mockImplementation((key: string) => {
+          if (key === 'test:queue:events:restored-1') return Promise.resolve(JSON.stringify(event1))
+          if (key === 'test:queue:events:restored-2') return Promise.resolve(JSON.stringify(event2))
+          return Promise.resolve(null)
+        })
+
+        await q.restore()
+
+        expect(q.size()).toBe(2)
+        // Lower score (higher priority) should come first
+        const first = q.dequeue()
+        expect(first!.id).toBe('restored-2')
+        const second = q.dequeue()
+        expect(second!.id).toBe('restored-1')
+      })
+
+      it('restores idempotency keys so duplicates are rejected', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+
+        const event = createMockOrchestratorEvent({
+          id: 'restored-idem',
+          idempotencyKey: 'unique-key-1',
+          priority: 1,
+        })
+        const score = 1_000_001
+
+        redis.zrange.mockResolvedValue(['restored-idem', String(score)])
+        redis.get.mockResolvedValue(JSON.stringify(event))
+
+        await q.restore()
+
+        const duplicate = createMockOrchestratorEvent({ idempotencyKey: 'unique-key-1' })
+        const result = q.enqueue(duplicate)
+
+        expect(result.accepted).toBe(false)
+        expect(result.reason).toMatch(/duplicate/i)
+      })
+
+      it('updates sequence counter to max restored sequence', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+
+        const event = createMockOrchestratorEvent({ id: 'seq-test', priority: 3 })
+        const score = 3_000_050 // sequence = 50
+
+        redis.zrange.mockResolvedValue(['seq-test', String(score)])
+        redis.get.mockResolvedValue(JSON.stringify(event))
+
+        await q.restore()
+
+        // Enqueue a new event — its sequence should be > 50
+        const newEvent = createMockOrchestratorEvent({ priority: 3 })
+        q.enqueue(newEvent)
+
+        // Dequeue both: restored event (score 3_000_050) should come first,
+        // new event (score 3_000_051+) should come second
+        const first = q.dequeue()
+        const second = q.dequeue()
+        expect(first!.id).toBe('seq-test')
+        expect(second!.id).toBe(newEvent.id)
+      })
+
+      it('skips entries with missing event JSON', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+
+        const event = createMockOrchestratorEvent({ id: 'exists', priority: 1 })
+
+        redis.zrange.mockResolvedValue([
+          'missing-event',
+          String(1_000_001),
+          'exists',
+          String(1_000_002),
+        ])
+        redis.get.mockImplementation((key: string) => {
+          if (key === 'test:queue:events:exists') return Promise.resolve(JSON.stringify(event))
+          return Promise.resolve(null)
+        })
+
+        await q.restore()
+
+        expect(q.size()).toBe(1)
+        expect(q.dequeue()!.id).toBe('exists')
+      })
+
+      it('handles Redis failure gracefully and continues in-memory', async () => {
+        const redis = createMockRedis()
+        redis.zrange.mockRejectedValue(new Error('Redis down'))
+        const q = new PriorityQueue({ redis })
+
+        await expect(q.restore()).resolves.toBeUndefined()
+        expect(q.size()).toBe(0)
+
+        // Queue still works in-memory
+        const event = createMockOrchestratorEvent()
+        q.enqueue(event)
+        expect(q.size()).toBe(1)
+      })
+
+      it('parses createdAt as Date from JSON', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis, key: 'test:queue' })
+
+        const now = new Date('2025-06-15T12:00:00.000Z')
+        const event = createMockOrchestratorEvent({ id: 'date-test', priority: 1 })
+        event.createdAt = now
+
+        redis.zrange.mockResolvedValue(['date-test', String(1_000_001)])
+        redis.get.mockResolvedValue(JSON.stringify(event))
+
+        await q.restore()
+
+        const restored = q.dequeue()
+        expect(restored!.createdAt).toBeInstanceOf(Date)
+        expect(restored!.createdAt.toISOString()).toBe('2025-06-15T12:00:00.000Z')
+      })
+
+      it('uses default key when none provided', async () => {
+        const redis = createMockRedis()
+        const q = new PriorityQueue({ redis })
+
+        redis.zrange.mockResolvedValue([])
+
+        await q.restore()
+
+        expect(redis.zrange).toHaveBeenCalledWith(
+          'orchestrator:priority-queue',
+          0,
+          -1,
+          'WITHSCORES'
+        )
+      })
     })
   })
 })

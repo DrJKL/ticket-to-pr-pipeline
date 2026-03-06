@@ -338,4 +338,449 @@ describe('GitHubPoller', () => {
       await poll1
     })
   })
+
+  describe('toEvent (via poll)', () => {
+    it('converts coderabbit PR to CODERABBIT_TASK event', async () => {
+      const pr = createMockGitHubPR({
+        number: 10,
+        user: { login: 'coderabbitai[bot]' },
+        requested_reviewers: [{ login: 'c-byrne' }],
+        labels: [{ name: 'auto' }],
+        head: { ref: 'cb-fix', sha: 'sha-cb' },
+        base: { ref: 'main' },
+        html_url: 'https://github.com/owner/repo/pull/10',
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(1)
+      expect(events[0]).toMatchObject({
+        type: 'CODERABBIT_TASK',
+        source: 'github',
+        payload: {
+          repo: 'owner/repo',
+          number: 10,
+          author: 'coderabbitai[bot]',
+          labels: ['auto'],
+          ciStatus: 'success',
+          url: 'https://github.com/owner/repo/pull/10',
+          head: { ref: 'cb-fix', sha: 'sha-cb' },
+          base: { ref: 'main' },
+        },
+        idempotencyKey: 'CODERABBIT_TASK:owner/repo#10',
+      })
+    })
+
+    it('converts review_request PR to REVIEW_REQUEST event with priority 1', async () => {
+      const pr = createMockGitHubPR({
+        number: 20,
+        user: { login: 'someone' },
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(1)
+      expect(events[0].type).toBe('REVIEW_REQUEST')
+      expect(events[0].priority).toBe(1)
+      expect(events[0].idempotencyKey).toBe('REVIEW_REQUEST:owner/repo#20')
+    })
+
+    it('converts own_pr to NEW_TASK event with priority 3', async () => {
+      const pr = createMockGitHubPR({
+        number: 30,
+        user: { login: 'c-byrne' },
+        requested_reviewers: [],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(1)
+      expect(events[0].type).toBe('NEW_TASK')
+      expect(events[0].priority).toBe(3)
+      expect(events[0].idempotencyKey).toBe('NEW_TASK:owner/repo#30')
+    })
+
+    it('event has id, source, and createdAt', async () => {
+      const pr = createMockGitHubPR({
+        user: { login: 'c-byrne' },
+        requested_reviewers: [],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await poller.poll()
+
+      expect(events[0].id).toMatch(/^ghp-\d+$/)
+      expect(events[0].source).toBe('github')
+      expect(events[0].createdAt).toBeInstanceOf(Date)
+    })
+  })
+
+  describe('toIssueEvent (via poll)', () => {
+    it('converts coderabbit issue to CODERABBIT_TASK event with priority 3', async () => {
+      const issue = createMockGitHubIssue({
+        number: 5,
+        user: { login: 'coderabbitai[bot]' },
+        labels: [{ name: 'coderabbit' }],
+        html_url: 'https://github.com/owner/repo/issues/5',
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(1)
+      expect(events[0]).toMatchObject({
+        type: 'CODERABBIT_TASK',
+        source: 'github',
+        priority: 3,
+        payload: {
+          repo: 'owner/repo',
+          number: 5,
+          author: 'coderabbitai[bot]',
+          labels: ['coderabbit'],
+          url: 'https://github.com/owner/repo/issues/5',
+        },
+        idempotencyKey: 'CODERABBIT_TASK:owner/repo#5',
+      })
+    })
+
+    it('converts regular issue to NEW_TASK event with priority 3', async () => {
+      const issue = createMockGitHubIssue({
+        number: 6,
+        user: { login: 'human-user' },
+        html_url: 'https://github.com/owner/repo/issues/6',
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(1)
+      expect(events[0].type).toBe('NEW_TASK')
+      expect(events[0].priority).toBe(3)
+      expect(events[0].idempotencyKey).toBe('NEW_TASK:owner/repo#6')
+      expect(events[0].payload).toMatchObject({
+        repo: 'owner/repo',
+        number: 6,
+        author: 'human-user',
+      })
+    })
+  })
+
+  describe('handleApiError (via pollPRs/pollIssues)', () => {
+    it('handles error without status code (unexpected)', async () => {
+      octokit.rest.pulls.list.mockRejectedValue(new Error('network fail'))
+
+      const result = await poller.pollPRs('owner/repo')
+
+      expect(result).toEqual([])
+    })
+
+    it('handles non-403 non-5xx status as unexpected error', async () => {
+      const error = Object.assign(new Error('not found'), { status: 404 })
+      octokit.rest.pulls.list.mockRejectedValue(error)
+
+      const result = await poller.pollPRs('owner/repo')
+
+      expect(result).toEqual([])
+    })
+
+    it('handles issue API errors gracefully', async () => {
+      const error = Object.assign(new Error('rate limit'), { status: 403 })
+      octokit.rest.issues.list.mockRejectedValue(error)
+
+      const result = await poller.pollIssues('owner/repo')
+
+      expect(result).toEqual([])
+    })
+
+    it('handles issue API 5xx errors gracefully', async () => {
+      const error = Object.assign(new Error('server error'), { status: 500 })
+      octokit.rest.issues.list.mockRejectedValue(error)
+
+      const result = await poller.pollIssues('owner/repo')
+
+      expect(result).toEqual([])
+    })
+
+    it('handles issue API error without status', async () => {
+      octokit.rest.issues.list.mockRejectedValue(new Error('timeout'))
+
+      const result = await poller.pollIssues('owner/repo')
+
+      expect(result).toEqual([])
+    })
+  })
+
+  describe('poll() full orchestration', () => {
+    it('returns events for both new PRs and issues combined', async () => {
+      const pr = createMockGitHubPR({
+        number: 1,
+        user: { login: 'someone' },
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      const issue = createMockGitHubIssue({
+        number: 2,
+        user: { login: 'human' },
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const events = await poller.poll()
+
+      expect(events).toHaveLength(2)
+      expect(events[0].type).toBe('REVIEW_REQUEST')
+      expect(events[1].type).toBe('NEW_TASK')
+    })
+
+    it('handles multiple repos', async () => {
+      const multiRepoPoller = new GitHubPoller({
+        octokit,
+        config: { ...DEFAULT_CONFIG, repos: ['owner/repo1', 'owner/repo2'] },
+      })
+
+      const pr1 = createMockGitHubPR({
+        number: 1,
+        user: { login: 'c-byrne' },
+        requested_reviewers: [],
+      })
+      const pr2 = createMockGitHubPR({
+        number: 2,
+        user: { login: 'c-byrne' },
+        requested_reviewers: [],
+      })
+      octokit.rest.pulls.list
+        .mockResolvedValueOnce({ data: [pr1] })
+        .mockResolvedValueOnce({ data: [pr2] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await multiRepoPoller.poll()
+
+      expect(events).toHaveLength(2)
+      expect(octokit.rest.pulls.list).toHaveBeenCalledTimes(2)
+      expect(octokit.rest.issues.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('returns empty array when no PRs or issues found', async () => {
+      octokit.rest.pulls.list.mockResolvedValue({ data: [] })
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      const events = await poller.poll()
+
+      expect(events).toEqual([])
+    })
+
+    it('resets polling flag even if error occurs', async () => {
+      octokit.rest.pulls.list.mockRejectedValue(new Error('fail'))
+      octokit.rest.issues.list.mockResolvedValue({ data: [] })
+
+      // poll() catches internally via pollPRs, so it shouldn't throw
+      const events = await poller.poll()
+      expect(events).toEqual([])
+
+      // Verify we can poll again (polling flag was reset)
+      octokit.rest.pulls.list.mockResolvedValue({ data: [] })
+      const events2 = await poller.poll()
+      expect(events2).toEqual([])
+    })
+  })
+
+  describe('detectChanges with Redis edge cases', () => {
+    it('falls back to in-memory when Redis sismember fails', async () => {
+      const redis = {
+        ...createMockRedis(),
+        sadd: vi.fn().mockResolvedValue(1),
+        sismember: vi.fn().mockRejectedValue(new Error('Redis down')),
+      }
+      const pollerWithRedis = new GitHubPoller({ octokit, redis, config: DEFAULT_CONFIG })
+
+      const pr = createMockGitHubPR({
+        number: 99,
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+
+      const prs = await pollerWithRedis.pollPRs('owner/repo')
+
+      // First call: sismember fails, falls back to in-memory (not known), sadd succeeds
+      const newPRs = await pollerWithRedis.detectChanges(prs, 'pr')
+      expect(newPRs).toHaveLength(1)
+    })
+
+    it('falls back to in-memory when Redis sadd fails', async () => {
+      const redis = {
+        ...createMockRedis(),
+        sadd: vi.fn().mockRejectedValue(new Error('Redis down')),
+        sismember: vi.fn().mockResolvedValue(0),
+      }
+      const pollerWithRedis = new GitHubPoller({ octokit, redis, config: DEFAULT_CONFIG })
+
+      const pr = createMockGitHubPR({
+        number: 88,
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+
+      const prs = await pollerWithRedis.pollPRs('owner/repo')
+      const newPRs = await pollerWithRedis.detectChanges(prs, 'pr')
+      expect(newPRs).toHaveLength(1)
+
+      // Second call: sismember returns 0 but in-memory set should have it
+      // Reset sismember to also fail so it falls back to in-memory
+      redis.sismember.mockRejectedValue(new Error('Redis down'))
+      const prs2 = await pollerWithRedis.pollPRs('owner/repo')
+      const newPRs2 = await pollerWithRedis.detectChanges(prs2, 'pr')
+      expect(newPRs2).toHaveLength(0)
+    })
+
+    it('uses knownIssues set for issue dedup (not knownPRs)', async () => {
+      const issue = createMockGitHubIssue({
+        number: 50,
+        user: { login: 'human' },
+      })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const issues = await poller.pollIssues('owner/repo')
+      const newIssues = await poller.detectChanges(issues, 'issue')
+      expect(newIssues).toHaveLength(1)
+
+      // Same issue again should be deduped
+      const issues2 = await poller.pollIssues('owner/repo')
+      const newIssues2 = await poller.detectChanges(issues2, 'issue')
+      expect(newIssues2).toHaveLength(0)
+
+      // A PR with the same number should still be new (different set)
+      const pr = createMockGitHubPR({
+        number: 50,
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      const prs = await poller.pollPRs('owner/repo')
+      const newPRs = await poller.detectChanges(prs, 'pr')
+      expect(newPRs).toHaveLength(1)
+    })
+
+    it('falls back to in-memory for issues when Redis sismember fails', async () => {
+      const redis = {
+        ...createMockRedis(),
+        sadd: vi.fn().mockResolvedValue(1),
+        sismember: vi.fn().mockRejectedValue(new Error('Redis down')),
+      }
+      const pollerWithRedis = new GitHubPoller({ octokit, redis, config: DEFAULT_CONFIG })
+
+      const issue = createMockGitHubIssue({
+        number: 77,
+        user: { login: 'human' },
+      })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const issues = await pollerWithRedis.pollIssues('owner/repo')
+      const newIssues = await pollerWithRedis.detectChanges(issues, 'issue')
+      expect(newIssues).toHaveLength(1)
+    })
+
+    it('falls back to in-memory for issues when Redis sadd fails', async () => {
+      const redis = {
+        ...createMockRedis(),
+        sadd: vi.fn().mockRejectedValue(new Error('Redis down')),
+        sismember: vi.fn().mockResolvedValue(0),
+      }
+      const pollerWithRedis = new GitHubPoller({ octokit, redis, config: DEFAULT_CONFIG })
+
+      const issue = createMockGitHubIssue({
+        number: 66,
+        user: { login: 'human' },
+      })
+      octokit.rest.issues.list.mockResolvedValue({ data: [issue] })
+
+      const issues = await pollerWithRedis.pollIssues('owner/repo')
+      const newIssues = await pollerWithRedis.detectChanges(issues, 'issue')
+      expect(newIssues).toHaveLength(1)
+
+      // Second call with sismember also failing should use in-memory
+      redis.sismember.mockRejectedValue(new Error('Redis down'))
+      const issues2 = await pollerWithRedis.pollIssues('owner/repo')
+      const newIssues2 = await pollerWithRedis.detectChanges(issues2, 'issue')
+      expect(newIssues2).toHaveLength(0)
+    })
+  })
+
+  describe('CI status fetch failure', () => {
+    it('sets ciStatus to unknown when getCombinedStatusForRef fails', async () => {
+      const pr = createMockGitHubPR({
+        number: 40,
+        user: { login: 'someone' },
+        requested_reviewers: [{ login: 'c-byrne' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [pr] })
+      octokit.rest.repos.getCombinedStatusForRef.mockRejectedValue(new Error('status check failed'))
+
+      const result = await poller.pollPRs('owner/repo')
+
+      expect(result).toHaveLength(1)
+      expect(result[0].ciStatus).toBe('unknown')
+    })
+  })
+
+  describe('PR filtering', () => {
+    it('skips PRs where user is neither reviewer nor author', async () => {
+      const unrelatedPR = createMockGitHubPR({
+        number: 999,
+        user: { login: 'stranger' },
+        requested_reviewers: [{ login: 'other-reviewer' }],
+      })
+      const myPR = createMockGitHubPR({
+        number: 100,
+        user: { login: 'c-byrne' },
+        requested_reviewers: [],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [unrelatedPR, myPR] })
+
+      const result = await poller.pollPRs('owner/repo')
+
+      expect(result).toHaveLength(1)
+      expect(result[0].number).toBe(100)
+    })
+
+    it('skips all PRs if none are relevant to the user', async () => {
+      const unrelatedPR = createMockGitHubPR({
+        number: 1,
+        user: { login: 'stranger' },
+        requested_reviewers: [{ login: 'other-reviewer' }],
+      })
+      octokit.rest.pulls.list.mockResolvedValue({ data: [unrelatedPR] })
+
+      const result = await poller.pollPRs('owner/repo')
+
+      expect(result).toHaveLength(0)
+    })
+  })
+
+  describe('issue filtering', () => {
+    it('skips pull requests returned by issues endpoint', async () => {
+      const realIssue = createMockGitHubIssue({
+        number: 1,
+        user: { login: 'human' },
+      })
+      const prAsIssue = createMockGitHubIssue({
+        number: 2,
+        user: { login: 'human' },
+        pull_request: { url: 'https://api.github.com/repos/owner/repo/pulls/2' },
+      })
+      octokit.rest.issues.list.mockResolvedValue({ data: [realIssue, prAsIssue] })
+
+      const result = await poller.pollIssues('owner/repo')
+
+      expect(result).toHaveLength(1)
+      expect(result[0].number).toBe(1)
+    })
+  })
 })
