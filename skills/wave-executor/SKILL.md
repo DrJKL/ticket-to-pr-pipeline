@@ -34,6 +34,7 @@ This skill works with any phased structure: waves, phases, milestones, stages, s
 Before touching any code:
 
 ### 0a. Read Everything
+
 - Read the FULL plan/roadmap/checklist — every wave, every task, every note
 - Read AGENTS.md, README, CONTRIBUTING, architecture docs
 - Read package.json / cargo.toml / go.mod — understand tooling, scripts, deps
@@ -41,12 +42,14 @@ Before touching any code:
 - Identify the project structure (monorepo? NX workspace? single package?)
 
 ### 0b. NX Monorepo Check
+
 - If already NX: use `nx affected`, `nx graph`, per-project testing, NX generators
 - If NOT NX: assess whether it should be — **we strongly prefer NX monorepos**
 - If conversion is feasible and beneficial, propose it as Wave 0 (but don't block on approval)
 - NX commands throughout: `nx run-many --target=test`, `nx affected --target=lint`, `nx run <project>:test`
 
 ### 0c. Validate Plan Currency
+
 - Do file paths in the plan still exist?
 - Has the codebase drifted since the plan was written?
 - Flag stale references, adapt on the fly — don't block on it
@@ -59,6 +62,7 @@ Before touching any code:
 ## Development Philosophy
 
 ### Testing (Mandatory for All Code Changes)
+
 - TDD is required: Red-Green-Refactor for every feature and bugfix
 - 100% code coverage target (lines, branches, functions, statements)
 - Every edge case: null, empty, boundary, overflow, unicode, concurrent, malformed
@@ -75,12 +79,14 @@ Before touching any code:
 - Smoke tests for service health and startup verification
 
 ### Quality Gates (Run Before Every Commit)
+
 - Format: zero issues
 - Lint: zero errors
 - Typecheck: zero errors
 - All tests pass with coverage ≥95% (target 100%)
 
 ### Commits
+
 - Descriptive messages with scope: `feat(wave-N): description`
 - Stage only related files — never `git add .`
 - One logical chunk per commit
@@ -122,34 +128,43 @@ Create or update `STATUS.md` in the project root:
 # Implementation Status
 
 ## Current Wave: 1 - [Name]
+
 ## Overall Progress: 0/N waves complete
+
 ## Test Coverage: [baseline]%
 
 ### Wave 1: [Name]
+
 - [ ] Task 1.1: ...
 - [ ] Task 1.2: ...
 
 ### Wave 2: [Name]
+
 - [ ] Task 2.1: ...
-...
+      ...
 
 ### Wish List / Nice-to-Haves
+
 - [ ] (Gathered from plan, comments, TODOs, and brainstorming)
 
 ## Handoff Notes
+
 (Updated before every handoff — next agent reads this FIRST)
 
 ## Decisions Log
+
 (Record deviations from plan with reasoning)
 
 ## Test Coverage History
+
 | Wave | Lines | Branches | Functions | Mutation Score |
-|------|-------|----------|-----------|----------------|
+| ---- | ----- | -------- | --------- | -------------- |
 ```
 
 ### 0g. Identify Wish List Items
 
 Scan the entire plan for anything marked as:
+
 - "nice to have", "optional", "stretch goal", "wish list", "bonus", "if time permits"
 - TODO comments in the codebase
 - GitHub issues tagged as "enhancement"
@@ -164,6 +179,7 @@ Add ALL of these to the Wish List section of STATUS.md. These WILL be implemente
 For EACH wave/phase/milestone:
 
 ### 1a. Plan the Wave
+
 - Break into bite-sized tasks (2-5 min each)
 - Identify independent tasks → can parallelize across subagents
 - Identify dependent tasks → must sequence
@@ -218,6 +234,7 @@ Report: what was built, test count, coverage %, files modified.")
 ```
 
 **Parallel rules:**
+
 - Non-overlapping file scopes per agent
 - Each agent runs its own test suite
 - Coordinator (you) integrates and runs FULL suite after
@@ -242,6 +259,7 @@ pnpm test:e2e  # if applicable
 ```
 
 Gate criteria — ALL must be met:
+
 - [ ] Format: zero issues
 - [ ] Lint: zero errors
 - [ ] Typecheck: zero errors
@@ -273,13 +291,16 @@ Report ALL findings. Even nits. Prioritize as CRITICAL/HIGH/MEDIUM/LOW.")
 **Address ALL findings. Including nits. Even LOW priority. Then re-run quality gate.**
 
 ### 1f. Commit Chunk
+
 - Stage only files related to this wave — **never `git add .`**
 - Commit message: `feat(wave-N): implement [description]`
 - Include test count, coverage stats in commit body
 - Do NOT push (permission required)
 
 ### 1g. Update Tracking
+
 Update STATUS.md after every wave:
+
 - Check off completed tasks
 - Record coverage numbers in the history table
 - Note any deviations and reasoning
@@ -287,6 +308,7 @@ Update STATUS.md after every wave:
 - Move any new discoveries to the Wish List
 
 ### 1h. Update Documentation (As You Go)
+
 - README: update if public API, features, or setup changed
 - AGENTS.md: update if new conventions or patterns established
 - API docs / JSDoc / TSDoc for new exports
@@ -343,6 +365,7 @@ Apply the same TDD discipline to wish-list items. Tests first. Quality gate. Cod
 **After all code is written and tested, verify the system actually works as a whole.**
 
 ### 4a. Service Startup Verification
+
 ```bash
 # Start every service/app in the project
 # Verify they start without errors
@@ -351,25 +374,30 @@ Apply the same TDD discipline to wish-list items. Tests first. Quality gate. Cod
 ```
 
 ### 4b. Inter-Service Communication
+
 - If microservices: verify services can discover and communicate with each other
 - If message queues: verify messages flow through the pipeline
 - If APIs: hit every endpoint with valid and invalid requests
 - If workers/jobs: trigger each job and verify completion
 
 ### 4c. Orchestration Flows
+
 - Run through complete user journeys end-to-end
 - Verify pipeline stages connect properly
 - Test failure recovery: what happens when a service goes down?
 - Test configuration: do env vars, feature flags, and configs work?
 
 ### 4d. Infrastructure Verification (Read-Only)
+
 - Verify Dockerfiles build successfully
 - Verify docker-compose/k8s manifests are valid
 - Verify CI/CD pipeline configs are syntactically correct
 - Verify Terraform plans (but do NOT apply — that requires permission)
 
 ### 4e. Smoke Test Suite
+
 Write and run a dedicated smoke test suite that:
+
 - Starts the system
 - Hits critical endpoints/flows
 - Verifies core functionality works
@@ -406,6 +434,7 @@ REPEAT:
 ```
 
 ### Convergence Criteria (ALL must be true simultaneously)
+
 - [ ] All tests pass (unit, integration, E2E, smoke)
 - [ ] Line coverage ≥98% (target 100%)
 - [ ] Branch coverage ≥95%

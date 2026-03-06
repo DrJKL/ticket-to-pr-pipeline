@@ -5,12 +5,14 @@ How to maximize throughput by dispatching subagents for independent work.
 ## Identifying Parallelizable Work
 
 ### Independent If:
+
 - Different file scopes (different directories, packages, or modules)
 - No shared state or data dependencies
 - No ordering requirements between tasks
 - Each task has its own test suite
 
 ### Sequential If:
+
 - Task B needs Task A's output
 - Tasks modify the same files
 - Tasks share database state or test fixtures
@@ -168,6 +170,7 @@ Report: what worked, what failed, any concerns about production readiness.")
 ## NX-Specific Parallel Patterns
 
 ### Per-Project Parallel Testing
+
 ```bash
 # Test only affected projects
 nx affected --target=test --parallel=5
@@ -203,6 +206,7 @@ Task("Implement feature in packages/web with full TDD.
 ```
 
 ### NX Boundary Enforcement
+
 - Each subagent scoped to one NX project
 - `nx affected` determines what needs re-testing
 - `nx graph` validates dependency boundaries
@@ -211,12 +215,14 @@ Task("Implement feature in packages/web with full TDD.
 ## Conflict Resolution After Parallel Work
 
 ### When Agents Touch Shared Code
+
 1. Stop and assess which change is correct
 2. Manually merge if both needed
 3. Re-run full test suite
 4. Consider: should this have been sequential?
 
 ### Prevention
+
 - `grep` before dispatch to verify file scope separation
 - Check import graphs for hidden dependencies
 - Give each agent an explicit file allowlist

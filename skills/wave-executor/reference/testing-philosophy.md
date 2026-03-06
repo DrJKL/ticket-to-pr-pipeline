@@ -21,6 +21,7 @@ Comprehensive testing strategy for wave-executor. The goal is 100% coverage and 
 ```
 
 Plus lateral test types that cut across the pyramid:
+
 - **Property-based tests** — at unit/integration level
 - **Contract tests** — at integration level
 - **Mutation tests** — validate test quality itself
@@ -36,8 +37,10 @@ Plus lateral test types that cut across the pyramid:
 ## Test Type Guide
 
 ### Unit Tests
+
 **When**: Every function, every method, every branch
 **What to test**:
+
 - Happy path (expected inputs → expected outputs)
 - Edge cases (empty, null, undefined, zero, negative, MAX_INT, NaN, Infinity)
 - Error paths (invalid inputs, missing deps, thrown exceptions)
@@ -72,55 +75,66 @@ describe('calculateDiscount', () => {
 ```
 
 ### Property-Based Tests
+
 **When**: Data transformations, serialization, algorithms, mathematical operations
 **What to test**: Invariants that hold for ALL valid inputs
 
 ```typescript
-import { fc } from '@fast-check/vitest';
+import { fc } from '@fast-check/vitest'
 
 // Roundtrip: serialize then deserialize = identity
-fc.assert(fc.property(fc.anything(), (data) => {
-  expect(deserialize(serialize(data))).toEqual(data);
-}));
+fc.assert(
+  fc.property(fc.anything(), (data) => {
+    expect(deserialize(serialize(data))).toEqual(data)
+  })
+)
 
 // Monotonicity: if input grows, output doesn't shrink
-fc.assert(fc.property(fc.nat(), fc.nat(), (a, b) => {
-  if (a <= b) expect(calculate(a)).toBeLessThanOrEqual(calculate(b));
-}));
+fc.assert(
+  fc.property(fc.nat(), fc.nat(), (a, b) => {
+    if (a <= b) expect(calculate(a)).toBeLessThanOrEqual(calculate(b))
+  })
+)
 
 // Idempotency: applying twice = applying once
-fc.assert(fc.property(fc.string(), (s) => {
-  expect(normalize(normalize(s))).toEqual(normalize(s));
-}));
+fc.assert(
+  fc.property(fc.string(), (s) => {
+    expect(normalize(normalize(s))).toEqual(normalize(s))
+  })
+)
 
 // Commutativity: order doesn't matter
-fc.assert(fc.property(fc.integer(), fc.integer(), (a, b) => {
-  expect(add(a, b)).toEqual(add(b, a));
-}));
+fc.assert(
+  fc.property(fc.integer(), fc.integer(), (a, b) => {
+    expect(add(a, b)).toEqual(add(b, a))
+  })
+)
 ```
 
 ### Contract Tests
+
 **When**: Service boundaries, API consumers/producers, microservice communication
 **What to test**: The agreement between consumer expectations and provider capabilities
 
 ```typescript
 describe('UserService contract', () => {
   it('GET /users/:id returns expected schema', () => {
-    const user = userService.getById('123');
+    const user = userService.getById('123')
     expect(user).toMatchSchema({
       id: expect.any(String),
       name: expect.any(String),
       email: expect.stringMatching(/@/),
-    });
-  });
+    })
+  })
 
   it('POST /users validates required fields', () => {
-    expect(() => userService.create({})).toThrow(/email is required/);
-  });
-});
+    expect(() => userService.create({})).toThrow(/email is required/)
+  })
+})
 ```
 
 ### Mutation Testing
+
 **When**: After achieving high coverage, to validate test quality
 **Purpose**: Intentionally break code and verify tests catch it
 
@@ -136,28 +150,35 @@ pip install mutmut && mutmut run
 ```
 
 **Target**: ≥90% mutation score. Common surviving mutants:
+
 - Boundary changes (`<` → `<=`) — need boundary tests
 - Negation (`true` → `false`) — need boolean path tests
 - Return value changes — need output assertion tests
 - Removed side effects — need side effect verification tests
 
 ### Fuzz Testing
+
 **When**: Parsers, deserializers, validators, input handlers, CLI args
 
 ```typescript
-fc.assert(fc.property(fc.string(), (input) => {
-  // Should never throw unhandled exception
-  expect(() => parseConfig(input)).not.toThrow(TypeError);
-}));
+fc.assert(
+  fc.property(fc.string(), (input) => {
+    // Should never throw unhandled exception
+    expect(() => parseConfig(input)).not.toThrow(TypeError)
+  })
+)
 
-fc.assert(fc.property(fc.uint8Array(), (bytes) => {
-  // Binary parser handles any input without crashing
-  const result = parseBinaryFormat(bytes);
-  expect(result).toBeDefined();
-}));
+fc.assert(
+  fc.property(fc.uint8Array(), (bytes) => {
+    // Binary parser handles any input without crashing
+    const result = parseBinaryFormat(bytes)
+    expect(result).toBeDefined()
+  })
+)
 ```
 
 ### Snapshot Tests
+
 **When**: UI components, serialized outputs, generated code, API responses
 
 ```typescript
@@ -168,18 +189,20 @@ it('renders user profile correctly', () => {
 ```
 
 ### Performance Tests
+
 **When**: Hot paths, algorithms, database queries, API endpoints
 
 ```typescript
 it('processes 10k records in under 100ms', () => {
-  const records = generateRecords(10_000);
-  const start = performance.now();
-  processRecords(records);
-  expect(performance.now() - start).toBeLessThan(100);
-});
+  const records = generateRecords(10_000)
+  const start = performance.now()
+  processRecords(records)
+  expect(performance.now() - start).toBeLessThan(100)
+})
 ```
 
 ### Security-Focused Tests
+
 **When**: Auth, input handling, data access, API endpoints
 
 ```typescript
@@ -198,6 +221,7 @@ describe('security', () => {
 ```
 
 ### Accessibility Tests
+
 **When**: UI components, pages, forms
 
 ```typescript
@@ -212,6 +236,7 @@ it('has proper ARIA labels on interactive elements', () => { ... });
 ```
 
 ### Smoke Tests
+
 **When**: After all code is written, verify the system works as a whole
 
 ```typescript
@@ -255,7 +280,9 @@ Format as a prioritized checklist.")
 ```
 
 ### The "Evil User" Technique
+
 For each feature, ask: "If I were a malicious user, what would I try?"
+
 - Send 10MB request body
 - Unicode control characters in text fields
 - Missing required headers
@@ -271,7 +298,9 @@ For each feature, ask: "If I were a malicious user, what would I try?"
 - File upload with `.exe` extension renamed to `.jpg`
 
 ### The "Forgetful Developer" Technique
+
 For each feature, ask: "What breaks if someone changes this code without reading tests?"
+
 - Removing a validation check
 - Changing a default value
 - Reordering function parameters
@@ -281,7 +310,9 @@ For each feature, ask: "What breaks if someone changes this code without reading
 - Swapping function arguments
 
 ### The "Different Test Philosophy" Technique
+
 Explore multiple testing approaches for the same feature:
+
 - **Behavior-Driven**: Given/When/Then — focus on user-visible behavior
 - **Example-Based**: Concrete input/output pairs
 - **Property-Based**: Invariants that hold for all valid inputs
@@ -318,6 +349,7 @@ pnpm test:unit --coverage | grep -E "^(Stmts|Branch|Funcs|Lines)"
 ### What 100% Coverage Actually Means
 
 Line coverage alone is insufficient. Pursue ALL four:
+
 - **Line/statement coverage** (floor)
 - **Branch coverage** (every if/else path)
 - **Condition coverage** (every boolean sub-expression)
