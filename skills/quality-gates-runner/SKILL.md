@@ -15,10 +15,46 @@ Run quality checks via subagents to keep main context clean.
 
 ## Prerequisites
 
-1. In target repository directory (the repo being worked on)
+1. In target repository directory (auto-checkout below if PR URL/number given)
 2. Changes exist (unstaged or staged)
+3. `gh` CLI authenticated (if using auto-checkout)
 
 ## Workflow
+
+### 0. Checkout PR Branch (if given PR URL/number)
+
+If not already in the target repo, check out the branch:
+
+```bash
+# Extract PR info
+PR_NUMBER=<N>
+REPO_NAME=$(gh pr view "$PR_NUMBER" --json repository --jq '.repository.name // empty' 2>/dev/null \
+  || basename "$(gh repo view --json name -q .name)")
+BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName -q .headRefName)
+```
+
+**Try methods in order:**
+
+```bash
+# Method 1: Already on the branch
+CURRENT=$(git branch --show-current 2>/dev/null)
+if [ "$CURRENT" = "$BRANCH" ]; then
+  echo "Already on $BRANCH"
+
+# Method 2: Existing worktree
+elif [ -d "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH" ]; then
+  cd "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH"
+
+# Method 3: Cross-repo task directory
+elif ls -d "${CROSS_REPO_BASE:-$HOME/cross-repo-tasks}"/*/"$REPO_NAME" 2>/dev/null | head -1 | grep -q .; then
+  cd "$(ls -d "${CROSS_REPO_BASE:-$HOME/cross-repo-tasks}"/*/"$REPO_NAME" 2>/dev/null | head -1)"
+
+# Method 4: wt-continue (branch exists on remote)
+else
+  wt-continue "$REPO_NAME" "$BRANCH"
+  cd "${WORKTREE_BASE:-$HOME/worktrees}/$REPO_NAME/$BRANCH"
+fi
+```
 
 ### 1. Verify Directory
 
