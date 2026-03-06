@@ -695,4 +695,75 @@ describe('SagaCoordinator', () => {
       expect(execute).not.toHaveBeenCalled()
     })
   })
+
+  describe('recoverSagas', () => {
+    function getActiveSagas(
+      coord: SagaCoordinator
+    ): Map<string, { steps: SagaStep[]; completedSteps: string[] }> {
+      return (coord as unknown as Record<string, unknown>).activeSagas as Map<
+        string,
+        { steps: SagaStep[]; completedSteps: string[] }
+      >
+    }
+
+    it('re-executes all incomplete (active) sagas', async () => {
+      const step1Exec = vi.fn().mockResolvedValue(undefined)
+      const step2Exec = vi.fn().mockResolvedValue(undefined)
+
+      const steps: SagaStep[] = [
+        { name: 'step-1', execute: step1Exec },
+        { name: 'step-2', execute: step2Exec },
+      ]
+
+      // Manually inject an active saga to simulate a crash mid-execution
+      getActiveSagas(coordinator).set('saga-recover-1', { steps, completedSteps: ['step-1'] })
+
+      await coordinator.recoverSagas()
+
+      // executeSaga was called, which re-runs steps
+      expect(step1Exec).toHaveBeenCalled()
+      expect(step2Exec).toHaveBeenCalled()
+    })
+
+    it('does nothing when there are no active sagas', async () => {
+      await coordinator.recoverSagas()
+      // Should not throw and no steps should be called
+      expect(getActiveSagas(coordinator).size).toBe(0)
+    })
+
+    it('recovers multiple active sagas', async () => {
+      const exec1 = vi.fn().mockResolvedValue(undefined)
+      const exec2 = vi.fn().mockResolvedValue(undefined)
+
+      const activeSagas = getActiveSagas(coordinator)
+      activeSagas.set('saga-1', {
+        steps: [{ name: 's1', execute: exec1 }],
+        completedSteps: [],
+      })
+      activeSagas.set('saga-2', {
+        steps: [{ name: 's2', execute: exec2 }],
+        completedSteps: [],
+      })
+
+      await coordinator.recoverSagas()
+
+      expect(exec1).toHaveBeenCalled()
+      expect(exec2).toHaveBeenCalled()
+    })
+
+    it('logs recovery of each saga', async () => {
+      const activeSagas = getActiveSagas(coordinator)
+      activeSagas.set('saga-log-1', {
+        steps: [{ name: 's1', execute: vi.fn().mockResolvedValue(undefined) }],
+        completedSteps: [],
+      })
+
+      await coordinator.recoverSagas()
+
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ sagaId: 'saga-log-1' }),
+        'Recovering incomplete saga'
+      )
+    })
+  })
 })

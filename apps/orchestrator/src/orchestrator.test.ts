@@ -843,6 +843,87 @@ describe('Orchestrator', () => {
     })
   })
 
+  describe('retryDispatch coverage', () => {
+    it('retries CODERABBIT_TASK events via handleNewTask on failure', async () => {
+      const d = createMockDeps()
+      const c = createMockConfig({ mode: 'live' })
+      const orch = new Orchestrator(c, d)
+
+      // First call fails, second (retry) succeeds
+      ;(d.dispatchEngine.dispatch as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new Error('First fail'))
+        .mockResolvedValueOnce({ workerId: 'w1', sessionName: 's1', branch: 'b1', success: true })
+
+      const event = createMockOrchestratorEvent({
+        type: 'CODERABBIT_TASK',
+        payload: { ticketId: 'cr-1' },
+      })
+      ;(d.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orch.processEvent(event)
+
+      // dispatch called twice (original + retry)
+      expect(d.dispatchEngine.dispatch).toHaveBeenCalledTimes(2)
+    })
+
+    it('retries REVIEW_REQUEST events via handleReviewRequest on failure', async () => {
+      const d = createMockDeps()
+      const c = createMockConfig({ mode: 'live' })
+      const orch = new Orchestrator(c, d)
+
+      // Make reviewFlow.startReview fail then succeed
+      ;(d.reviewFlow.startReview as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new Error('Review fail'))
+        .mockResolvedValueOnce(undefined)
+
+      const event = createMockOrchestratorEvent({
+        type: 'REVIEW_REQUEST',
+        payload: { prUrl: 'https://github.com/o/r/pull/1', repo: 'o/r' },
+      })
+      ;(d.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orch.processEvent(event)
+
+      // startReview called twice (original + retry)
+      expect(d.reviewFlow.startReview).toHaveBeenCalledTimes(2)
+    })
+
+    it('logs shadow escalation when handler and retry both fail in shadow mode', async () => {
+      const d = createMockDeps()
+      const c = createMockConfig({ mode: 'shadow' })
+      const orch = new Orchestrator(c, d)
+
+      // Spy on the private handler and make it throw
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      vi.spyOn(orch as any, 'handlePlanRejected').mockRejectedValue(
+        new Error('Shadow handler broke')
+      )
+
+      const event = createMockOrchestratorEvent({
+        type: 'PLAN_REJECTED',
+        payload: { ticketId: 'shadow-fail' },
+      })
+      ;(d.eventRouter.routeEvent as ReturnType<typeof vi.fn>).mockReturnValue({
+        destination: 'direct',
+      })
+
+      await orch.processEvent(event)
+
+      // PLAN_REJECTED is not in retryDispatch → throws "Retry not supported"
+      // This hits the shadow escalation logging path (line 211-218)
+      const shadowLog = orch.getShadowLog()
+      expect(shadowLog).toEqual(
+        expect.arrayContaining([expect.objectContaining({ actionType: 'ESCALATION' })])
+      )
+      // Should NOT call slack service in shadow mode
+      expect(d.slackService.sendEscalation).not.toHaveBeenCalled()
+    })
+  })
+
   describe('graceful shutdown', () => {
     it('stops accepting new events on SIGTERM', async () => {
       await orchestrator.start()

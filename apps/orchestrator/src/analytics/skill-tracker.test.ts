@@ -260,6 +260,59 @@ describe('SkillTracker', () => {
       expect(patterns[0].percentage).toBe(0.5)
       expect(patterns[0].affectedSkills).toContain('rebase')
     })
+
+    it('filters by startDate when provided', async () => {
+      const startDate = new Date('2026-01-01')
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [{ error_type: 'TIMEOUT', count: '5', affected_skills: ['lint-fix'] }],
+        })
+        .mockResolvedValueOnce({ rows: [{ total: '10' }] })
+
+      await getFailurePatterns({ startDate })
+
+      expect(mockQuery).toHaveBeenCalledWith(
+        expect.stringContaining('created_at >= $1'),
+        expect.arrayContaining([startDate])
+      )
+    })
+
+    it('filters by endDate when provided', async () => {
+      const endDate = new Date('2026-03-01')
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [{ error_type: 'CRASH', count: '3', affected_skills: ['rebase'] }],
+        })
+        .mockResolvedValueOnce({ rows: [{ total: '8' }] })
+
+      await getFailurePatterns({ endDate })
+
+      expect(mockQuery).toHaveBeenCalledWith(
+        expect.stringContaining('created_at <= $1'),
+        expect.arrayContaining([endDate])
+      )
+    })
+
+    it('applies both startDate and endDate filters', async () => {
+      const startDate = new Date('2026-01-01')
+      const endDate = new Date('2026-03-01')
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [{ error_type: 'TIMEOUT', count: '2', affected_skills: ['research'] }],
+        })
+        .mockResolvedValueOnce({ rows: [{ total: '5' }] })
+
+      await getFailurePatterns({ startDate, endDate })
+
+      expect(mockQuery).toHaveBeenCalledWith(
+        expect.stringContaining('created_at >= $1'),
+        expect.arrayContaining([startDate, endDate])
+      )
+      expect(mockQuery).toHaveBeenCalledWith(
+        expect.stringContaining('created_at <= $2'),
+        expect.arrayContaining([startDate, endDate])
+      )
+    })
   })
 
   describe('getCostData', () => {

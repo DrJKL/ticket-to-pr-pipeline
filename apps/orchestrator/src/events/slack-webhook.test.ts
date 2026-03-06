@@ -309,4 +309,56 @@ describe('SlackWebhook', () => {
       )
     })
   })
+
+  describe('missing payload', () => {
+    it('warns and returns when payload field is missing from request body', async () => {
+      const app = makeApp()
+      const body = 'not_payload=something'
+      const res = await makeRequest(app, body)
+      expect(res.status).toBe(200)
+      await new Promise((r) => setTimeout(r, 10))
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ correlationId: expect.any(String) }),
+        'Missing payload in Slack interaction'
+      )
+    })
+  })
+
+  describe('escalation response', () => {
+    it('routes escalation actions to onEscalationResponse', async () => {
+      const onEscalationResponse = vi.fn()
+      const app = makeApp({ onEscalationResponse })
+      const body = slackBody({
+        type: 'block_actions',
+        user: { id: 'U5' },
+        actions: [{ action_id: 'escalation_retry', type: 'button', value: 'pipeline-123' }],
+        message: { metadata: { event_payload: { ticketId: 'T5', runId: 'r1' } } },
+      })
+      await makeRequest(app, body)
+      await new Promise((r) => setTimeout(r, 10))
+      expect(onEscalationResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionId: 'escalation_retry',
+          userId: 'U5',
+          value: 'pipeline-123',
+          ticketId: 'T5',
+          runId: 'r1',
+        })
+      )
+    })
+
+    it('routes any escalation_* action to onEscalationResponse', async () => {
+      const onEscalationResponse = vi.fn()
+      const app = makeApp({ onEscalationResponse })
+      const body = slackBody({
+        type: 'block_actions',
+        user: { id: 'U6' },
+        actions: [{ action_id: 'escalation_skip', type: 'button', value: 'skip-reason' }],
+        message: { metadata: { event_payload: {} } },
+      })
+      await makeRequest(app, body)
+      await new Promise((r) => setTimeout(r, 10))
+      expect(onEscalationResponse).toHaveBeenCalled()
+    })
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { DispatchEngine } from './dispatch-engine.js'
+import { DispatchEngine, type ExecCommand } from './dispatch-engine.js'
 import { slugify } from './branch-naming.js'
 import { getSkillForState } from './skill-mapping.js'
 import { createMockOrchestratorEvent } from '@pipeline/shared'
@@ -599,6 +599,12 @@ describe('DispatchEngine', () => {
       expect(engine.generateBranch(notionEvent)).toMatch(/^ticket\//)
     })
 
+    it('falls back to default exec when no custom execCommand provided', () => {
+      const realEngine = new DispatchEngine({})
+      expect(realEngine).toBeDefined()
+      realEngine.clearTimers()
+    })
+
     it('clearTimers cleans up all monitoring timers', async () => {
       mockExec
         .mockResolvedValueOnce({ stdout: 'worker-1.internal\n', stderr: '', exitCode: 0 })
@@ -628,5 +634,51 @@ describe('DispatchEngine', () => {
         .some((call: unknown[]) => call[1] === 'Monitoring timer fired')
       expect(monitoringFired).toBe(false)
     })
+  })
+})
+
+describe('defaultExecCommand (no custom exec)', () => {
+  let realEngine: DispatchEngine
+
+  beforeEach(() => {
+    vi.useRealTimers()
+  })
+
+  afterEach(() => {
+    realEngine?.clearTimers()
+  })
+
+  function getExec(eng: DispatchEngine): ExecCommand {
+    return (eng as unknown as Record<string, ExecCommand>).exec
+  }
+
+  it('successful command returns stdout, empty stderr, and exitCode 0', async () => {
+    realEngine = new DispatchEngine({})
+    const exec = getExec(realEngine)
+
+    const result = await exec('echo hello')
+
+    expect(result.stdout.trim()).toBe('hello')
+    expect(result.exitCode).toBe(0)
+  })
+
+  it('failed command returns stderr and non-zero exitCode', async () => {
+    realEngine = new DispatchEngine({})
+    const exec = getExec(realEngine)
+
+    const result = await exec('exit 42')
+
+    expect(result.exitCode).not.toBe(0)
+  })
+
+  it('failed command preserves stdout from partial execution', async () => {
+    realEngine = new DispatchEngine({})
+    const exec = getExec(realEngine)
+
+    // A command that produces stdout before failing
+    const result = await exec('echo partial && exit 1')
+
+    expect(result.stdout).toContain('partial')
+    expect(result.exitCode).toBe(1)
   })
 })
