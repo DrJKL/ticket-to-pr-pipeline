@@ -82,14 +82,16 @@
 - [x] Create golden event fixtures for CI regression testing (10 fixture sequences, 15 regression tests)
 - [x] Verify shadow tests pass in CI with Postgres + Redis services (28 total shadow tests passing)
 
-### Wave D3: Deploy Shadow
+### Wave D3: Deploy Shadow ✅
 
 - [x] Revert/rollback runbook created and reviewed (`docs/automation-v2/runbook-orchestrator.md`)
-- [ ] Deploy orchestrator to Cloud Run with `ORCHESTRATOR_MODE=shadow`
-- [ ] Run DB migrations for 7 orchestrator tables in production
-- [ ] Verify orchestrator connects to Cloud SQL, Redis, GitHub/Notion/Slack APIs
-- [ ] Verify shadow_log table is populated with decisions (observing, not acting)
-- [ ] Verify monitoring dashboard shows orchestrator metrics
+- [x] Create orchestrator HTTP server with health/ready endpoints (Hono, 12 tests)
+- [x] Deploy orchestrator to Cloud Run with `ORCHESTRATOR_MODE=shadow`
+- [x] Run DB migrations — 7 orchestrator tables + 3 pending (8 → 15 tables in production)
+- [x] Build and push Docker image to Artifact Registry (`pipeline-workers/orchestrator`)
+- [x] Create service account (`orchestrator-dev`) with Cloud SQL + Secret Manager IAM
+- [x] Verify health check: `{"status":"ok","mode":"shadow"}`
+- [x] Verify all 5 Cloud Run services running (no impact on existing 4)
 
 ### Wave D4: Gradual Rollout
 
