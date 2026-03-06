@@ -400,6 +400,115 @@ Cloud SQL      Redis
 (7 new tables) (cache/queues)
 ```
 
-**New tables:** `pipeline_runs`, `pipeline_checkpoints`, `maintenance_state`, `review_state`, `shadow_log`, `skill_executions`, `cycle_time_phases`
+**New tables:** `pipeline_runs`, `pipeline_checkpoints`, `maintenance_state`, `review_state`, `shadow_log`, `skill_executions`, `cycle_time_phases`, `cost_snapshots`, `orchestrator_control`
 
 **Existing services (unaffected):** `api-gateway`, `pr-checker`, `notion-sync`, `retry-worker`
+
+---
+
+## 9. Kill Switch & Pause/Resume
+
+### Dashboard Kill Switch (Recommended)
+
+The Operations page at `/operations` provides a UI kill switch:
+
+- **Global Kill Switch**: Pauses all orchestrator activity (polling, dispatch, event processing)
+- **Per-Workflow Pause**: Independently pause `reviews` or `tickets` pipelines
+- **Cost Alerts**: Automatic alerting when daily cost > $50 or Amp balance < $50
+
+### Manual Kill Switch (Emergency)
+
+If the dashboard is unreachable, use these methods:
+
+**Option 1: API endpoint**
+
+```bash
+# Pause all workflows
+curl -X POST https://orchestrator-856475788601.us-central1.run.app/api/pause \
+  -H 'Content-Type: application/json' \
+  -d '{"workflow": "all", "actor": "manual", "reason": "emergency"}'
+```
+
+**Option 2: Environment variable**
+
+```bash
+# Switch to shadow mode (observe-only)
+gcloud run services update orchestrator \
+  --region us-central1 \
+  --update-env-vars ORCHESTRATOR_MODE=shadow
+```
+
+**Option 3: Cloud Run revision rollback**
+
+```bash
+# Roll back to previous revision
+gcloud run services update-traffic orchestrator \
+  --region us-central1 \
+  --to-revisions=PREVIOUS
+```
+
+**Option 4: Scale to zero**
+
+```bash
+# Emergency: stop all instances
+gcloud run services update orchestrator \
+  --region us-central1 \
+  --min-instances=0 --max-instances=0
+```
+
+### Rollback Criteria
+
+Trigger a rollback if any of these conditions are met:
+
+| Condition | Threshold | Action |
+|-----------|-----------|--------|
+| Daily cost spike | > $50/day AND > 2x 7-day avg | Pause all, investigate |
+| Dispatch failure rate | > 30% over 1 hour | Pause affected workflow |
+| Crash loop | > 3 restarts in 10 min | Revert to shadow mode |
+| Queue depth | > 100 events | Pause ingestion |
+| Amp balance | < $20 remaining | Pause all dispatches |
+
+### Resuming After Pause
+
+```bash
+# Resume via API
+curl -X POST https://orchestrator-856475788601.us-central1.run.app/api/resume \
+  -H 'Content-Type: application/json' \
+  -d '{"workflow": "all", "actor": "manual", "reason": "issue resolved"}'
+
+# Verify status
+curl https://orchestrator-856475788601.us-central1.run.app/api/status
+```
+
+---
+
+## 10. Cost Monitoring
+
+### Cost Sources
+
+| Source | Tracking Method |
+|--------|----------------|
+| GCP (Cloud Run, SQL, Redis) | BigQuery Billing Export → cost_snapshots table |
+| Amp (AI agent usage) | `amp usage` CLI → cost_snapshots table |
+| Dispatch (agent execution) | skill_executions.duration_ms × $0.01/min |
+
+### Dashboard
+
+The `/operations` page shows:
+
+- **Daily/Weekly/Monthly** cost breakdown by source (GCP, Amp, Dispatch)
+- **Amp balance** with low-balance warnings
+- **30-day trend** chart
+- **Cost spike alerts** with acknowledge/dismiss
+
+### Alert Configuration
+
+Default thresholds (configurable via `orchestrator_control` DB table):
+
+```json
+{
+  "daily_absolute_usd": 50,
+  "daily_multiplier": 2.0,
+  "alert_cooldown_hours": 4
+}
+```
